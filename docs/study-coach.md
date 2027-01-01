@@ -2,7 +2,8 @@
 
 The coach asks one question at a time on a personal machine.
 It records two predictions before you answer.
-One uses FSRS alone. The other learns from your results.
+The first uses FSRS for reviewed items and the group's recent results for unseen items.
+The second learns from your answers.
 Part 2 adds the coaching skill and the prompts in `/work`.
 
 ## Prediction for #1783
@@ -18,7 +19,9 @@ Part 2 adds the coaching skill and the prompts in `/work`.
 Use the [practice commands](practice.md#study-coach-us-130).
 You grade the answer. Give `--correct yes` when the answer meets every rubric line.
 An unanswered question keeps its ID and both forecasts.
-If its card is suspended or its item disappears, `study next` logs a closure and asks a new question.
+If its card is suspended or its item disappears, `study next` closes the question and asks a new one.
+If nothing is available, the question stays open until a replacement is available.
+Add a card or run `careerbrew cards unsuspend <id>`.
 Closing a question leaves the schedule, model and answer count unchanged.
 Without a search start date, the phase is null and the first mix guides selection.
 
@@ -34,9 +37,7 @@ Cards share the existing FSRS schedule. Screen prompts have their own FSRS state
 
 ## Predicting recall
 
-For an unseen item, start with the group's recent success rate.
-Add one success and one miss to keep the first estimate at 50% when there is no history.
-For a reviewed item, use FSRS recall.
+The group rate includes one extra success and one extra miss, so it starts at 50%.
 The logistic model starts with weights [0, 1, 0, 0] for the intercept, log odds of recall, run of correct answers capped at three and scaled to one, and a miss after a success.
 Each answer updates the weights with a learning rate of 0.05.
 
@@ -48,6 +49,8 @@ A missing measurement has a null value and a reason.
 
 ## Interruptions
 
-The first checked answer row wins. The next command that can write finishes any interrupted review and refreshes the model and plan.
+The first saved answer wins.
+The next study command that can write finishes that answer first, even if it then refuses the new request.
+A refusal makes no further changes.
 Stats reads the record without taking a lock or repairing files.
 If a file is damaged, restore the named file before trying again.

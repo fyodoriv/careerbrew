@@ -30,6 +30,7 @@ fn command(h: &Home, args: &[&str]) -> Command {
     base(&mut c, h);
     c.env("CAREERBREW_NOW", AT)
         .env("TZ", "UTC")
+        .env("CAREERBREW_PUBLIC_CARDS", h._dir.path().join("absent"))
         .arg("study")
         .args(args)
         .arg("--json")
@@ -72,7 +73,7 @@ fn snapshot(h: &Home) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>
             if path.is_dir() {
                 dirs.push(path.clone());
                 files.insert(path, vec![]);
-            } else {
+            } else if path.extension().is_none_or(|ext| ext != "lock") {
                 files.insert(path.clone(), fs::read(path).unwrap());
             }
         }
@@ -90,6 +91,153 @@ fn refused(h: &Home, args: &[&str], expected: &str) {
     assert_eq!(snapshot(h), before, "{args:?}: {expected}");
 }
 const GRADE: &[&str] = &["answer", "s1", "--correct", "yes", "--confidence", "3"];
+
+#[test]
+fn repeating_does_not_need_search_dates() {
+    for source in ["screen", "card"] {
+        let h = home("study-repeat");
+        if source == "card" {
+            append(&h, ask(1));
+        }
+        let q = run(&h, &["next"]);
+        assert_eq!(q["source"], source);
+        fs::create_dir_all(h.data.join("jobs")).unwrap();
+        fs::write(h.data.join("jobs/search.json"), "{").unwrap();
+        let again = run(&h, &["next"]);
+        assert_eq!(again["id"], "s1");
+        assert_eq!(again["repeat"], true);
+        assert_eq!(again["p"], q["p"]);
+        assert_eq!(again["p_fsrs"], q["p_fsrs"]);
+    }
+}
+
+#[test]
+fn missing_item_waits_for_a_replacement() {
+    let h = home("study-wait");
+    let repo = h._dir.path().join("empty");
+    fs::create_dir(&repo).unwrap();
+    append(&h, ask(1));
+    let deck = h.data.join("tutor/decks/sample.yaml");
+    fs::remove_file(&deck).unwrap();
+    let next = || {
+        command(&h, &["next"])
+            .env("CAREERBREW_NATIVE_REPO", &repo)
+            .output()
+            .unwrap()
+    };
+    let before = snapshot(&h);
+    let out = next();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        out.stderr,
+        b"US-130: no matching study question. Add a card or run careerbrew cards unsuspend <id>.\n"
+    );
+    assert_eq!(snapshot(&h), before);
+    fs::write(
+        deck,
+        "cards:\n- {id: c2, question: q2, answer: a, topic: x, tags: []}\n",
+    )
+    .unwrap();
+    let out = next();
+    assert!(out.status.success(), "{out:?}");
+    let q: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(q["id"], "s2");
+    assert_eq!(q["item"], "card:c2");
+    assert_eq!(read(&h, "study-log.jsonl").lines().count(), 3);
+}
+
+#[test]
+fn ordinary_non_object_state() {
+    let h = home("study-ordinary");
+    let cards = |args: &[&str]| {
+        native_command(&h, args)
+            .env("CAREERBREW_NOW", AT)
+            .env("TZ", "UTC")
+            .env("CAREERBREW_PUBLIC_CARDS", h._dir.path().join("absent"))
+            .stdin(Stdio::null())
+            .output()
+            .unwrap()
+    };
+    for raw in ["[]", "[1]", "null"] {
+        fs::write(h.data.join("tutor/card-state.json"), raw).unwrap();
+        let out = cards(&["cards", "next"]);
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(
+            out.stdout,
+            b"[new] x  (c1)  q\n1 card(s) queued. Review: careerbrew cards review\n"
+        );
+    }
+    let out = cards(&["cards", "review", "--count", "1"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout,b"[new] x  (c1)\nQ: q\nAnswer from memory (out loud or on paper), then press Enter to see the answer (q quits)... \nsession done: 0 card(s); due now 0, reviewed today 0\n");
+}
+
+#[test]
+fn empty_answer_creates_nothing() {
+    let h = home("study-empty");
+    fs::remove_dir_all(h.data.join("tutor")).unwrap();
+    refused(&h, GRADE, "Unknown question. Run careerbrew study next.");
+    assert!(!h.data.join("tutor").exists());
+}
+
+#[test]
+fn recover_leech_before_rejecting_duplicate() {
+    for stop in 0..4 {
+        let h = home("study-leech");
+        let tutor = h.data.join("tutor");
+        let state = json!({"c1":{"card_id":1,"state":2,"step":null,"stability":3.0,"difficulty":5.0,"due":AT,"last_review":"2026-03-01T12:00:00+00:00"}});
+        let meta = r#"{"lapse_base":{"c1":-3}}"#;
+        fs::write(tutor.join("card-state.json"), state.to_string()).unwrap();
+        fs::write(tutor.join("card-meta.json"), meta).unwrap();
+        append(&h, ask(1));
+        run(
+            &h,
+            &["answer", "s1", "--correct", "no", "--confidence", "1"],
+        );
+        let after = read(&h, "card-state.json");
+        let history = read(&h, "card-reviews.jsonl");
+        assert_eq!(history.lines().count(), 1);
+        assert_eq!(
+            serde_json::from_str::<Value>(&history).unwrap()["leech"],
+            true
+        );
+        if stop < 1 {
+            fs::write(tutor.join("card-state.json"), state.to_string()).unwrap();
+        }
+        if stop < 2 {
+            fs::write(tutor.join("card-meta.json"), meta).unwrap();
+        }
+        if stop < 3 {
+            fs::remove_file(tutor.join("card-reviews.jsonl")).unwrap();
+        }
+        for file in ["study-model.json", "study-plan.json"] {
+            fs::remove_file(tutor.join(file)).unwrap();
+        }
+        refused(
+            &h,
+            &[
+                "answer",
+                "s1",
+                "--correct",
+                "yes",
+                "--confidence",
+                "1",
+                "--seconds",
+                "0",
+            ],
+            "Use confidence 1 to 4 and seconds 1 to 14400.",
+        );
+        let out = command(&h, GRADE).output().unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(out.stderr, b"This question already has an answer.\n");
+        assert_eq!(read(&h, "card-state.json"), after);
+        assert_eq!(read(&h, "card-reviews.jsonl"), history);
+        let saved: Value = serde_json::from_str(&read(&h, "card-meta.json")).unwrap();
+        assert_eq!(saved["suspended"], json!(["c1"]));
+        assert_eq!(run(&h, &["stats"])["answered"], 1);
+        refused(&h, GRADE, "This question already has an answer.");
+    }
+}
 
 fn ordinary(h: &Home) {
     let mut child = native_command(h, &["cards", "review", "--count", "1"])
@@ -142,12 +290,6 @@ fn ordinary_review_wins_during_recovery() {
     ] {
         fs::remove_file(h.data.join("tutor").join(file)).unwrap();
     }
-    refused(&h, GRADE, "already has an answer");
-    refused(
-        &h,
-        &["answer", "bad", "--correct", "yes", "--confidence", "2"],
-        "Unknown question",
-    );
     append(&h, ask(2));
     refused(
         &h,
@@ -354,28 +496,47 @@ fn damage_stops_before_writes() {
         "decks/sample.yaml",
     ] {
         for bad in ["[]", "7", "{"] {
-            for action in ["stats", "next", "card", "screen"] {
+            for action in [
+                "stats",
+                "next",
+                "repeat-card",
+                "repeat-screen",
+                "card",
+                "screen",
+            ] {
                 let h = home("study-damage");
-                if action == "screen" {
+                if action.ends_with("screen") {
                     assert_eq!(run(&h, &["next"])["source"], "screen");
-                } else {
+                } else if action != "next" {
                     append(&h, ask(1));
                 }
                 fs::write(h.data.join("tutor").join(file), bad).unwrap();
                 let needed = file == "study-log.jsonl"
                     || match action {
                         "stats" => false,
+                        "repeat-card" => matches!(
+                            file,
+                            "study-model.json"
+                                | "study-plan.json"
+                                | "card-meta.json"
+                                | "decks/sample.yaml"
+                        ),
+                        "repeat-screen" => matches!(file, "study-model.json" | "study-plan.json"),
                         "next" => file != "card-reviews.jsonl",
                         "card" => file != "study-state.json",
                         _ => file.starts_with("study-"),
                     };
                 let args = match action {
-                    "next" => &["next"][..],
+                    "next" | "repeat-card" | "repeat-screen" => &["next"][..],
                     "stats" => &["stats"],
                     _ => GRADE,
                 };
                 if needed {
                     refused(&h, args, file);
+                } else if action.starts_with("repeat") {
+                    let q = run(&h, args);
+                    assert_eq!(q["id"], "s1");
+                    assert_eq!(q["repeat"], true);
                 } else {
                     run(&h, args);
                 }

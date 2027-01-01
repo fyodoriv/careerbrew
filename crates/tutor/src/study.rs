@@ -74,20 +74,24 @@ impl Session {
         format!("s{}", self.done.len() + self.closed.len() + 1)
     }
 
-    fn load(root: &Path, at: Time) -> Result<Self> {
+    fn load_start(&mut self, root: &Path) -> Result<()> {
         let settings = read(root, "jobs/search.json", json!({}))?;
-        let start = settings["started"]
+        self.start = settings["started"]
             .as_str()
             .map(str::parse)
             .transpose()
             .map_err(|_| damaged("jobs/search.json"))?;
+        Ok(())
+    }
+
+    fn load(root: &Path, at: Time) -> Result<Self> {
         let mut s = Self {
             done: vec![],
             closed: vec![],
             open: None,
             w: START,
             at,
-            start,
+            start: None,
         };
         let rows = crate::context()?
             .store()
@@ -258,17 +262,25 @@ impl Session {
         out
     }
 
-    fn next(
-        &mut self,
-        root: &Path,
-        public: &Path,
-        screen: &Path,
-        states: &mut Value,
-        pending: bool,
-    ) -> Result<Value> {
+    fn next(&mut self, root: &Path, public: &Path, screen: &Path) -> Result<Value> {
+        if let Some(q) = &self.open {
+            let (source, id) = q["item"].as_str().unwrap().split_once(':').unwrap();
+            let item = if source == "screen" {
+                prompts(screen)?.into_iter().find(|v| v["id"] == id)
+            } else if cards::study_suspended(root)?.contains(id) {
+                None
+            } else {
+                cards::study_cards(root, public)?.remove(id)
+            };
+            if let Some(item) = item {
+                return Ok(Self::question(q.clone(), item, true));
+            }
+        }
+        self.load_start(root)?;
+        let states = screen_states(root)?;
         let mut pool = vec![];
-        let suspended = cards::suspended(root)?;
-        let deck = cards::states(root)?;
+        let suspended = cards::study_suspended(root)?;
+        let deck = cards::study_states(root)?;
         for item in prompts(screen)? {
             let id = item["id"].as_str().ok_or_else(|| damaged("screen.yaml"))?;
             pool.push((
@@ -278,7 +290,7 @@ impl Session {
                 states.get(id).map(CardState::from_json).transpose()?,
             ));
         }
-        for (id, item) in cards::all_cards(root, public)? {
+        for (id, item) in cards::study_cards(root, public)? {
             if suspended.contains(&id) {
                 continue;
             }
@@ -290,32 +302,25 @@ impl Session {
             pool.push((format!("card:{id}"), group, item, deck.get(&id).cloned()));
         }
         if pool.is_empty() {
-            return Err(TutorError::value("US-130: no matching study question."));
-        }
-        if pending {
-            // Validate the pool before recovery, then select from the updated schedules.
-            finish(root, self, states)?;
-            return self.next(root, public, screen, states, false);
+            return Err(TutorError::value("US-130: no matching study question. Add a card or run careerbrew cards unsuspend <id>."));
         }
         if let Some(q) = &self.open {
-            if !pool.iter().any(|(key, ..)| q["item"] == *key) {
-                let reason = if q["item"]
-                    .as_str()
-                    .and_then(|key| key.strip_prefix("card:"))
-                    .is_some_and(|id| suspended.contains(id))
-                {
-                    "suspended"
-                } else {
-                    "removed"
-                };
-                let id = self.question_id();
-                append(
-                    root,
-                    &json!({"kind":"close","id":id,"at":self.at.to_rfc3339(),"reason":reason}),
-                )?;
-                self.closed.push(id);
-                self.open = None;
-            }
+            let reason = if q["item"]
+                .as_str()
+                .and_then(|key| key.strip_prefix("card:"))
+                .is_some_and(|id| suspended.contains(id))
+            {
+                "suspended"
+            } else {
+                "removed"
+            };
+            let id = self.question_id();
+            append(
+                root,
+                &json!({"kind":"close","id":id,"at":self.at.to_rfc3339(),"reason":reason}),
+            )?;
+            self.closed.push(id);
+            self.open = None;
         }
         let plan = self.plan();
         let gap =
@@ -327,7 +332,6 @@ impl Session {
         };
         let (key, g, item, state) = pool
             .into_iter()
-            .filter(|(key, ..)| self.open.as_ref().is_none_or(|q| q["item"] == *key))
             .min_by(|a, b| {
                 gap(b.1)
                     .total_cmp(&gap(a.1))
@@ -338,42 +342,40 @@ impl Session {
                             .cmp(&b.3.as_ref().map(|c| c.due))
                     })
             })
-            .ok_or_else(|| TutorError::value("US-130: no matching study question."))?;
-        let mut q = if let Some(q) = &self.open {
-            q.clone()
-        } else {
-            let mut streak = 0;
-            let mut n = 0;
-            let mut lapse = false;
-            for r in self.done.iter().filter(|r| r.ask["item"] == key) {
-                n += 1;
-                if r.y > 0. {
-                    streak += 1;
-                } else {
-                    lapse |= streak > 0;
-                    streak = 0;
-                }
+            .expect("nonempty pool");
+        let mut streak = 0;
+        let mut n = 0;
+        let mut lapse = false;
+        for r in self.done.iter().filter(|r| r.ask["item"] == key) {
+            n += 1;
+            if r.y > 0. {
+                streak += 1;
+            } else {
+                lapse |= streak > 0;
+                streak = 0;
             }
-            let p = state
-                .as_ref()
-                .filter(|s| s.stability.is_some())
-                .map_or_else(|| self.rate(g), |s| fsrs::retrievability(s, self.at))
-                .clamp(0.02, 0.98);
-            let x = [
-                1.,
-                (p / (1. - p)).ln(),
-                streak.min(3) as f64 / 3.,
-                if lapse { 1. } else { 0. },
-            ];
-            let ask = json!({"kind":"ask","id":self.question_id(),"at":self.at.to_rfc3339(),"item":key,"source":if g=="screen"{"screen"}else{"card"},"group":g,"topic":item["topic"],"phase":plan["phase"],"answers_before":n,"p":round(predict(self.w,x)),"p_fsrs":round(p),"x":x});
-            append(root, &ask)?;
-            ask
-        };
-        q["repeat"] = json!(self.open.is_some());
+        }
+        let p = state
+            .as_ref()
+            .filter(|s| s.stability.is_some())
+            .map_or_else(|| self.rate(g), |s| fsrs::retrievability(s, self.at))
+            .clamp(0.02, 0.98);
+        let x = [
+            1.,
+            (p / (1. - p)).ln(),
+            streak.min(3) as f64 / 3.,
+            if lapse { 1. } else { 0. },
+        ];
+        let ask = json!({"kind":"ask","id":self.question_id(),"at":self.at.to_rfc3339(),"item":key,"source":if g=="screen"{"screen"}else{"card"},"group":g,"topic":item["topic"],"phase":plan["phase"],"answers_before":n,"p":round(predict(self.w,x)),"p_fsrs":round(p),"x":x});
+        append(root, &ask)?;
+        Ok(Self::question(ask, item, false))
+    }
+    fn question(mut q: Value, item: Value, repeat: bool) -> Value {
+        q["repeat"] = json!(repeat);
         for k in ["question", "explain", "rubric", "answer"] {
             q[k] = item[k].clone();
         }
-        Ok(q)
+        q
     }
 }
 pub struct Grade<'a> {
@@ -389,7 +391,15 @@ fn prompts(path: &Path) -> Result<Vec<Value>> {
     data["items"].as_array().cloned().ok_or_else(bad)
 }
 
-fn finish(root: &Path, s: &Session, states: &mut Value) -> Result<()> {
+fn screen_states(root: &Path) -> Result<Value> {
+    let states = read(root, STATE, json!({}))?;
+    for v in states.as_object().ok_or_else(|| damaged(STATE))?.values() {
+        CardState::from_json(v).map_err(|_| damaged(STATE))?;
+    }
+    Ok(states)
+}
+
+fn finish(root: &Path, s: &Session) -> Result<()> {
     let Some(pair) = s.done.last() else {
         return Ok(());
     };
@@ -412,9 +422,12 @@ fn finish(root: &Path, s: &Session, states: &mut Value) -> Result<()> {
         if !history.iter().any(|r| r["study_id"] == row["study_id"]) {
             cards::publish(root, &files, &next, row, Some(&answer["previous"]))?;
         }
-    } else if states[id] != answer["next"] {
-        states[id] = answer["next"].clone();
-        write_json(root, STATE, states)?;
+    } else {
+        let mut states = screen_states(root)?;
+        if states[id] != answer["next"] {
+            states[id] = answer["next"].clone();
+            write_json(root, STATE, &states)?;
+        }
     }
     write_json(root, MODEL, &s.model())?;
     write_json(root, PLAN, &s.plan())
@@ -427,6 +440,19 @@ pub fn run(
     stats: bool,
     grade: Option<Grade>,
 ) -> Result<Value> {
+    let unknown = || TutorError::value("Unknown question. Run careerbrew study next.");
+    if let Some(grade) = &grade {
+        if !(1..=4).contains(&grade.confidence)
+            || grade.seconds.is_some_and(|v| !(1..=14400).contains(&v))
+        {
+            return Err(TutorError::value(
+                "Use confidence 1 to 4 and seconds 1 to 14400.",
+            ));
+        }
+        if !root.join(LOG).exists() {
+            return Err(unknown());
+        }
+    }
     let at = crate::now()
         .with_timezone(&crate::astimezone_zone())
         .fixed_offset();
@@ -438,6 +464,7 @@ pub fn run(
     };
     let mut s = Session::load(root, at)?;
     if stats {
+        s.load_start(root)?;
         return Ok(s.stats());
     }
     let model = read(root, MODEL, json!({"n":0,"w":START}))?;
@@ -452,6 +479,12 @@ pub fn run(
     {
         return Err(damaged(PLAN));
     }
+    if applied < s.done.len() as u64 || grade.is_some() {
+        s.load_start(root)?;
+    }
+    if applied < s.done.len() as u64 {
+        finish(root, &s)?;
+    }
     if grade
         .as_ref()
         .is_some_and(|g| s.closed.iter().any(|id| id == g.id))
@@ -460,20 +493,8 @@ pub fn run(
             "This question was closed. Run careerbrew study next.",
         ));
     }
-    let pending = applied < s.done.len() as u64;
-    let mut states = json!({});
-    let is_screen = |q: &Value| q["item"].as_str().unwrap().starts_with("screen:");
-    if grade.is_none()
-        || s.open.as_ref().is_some_and(is_screen)
-        || pending && s.done.last().is_some_and(|r| is_screen(&r.ask))
-    {
-        states = read(root, STATE, json!({}))?;
-        for v in states.as_object().ok_or_else(|| damaged(STATE))?.values() {
-            CardState::from_json(v).map_err(|_| damaged(STATE))?;
-        }
-    }
     let Some(grade) = grade else {
-        return s.next(root, public, screen, &mut states, pending);
+        return s.next(root, public, screen);
     };
     if s.done.iter().any(|p| p.ask["id"] == grade.id) {
         return Err(TutorError::value("This question already has an answer."));
@@ -482,14 +503,7 @@ pub fn run(
         .open
         .as_ref()
         .filter(|q| q["id"] == grade.id)
-        .ok_or_else(|| TutorError::value("Unknown question. Run careerbrew study next."))?;
-    if !(1..=4).contains(&grade.confidence)
-        || grade.seconds.is_some_and(|v| !(1..=14400).contains(&v))
-    {
-        return Err(TutorError::value(
-            "Use confidence 1 to 4 and seconds 1 to 14400.",
-        ));
-    }
+        .ok_or_else(unknown)?;
     let rating = match (grade.correct, grade.confidence) {
         (false, _) => "again",
         (_, 4) => "easy",
@@ -498,7 +512,7 @@ pub fn run(
     };
     let (source, id) = ask["item"].as_str().unwrap().split_once(':').unwrap();
     let available = if source == "card" {
-        cards::all_cards(root, public)?.contains_key(id)
+        cards::study_cards(root, public)?.contains_key(id)
     } else {
         prompts(screen)?.iter().any(|item| item["id"] == id)
     };
@@ -507,10 +521,9 @@ pub fn run(
             "Run careerbrew study next because this item is unavailable.",
         ));
     }
-    if pending {
-        finish(root, &s, &mut states)?;
-    }
     let (next, review, previous) = if source == "card" {
+        cards::study_suspended(root)?;
+        cards::study_states(root)?;
         let (state, mut row, previous) = cards::prepare(
             root,
             &cards::deck(),
@@ -523,7 +536,10 @@ pub fn run(
         row["study_id"] = json!(grade.id);
         (state, row, previous)
     } else {
-        let old = states.get(id).map(CardState::from_json).transpose()?;
+        let old = screen_states(root)?
+            .get(id)
+            .map(CardState::from_json)
+            .transpose()?;
         (
             fsrs::fuzz(
                 fsrs::next_state(old.as_ref(), fsrs::rating_of(rating)?, at)?,
@@ -536,6 +552,6 @@ pub fn run(
     let row = json!({"kind":"answer","id":grade.id,"correct":grade.correct,"confidence":grade.confidence,"seconds":grade.seconds,"rating":rating,"at":at.to_rfc3339(),"next":next.to_json(),"review":review,"previous":previous});
     append(root, &row)?;
     s.record(row)?;
-    finish(root, &s, &mut states)?;
+    finish(root, &s)?;
     Ok(json!({"id":grade.id,"rating":rating,"due":next.due.to_rfc3339(),"plan":s.plan()}))
 }

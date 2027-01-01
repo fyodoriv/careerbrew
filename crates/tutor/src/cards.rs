@@ -372,6 +372,7 @@ struct Decks {
 }
 
 fn read_decks(
+    study: bool,
     root: &Path,
     mut first: impl FnMut(&str),
     on_error: impl Fn(&Path, TutorError) -> TutorError,
@@ -393,7 +394,7 @@ fn read_decks(
     for path in files {
         let data =
             crate::read_yaml_abs(&path, json!({})).map_err(|error| on_error(&path, error))?;
-        if !data.is_object() || data.get("cards").is_some_and(|v| !v.is_array()) {
+        if study && (!data.is_object() || data.get("cards").is_some_and(|v| !v.is_array())) {
             return Err(on_error(&path, damaged("tutor deck")));
         }
         for mut card in field(&data, "cards")
@@ -401,7 +402,7 @@ fn read_decks(
             .cloned()
             .unwrap_or_default()
         {
-            if !card.is_object() {
+            if study && !card.is_object() {
                 return Err(on_error(&path, damaged("tutor deck")));
             }
             let id = text(field(&card, "id"));
@@ -417,6 +418,7 @@ fn read_decks(
 
 pub(crate) fn publication_cards(root: &Path) -> Result<Vec<Value>> {
     let decks = read_decks(
+        false,
         root,
         |_| {},
         |path, _| {
@@ -442,8 +444,24 @@ pub(crate) fn publication_cards(root: &Path) -> Result<Vec<Value>> {
         .collect())
 }
 
-fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Result<Decks> {
-    let mut out = read_decks(root, &mut first, |path, _| {
+fn load_cards(root: &Path, public_dir: &Path, first: impl FnMut(&str)) -> Result<Decks> {
+    load_decks(root, public_dir, first, false)
+}
+
+pub(crate) fn study_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
+    Ok(load_decks(root, public_dir, |_| {}, true)?.cards)
+}
+
+fn load_decks(
+    root: &Path,
+    public_dir: &Path,
+    mut first: impl FnMut(&str),
+    study: bool,
+) -> Result<Decks> {
+    let mut out = read_decks(study, root, &mut first, |path, error| {
+        if !study {
+            return error;
+        }
         damaged(&format!(
             "tutor/decks/{}",
             path.file_name().unwrap_or_default().to_string_lossy()
@@ -549,6 +567,16 @@ fn damaged(path: &str) -> TutorError {
 }
 
 fn states_at(root: &Path, path: &str) -> Result<BTreeMap<String, CardState>> {
+    let raw = read_json(root, path, json!({}))?;
+    let mut out = BTreeMap::new();
+    for (id, value) in raw.as_object().into_iter().flatten() {
+        out.insert(id.clone(), CardState::from_json(value)?);
+    }
+    Ok(out)
+}
+
+pub(crate) fn study_states(root: &Path) -> Result<BTreeMap<String, CardState>> {
+    let path = state_path();
     let raw = read_json(root, path, json!({})).map_err(|_| damaged(path))?;
     let mut out = BTreeMap::new();
     for (id, value) in raw.as_object().ok_or_else(|| damaged(path))? {
@@ -569,6 +597,12 @@ pub(crate) fn suspended(root: &Path) -> Result<BTreeSet<String>> {
 }
 
 fn suspended_at(root: &Path, path: &str) -> Result<BTreeSet<String>> {
+    let meta = read_json(root, path, json!({}))?;
+    Ok(strings(field(&meta, "suspended")).into_iter().collect())
+}
+
+pub(crate) fn study_suspended(root: &Path) -> Result<BTreeSet<String>> {
+    let path = meta_path();
     let meta = read_json(root, path, json!({})).map_err(|_| damaged(path))?;
     if !meta.is_object() || meta.get("suspended").is_some_and(|v| !v.is_array()) {
         return Err(damaged(path));
@@ -583,6 +617,7 @@ struct ReviewHistory {
     path: PathBuf,
     source: String,
     rows: Arc<Vec<Canon>>,
+    invalid_row: bool,
     lapses: BTreeMap<String, u64>,
 }
 
@@ -595,9 +630,6 @@ impl ReviewHistory {
             self.path == path && self.source.ends_with('\n') && source.starts_with(&self.source);
         let start = if append { self.source.len() } else { 0 };
         let rows = careerbrew_vault::store::jsonl_rows(&source[start..])?;
-        if rows.iter().any(|row| !matches!(row, Canon::Map(_))) {
-            return Err(damaged("review history"));
-        }
         if !append {
             *self = Self {
                 path: path.to_owned(),
@@ -605,6 +637,7 @@ impl ReviewHistory {
             };
         }
         for row in &rows {
+            self.invalid_row |= !matches!(row, Canon::Map(_));
             let row = careerbrew_setup::value::from_canon(row);
             if field(&row, "lapse") == Some(&Value::Bool(true)) {
                 *self.lapses.entry(text(field(&row, "card"))).or_default() += 1;
@@ -963,6 +996,7 @@ pub(crate) fn prepare(
             "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"
         )));
     }
+    crate::check_entries(root, files.state)?;
     let states = states_at(root, files.state)?;
     let first = !states.contains_key(id);
     let lapse = rating == "again"
@@ -983,9 +1017,10 @@ pub(crate) fn prepare(
         &crate::context()?.store(),
         &root.join(files.reviews),
         true,
-        |h| h.lapses.get(id).copied().unwrap_or_default(),
+        |h| (!h.invalid_row).then(|| h.lapses.get(id).copied().unwrap_or_default()),
     )
     .map_err(|_| damaged(files.reviews))?
+    .ok_or_else(|| damaged(files.reviews))?
         + u64::from(lapse);
     let meta = read_json(root, files.meta, json!({}))?;
     let base = field(&meta, "lapse_base")
@@ -1023,17 +1058,22 @@ pub(crate) fn publish(
     previous: Option<&Value>,
 ) -> Result<()> {
     let id = text(field(row, "card"));
-    let mut states = states_at(root, files.state)?;
+    let mut states = if previous.is_some() {
+        study_states(root)?
+    } else {
+        states_at(root, files.state)?
+    };
+    let current = states.get(&id).map(CardState::to_json).unwrap_or_default();
     // An intervening ordinary review owns the schedule and suspension.
     if let Some(old) = previous {
-        if states.get(&id).map(CardState::to_json).unwrap_or_default() != *old {
+        if current != *old && current != next.to_json() {
             return append_jsonl(root, files.reviews, std::slice::from_ref(row));
         }
         if row["leech"] == true {
-            suspended_at(root, files.meta)?;
+            study_suspended(root)?;
         }
     }
-    if states.get(&id).map(CardState::to_json).as_ref() != Some(&next.to_json()) {
+    if current != next.to_json() {
         states.insert(id.clone(), next.clone());
         write_json(root, files.state, &fsrs::states_json(&states))?;
     }
