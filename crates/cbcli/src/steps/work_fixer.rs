@@ -36,10 +36,27 @@ fn now() -> i64 {
         .unwrap_or_else(|| Utc::now().timestamp_millis())
 }
 
-fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instant) -> Check<()> {
+enum StartError {
+    Wait(&'static str),
+    Journal(&'static str),
+}
+
+impl From<&'static str> for StartError {
+    fn from(reason: &'static str) -> Self {
+        Self::Wait(reason)
+    }
+}
+
+fn start(
+    ctx: &Ctx,
+    store: &Store<'_>,
+    board: &Board,
+    row: &mut Row,
+    end: Instant,
+) -> Result<(), StartError> {
     let old = rules::worker(board, row.index)?;
     if work_board::status(old) != "gone" {
-        return Err(rules::PROCESS);
+        return Err(StartError::Wait(rules::PROCESS));
     }
     let path = restart::check(end, old)?;
     lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
@@ -49,26 +66,27 @@ fn start(ctx: &Ctx, store: &Store<'_>, board: &Board, row: &mut Row, end: Instan
         if row.day != careerbrew_teacher::today(&ctx.root).to_string()
             || end.saturating_duration_since(Instant::now()).as_secs() < 10
         {
-            return Err(rules::TIME);
+            return Err(StartError::Wait(rules::TIME));
         }
         let at = now();
         if !row.due(at) {
-            return Err(WAIT);
+            return Err(StartError::Wait(WAIT));
         }
         row.phase = Phase::Pending;
         row.since = at;
-        save(ctx, store, row)
+        save(ctx, store, row).map_err(StartError::Journal)
     })
     .map_err(|_| "Cannot lock work/board.jsonl.")?
     .ok_or("The board is busy.")??;
     let text = prompt(old.task.trim_start_matches("issue:"), &row.reason);
     let remaining = end.saturating_duration_since(Instant::now());
     row.phase = match restart::launch(remaining, old, &path, &text) {
+        // A lost reply consumes the turn. Leave Pending on disk.
         None => return Ok(()),
         Some(Ok(id)) => Phase::Started(id),
         Some(Err(())) => Phase::Refused,
     };
-    save(ctx, store, row)
+    save(ctx, store, row).map_err(StartError::Journal)
 }
 
 pub(super) fn turn(
@@ -132,8 +150,8 @@ pub(super) fn turn(
                         used = true;
                         continue;
                     }
-                    Err(reason) if row.attempted() => return Err(reason),
-                    Err(reason) => reason,
+                    Err(StartError::Journal(reason)) => return Err(reason),
+                    Err(StartError::Wait(reason)) => reason,
                 }
             };
             row.phase = Phase::Wait(why.into());

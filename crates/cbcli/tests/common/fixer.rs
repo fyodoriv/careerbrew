@@ -229,6 +229,30 @@ fn competitors(h: &Home, count: usize) {
 }
 
 #[test]
+fn lost_launch_reply_keeps_the_attempt_and_updates_the_next_claim() {
+    let h = returned();
+    competitors(&h, 1);
+    journal(
+        &h,
+        &[
+            json!({"index":1,"day":"2026-12-02","state":"Pending"}),
+            json!({"index":3,"day":"2026-12-02","state":"Pending"}),
+        ],
+    );
+    look(&h, 0);
+    fs::write(h.home.join("case"), "silent").unwrap();
+    look(&h, 15);
+    let mut phases = std::collections::BTreeMap::new();
+    for line in stored(&h, FILE_FIX).lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        phases.insert(row["index"].as_u64().unwrap(), row["phase"].clone());
+    }
+    assert_eq!(phases[&1], "Pending");
+    assert_eq!(phases[&3], json!({"Wait":"Another chat used this turn."}));
+    assert_eq!(launches(&h).matches("launch\n").count(), 1);
+}
+
+#[test]
 fn unavailable_place_leaves_a_launch_for_repair() {
     let h = due();
     competitors(&h, 1);
@@ -289,7 +313,6 @@ fn journal_guards_survive_a_day_change() {
             ("suffix", "Cannot read"),
             ("file", "link"),
             ("folder", "link"),
-            ("root", "link"),
             ("readonly", "read-only"),
             ("lock", "busy"),
             ("label", "Cannot check the GitHub issue."),
@@ -324,20 +347,14 @@ fn journal_guards_survive_a_day_change() {
                     let path = match fault {
                         "file" => file.clone(),
                         "folder" => h.data.join("work"),
-                        _ => h.data.clone(),
+                        _ => unreachable!(),
                     };
                     let moved = path.with_extension("saved");
                     fs::rename(&path, &moved).unwrap();
                     symlink(moved, path).unwrap();
                 }
             }
-            // A linked root disables the synthetic clock. Supply today's plan too.
-            for day in [
-                "2026-12-03".to_string(),
-                chrono::Utc::now().date_naive().to_string(),
-            ] {
-                fs::write(h.data.join(format!("day/plan-{day}.json")), "{}").unwrap();
-            }
+            fs::write(h.data.join("day/plan-2026-12-03.json"), "{}").unwrap();
             output(turn(&h).env("CAREERBREW_NOW", "2026-12-03T00:01:00Z"), 0);
             assert_eq!(launches(&h), "", "{fault}, fixing={fixing}");
             let result = list(&h);
@@ -347,6 +364,40 @@ fn journal_guards_survive_a_day_change() {
             }
             drop(hold);
         }
+    }
+}
+
+#[test]
+fn linked_data_root_allows_both_kinds_of_launch() {
+    for fixing in [false, true] {
+        let h = if fixing { due() } else { returned() };
+        // Linked roots ignore the test clock. Make the previous look old on any runner.
+        if fixing {
+            let mut first: Value = serde_json::from_str(stored(&h, FILE_FIX).trim()).unwrap();
+            first["since"] = json!(1);
+            let key = careerbrew_vault::synthetic::key_for_data(
+                &h.data,
+                std::path::Path::new(&h.key),
+                false,
+            )
+            .unwrap();
+            fs::write(
+                h.data.join(FILE_FIX),
+                careerbrew_vault::seal(key.trim(), format!("{first}\n").as_bytes()).unwrap(),
+            )
+            .unwrap();
+        }
+        let day = chrono::Utc::now().date_naive();
+        fs::write(h.data.join(format!("day/plan-{day}.json")), "{}").unwrap();
+        let moved = h.data.with_extension("saved");
+        fs::rename(&h.data, &moved).unwrap();
+        std::os::unix::fs::symlink(moved, &h.data).unwrap();
+        look(&h, 15);
+        assert_eq!(
+            launches(&h).matches("launch\n").count(),
+            1,
+            "fixing={fixing}"
+        );
     }
 }
 

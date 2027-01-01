@@ -20,20 +20,18 @@ const FULL: &str = "The disk is full. Cannot save the chat attempt.";
 const LINK: &str = "The journal path contains a link.";
 const READ_ONLY: &str = "The journal is read-only.";
 
-pub(super) fn folders(ctx: &Ctx) -> Check<()> {
-    for path in [&ctx.root, &ctx.root.join("work")] {
-        match path.symlink_metadata() {
-            Ok(m) if m.is_symlink() => return Err(LINK),
-            Ok(m) if m.is_dir() => (),
-            Err(e) if e.kind() == ErrorKind::NotFound => (),
-            _ => return Err("Cannot check the work folder."),
-        }
+pub(super) fn work_folder(ctx: &Ctx) -> Check<()> {
+    // All readers follow the same data root. Reject links below it.
+    match ctx.root.join("work").symlink_metadata() {
+        Ok(m) if m.is_symlink() => Err(LINK),
+        Ok(m) if m.is_dir() => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        _ => Err("Cannot check the work folder."),
     }
-    Ok(())
 }
 
 pub(super) fn journal_path(ctx: &Ctx, name: &str, writing: bool, bad: &'static str) -> Check<()> {
-    folders(ctx)?;
+    work_folder(ctx)?;
     let path = ctx.root.join(name);
     match path.symlink_metadata() {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),

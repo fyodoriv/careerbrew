@@ -6,7 +6,7 @@ Success: 0 broken rows and 0 excess starts over 14 days.
 Pivot: group 5 or more failures with the same cause into one repair.
 Anchor: #3164 and the 2026 watcher limits in workday restart and fixer.
 
-62 of 120 pairs failed before and 0 after. The watcher reached its next check in every run.
+56 of 120 pairs failed before and 0 after. The watcher reached its next check in every run.
 I ran the native watcher and claim list on fc3abcedae0d and the change in #3509.
 Each row has two independent runs, one eligible restart and one due repair.
 The test name is the case suffix in the local replay, prefixed by `restarts-` or `fixers-`.
@@ -23,22 +23,23 @@ The first refusal can prevent a later fault from taking effect. No pair was excl
 
 Single controls, before → after, on both paths
 - Damage appended a byte after padding. Start → read. File link gave read → link.
-- Linked work folder and linked data root each gave start → link.
+- A linked data folder is followed as before. A linked work folder gave start → link.
 - Unreadable gave read both times. Read-only gave start → mode. Together the mode was 000.
 - Full injected ENOSPC at journal rename. Bytes stayed intact. The list saw zero free blocks through a stand-in.
 - Kill exited immediately after committing the attempt. The next turn kept it held both times.
 - Midnight, the fall clock change and New Year each gave one start both times.
-- Clock probes read the list before advancing the clock. A linked root disables time overrides.
+- Clock probes read the list before advancing the clock. Linked roots ignore the test clock, so the replay supplied process wall time for those runs.
 - Lock gave wait → busy. Two concurrent watchers requested one launch both times.
 - Slow delayed the issue reply 400 ms and allowed one launch. Empty usage gave quota both times.
 - Wrong supplied a blank label. Start → issue. An undamaged control started once.
+- In a separate two-claim replay, one silent launch left the first attempt pending and the second waiting.
 - Hosted regressions include `journal_guards_survive_a_day_change` and `full_disk_is_a_write_failure_in_either_journal`.
 
 | Pair | Before | After | Test |
 |---|---|---|---|
 | damage file | `read` | `link` | `damage-file` |
 | damage folder | `start!*` | `link` | `damage-folder` |
-| damage root | `start!*` | `link` | `damage-root` |
+| damage root | `start!*` | `read` | `damage-root` |
 | damage unreadable | `read` | `read` | `damage-unreadable` |
 | damage readonly | `start!*` | `read` | `damage-readonly` |
 | damage full | `disk!` | `read` | `damage-full` |
@@ -78,18 +79,18 @@ Single controls, before → after, on both paths
 | folder slow | `start!*` | `link` | `folder-slow` |
 | folder empty | `quota*` | `link` | `folder-empty` |
 | folder wrong | `start!*` | `link` | `folder-wrong` |
-| root unreadable | `read` | `link` | `root-unreadable` |
-| root readonly | `start!*` | `link` | `root-readonly` |
-| root full | `disk!` | `link` | `root-full` |
-| root kill | `held` | `link` | `root-kill` |
-| root midnight | `start!*` | `link` | `root-midnight` |
-| root DST | `start!*` | `link` | `root-DST` |
-| root year | `start!*` | `link` | `root-year` |
-| root lock | `wait!` | `link` | `root-lock` |
-| root twins | `start!*` | `link` | `root-twins` |
-| root slow | `start!*` | `link` | `root-slow` |
-| root empty | `quota*` | `link` | `root-empty` |
-| root wrong | `start!*` | `link` | `root-wrong` |
+| root unreadable | `read` | `read` | `root-unreadable` |
+| root readonly | `start!*` | `mode` | `root-readonly` |
+| root full | `disk!` | `disk` | `root-full` |
+| root kill | `held` | `held` | `root-kill` |
+| root midnight | `start` | `start` | `root-midnight` |
+| root DST | `start` | `start` | `root-DST` |
+| root year | `start` | `start` | `root-year` |
+| root lock | `wait!` | `busy` | `root-lock` |
+| root twins | `start` | `start` | `root-twins` |
+| root slow | `start` | `start` | `root-slow` |
+| root empty | `quota` | `quota` | `root-empty` |
+| root wrong | `start!` | `issue` | `root-wrong` |
 | unreadable readonly | `read` | `read` | `unreadable-readonly` |
 | unreadable full | `read` | `read` | `unreadable-full` |
 | unreadable kill | `read` | `read` | `unreadable-kill` |

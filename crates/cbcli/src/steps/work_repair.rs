@@ -105,7 +105,7 @@ fn repair(ctx: &Ctx, store: &Store<'_>, returned: &mut usize, log: fn(&str)) -> 
     if work_brief::legacy() {
         return Ok(());
     }
-    if let Err(reason) = super::work_restart::folders(ctx) {
+    if let Err(reason) = super::work_restart::work_folder(ctx) {
         log(reason);
         return Ok(());
     }

@@ -469,6 +469,7 @@ case "$(cat case):$1 $2" in
  *:agent\ launch)
  printf '%s\n' "$@" >> launches
  case "$(cat case)" in
+ silent) exit 0 ;;
  failed) echo '{"ok":false}' ;;
  text) echo unreadable ;;
  operation) echo '{"ok":false,"error":{"retry":{"operationId":"op"}}}' ;;
