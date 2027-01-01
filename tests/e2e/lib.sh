@@ -214,10 +214,11 @@ expect() { # expect <haystack> <needle> <message>
 # expect_tests <cargo test output> <test name>...: each named test ran and passed.
 # A filter that matches nothing also prints "test result: ok".
 expect_tests() {
+  # US-71 combines both streams. A server prefix can share a line with the result (#3522).
   local out="$1" name
   shift
   for name in "$@"; do
-    grep -qE "^test ([a-z0-9_]+::)*$name \.\.\. ok\$" <<<"$out" || { printf '%s\n' "$out" >&2; fail "test $name did not pass"; }
+    grep -qE "^(careerbrew serve: )?test ([a-z0-9_]+::)*$name \.\.\. ok\$" <<<"$out" || { printf '%s\n' "$out" >&2; fail "test $name did not pass"; }
   done
 }
 refute() {
