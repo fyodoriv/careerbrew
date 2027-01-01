@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { execFile, execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
@@ -367,7 +368,38 @@ it("opens no editor when the displayed exercise is no longer current", async () 
   });
 }, 30000);
 
-it("shares one Orca terminal when Practice and a chat command open the same draft", async () => {
+it.each(["workspace", "draft", "data folder"])("lets a different %s open during an Orca lookup", async difference => {
+  await lessons(["private", "other"], async ({ home, open }) => {
+    const bin = join(home, "bin");
+    // The first list call records whether the other lookup can proceed
+    // before the first one returns. Both calls stay below the socket timeout.
+    writeFileSync(join(bin, "orca"), `#!/bin/sh
+case "$1 $2" in
+  "agent show") result='{"places":[{"worktreeId":"${difference === "workspace" ? "elsewhere" : "tree"}"}]}' ;;
+  "terminal list")
+    if mkdir "$HOME/first" 2>/dev/null; then
+      for i in $(seq 30); do [ ! -e "$HOME/second" ] || break; sleep 0.02; done
+      if [ -e "$HOME/second" ]; then touch "$HOME/overlap"; fi
+    else
+      touch "$HOME/second"
+    fi
+    result='{"terminals":[]}' ;;
+  "terminal create") result='{"terminal":{"handle":"one"}}' ;;
+  *) exit 1 ;;
+esac
+echo "{\\"ok\\":true,\\"result\\":$result}"
+`);
+    const env = { HOME:home, CAREERBREW_HOME:join(home, "checkout/private"),
+      PATH:bin + ":/usr/bin:/bin", ORCA_AGENT_SESSION_ID:a };
+    await Promise.all([
+      promisify(execFile)(process.execPath, [join(__dirname, "work.ts"), "practice", difference === "draft" ? "ant" : "bee"], { env }),
+      open(difference === "data folder" ? "other" : "private", {}),
+    ]);
+    expect(existsSync(join(home, "overlap"))).toBe(true);
+  });
+}, 15000);
+
+it.each(["normal", "interrupted"])("shares one Orca terminal for the same draft after a %s launch", async state => {
   await lessons(["private"], async ({ home, log, open }) => {
     const file = exerciseFile(home, "bee", "saved draft\n");
     const bin = join(home, "bin");
@@ -396,10 +428,45 @@ echo "{\\"ok\\":true,\\"result\\":$result}"
 `);
     const env = { HOME:home, CAREERBREW_HOME:join(home, "checkout/private"),
       PATH:bin + ":/usr/bin:/bin", ORCA_AGENT_SESSION_ID:a };
-    await Promise.all([
-      promisify(execFile)(process.execPath, [join(__dirname, "work.ts"), "exercise"], { env }),
-      open("private", { expected:"bee" }),
-    ]);
+    const work = join(__dirname, "work.ts");
+    if (state === "normal") {
+      await Promise.all([promisify(execFile)(process.execPath, [work, "exercise"], { env }), open("private", {})]);
+    } else {
+      // Both processes can see the abandoned lock before either removes it.
+      // Synchronize their reads of the old timestamp without delaying cleanup.
+      const dir = join(home, ".local/state/careerbrew/desktop");
+      const key = createHash("sha256").update(JSON.stringify(["id:tree", "Interview Vim · bee"])).digest("hex");
+      for (const name of ["practice", "practice-" + key]) {
+        const lock = join(dir, name + ".opening");
+        mkdirSync(lock, { recursive:true });
+        if (name !== "practice") {
+          const marker = join(lock, "2147483647-" + "a".repeat(32));
+          mkdirSync(marker);
+          utimesSync(marker, 1, 1);
+        }
+        utimesSync(lock, 1, 1);
+      }
+      const barrier = join(home, "barrier.mjs");
+      writeFileSync(barrier, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const read = fs.lstatSync;
+fs.lstatSync = (path, ...args) => {
+  const file = read(path, ...args);
+  if (file?.mtimeMs === 1000 && String(path).includes(".opening")) {
+    const base = process.env.HOME + "/reader-";
+    fs.writeFileSync(base + process.env.SIDE, "");
+    for (let n = 0; n < 100 && !fs.existsSync(base + (1 - process.env.SIDE)); n++)
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+  return file;
+};
+syncBuiltinESMExports();
+`);
+      const both = await Promise.allSettled(["0", "1"].map(SIDE => promisify(execFile)(process.execPath,
+        ["--import", barrier, work, "exercise"], { env:{ ...env, SIDE } })));
+      expect(["reader-0", "reader-1"].every(name => existsSync(join(home, name)))).toBe(true);
+      expect(both.map(result => result.status)).toEqual(["fulfilled", "fulfilled"]);
+    }
     const requests = log().split("\n");
     expect(requests.filter(line => line.startsWith("terminal create "))).toHaveLength(1);
     expect(requests.filter(line => line.startsWith("terminal switch --terminal one "))).toHaveLength(1);
