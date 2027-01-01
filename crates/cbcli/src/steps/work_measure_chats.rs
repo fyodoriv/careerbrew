@@ -1067,10 +1067,71 @@ mod tests {
             .unwrap();
     }
 
+    #[test]
+    fn repair_usage_uses_first_provider_claim() {
+        use careerbrew_workday::fixer::{Journal, Phase, Row};
+        let day = FIRST.parse().unwrap();
+        let mut board = Board::default();
+        row(&mut board, "worker", Claim, 1, "08:00");
+        row(&mut board, "@watcher", Handover, 1, "08:10");
+        row(&mut board, "provider", Claim, 2, "09:01");
+        row(&mut board, "provider", Handover, 2, "09:10");
+        row(&mut board, "later", Claim, 3, "09:11");
+        let rows = Journal::from([(
+            "issue:sample/one#42".into(),
+            Row {
+                index: 1,
+                day: FIRST.into(),
+                reason: "The restart is unknown.".into(),
+                since: chrono::DateTime::parse_from_rfc3339(&format!("{FIRST}T09:00:00Z"))
+                    .unwrap()
+                    .timestamp_millis(),
+                phase: Phase::Started("orca-id".into()),
+            },
+        )]);
+        for exit in [0, 2] {
+            let mut report = json!({});
+            super::super::work_fixer::report_usage(&board, &rows, day, day, &mut report, &|args| {
+                assert_eq!(
+                    args,
+                    [
+                        "session",
+                        "usage-batch",
+                        "--local",
+                        "--no-sync",
+                        "--json",
+                        "--",
+                        "provider"
+                    ]
+                );
+                Ok(if exit == 2 {
+                    json!({"results":[{"requested_id":"provider","exit_code":2,"error":"session not found"}]})
+                } else {
+                    json!({"results":[{"requested_id":"provider","exit_code":0,"usage":{"breakdown_count":1,
+                    "breakdown":[{"input_tokens":99998,"cache_creation_input_tokens":1,"output_tokens":2,"cache_read_input_tokens":200000}]}}]})
+                })
+            });
+            assert_eq!(report["fixers"], 1);
+            assert_eq!(report["fixers_ok"], 1);
+            if exit == 2 {
+                assert!(report["fixers_over"].is_null());
+                assert_eq!(
+                    report["fixers_over_reason"],
+                    "Repair chat not found in the local archive."
+                );
+            } else {
+                assert_eq!(report["fixers_over"], 1);
+            }
+        }
+    }
+
     fn sample(board: Result<Board, String>) -> Value {
+        sample_listed(board, "a")
+    }
+    fn sample_listed(board: Result<Board, String>, id: &str) -> Value {
         let window = (FIRST.parse().unwrap(), "2026-01-11".parse().unwrap());
         let archive =
-            fixture_archive(vec![listed("a", "/sample/orca/workspaces/widget/task")]).unwrap();
+            fixture_archive(vec![listed(id, "/sample/orca/workspaces/widget/task")]).unwrap();
         let read = |args: &[&str]| {
             Ok(match args[1] {
                 "messages" => {
@@ -1109,6 +1170,16 @@ mod tests {
         assert_eq!(archive.long_silence(window, None, &read), Ok(180.0));
         assert_eq!(report["stops"], 0);
         assert_eq!(report["stuck_minutes"], 0.0);
+    }
+
+    #[test]
+    fn codex_list_prefix_preserves_commit_time() {
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "09:00");
+        row(&mut b, "b", Claim, 2, "09:10");
+        let r = sample_listed(Ok(b), "codex:a");
+        assert_eq!(r["stuck_minutes"], 7.0);
+        assert_eq!(r["board_time_stops"], 0);
     }
 
     #[test]

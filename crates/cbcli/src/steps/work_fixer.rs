@@ -149,9 +149,27 @@ pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, rep
     let Ok(rows) = history(ctx, &store, &board) else {
         return;
     };
+    report_usage(
+        &board,
+        &rows,
+        first,
+        today,
+        report,
+        &super::work_measure::chat_reader(&ctx.root),
+    );
+}
+
+pub(super) fn report_usage(
+    board: &Board,
+    rows: &Journal,
+    first: NaiveDate,
+    today: NaiveDate,
+    report: &mut Value,
+    read: &impl Fn(&[&str]) -> super::work_measure_chats::Reading<Value>,
+) {
     let mut ids = vec![];
     let mut ok = 0;
-    for (task, row) in &rows {
+    for (task, row) in rows {
         let Phase::Started(id) = &row.phase else {
             continue;
         };
@@ -167,8 +185,7 @@ pub(super) fn measure(ctx: &Ctx, since: Option<NaiveDate>, today: NaiveDate, rep
     }
     report["fixers"] = json!(ids.len());
     report["fixers_ok"] = json!(ok);
-    match super::work_measure_chats::fixers_over(&ids, &super::work_measure::chat_reader(&ctx.root))
-    {
+    match super::work_measure_chats::fixers_over(&ids, read) {
         Ok(n) => {
             report["fixers_over"] = json!(n);
             report.as_object_mut().unwrap().remove("fixers_over_reason");

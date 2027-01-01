@@ -63,7 +63,7 @@ fn only_four_outcomes_after_fifteen_minutes() {
         assert_eq!(launches(&h), "");
         look(&h, 15);
         look(&h, 31);
-        assert_eq!(launches(&h),format!("agent\nlaunch\n--surface\nchat\n--agent\nclaude\n--worktree\npath:{}/one's checkout\n--prompt\nRun careerbrew work claim take --session chat issue:sample/one#42 first. Stop if another chat holds it. {reason} This is a short repair only. Do not work on the task, write code, push or change a pull request. Read careerbrew work claim list, the newest handover, git status and the open pull request. Find the one cause. Free a place only when Orca shows no chat for this task. Give the task back once with careerbrew board add --kind handover --task issue:sample/one#42@NUMBER --file NOTE using your claim number and a note with the cause, what changed and the next step. Stop then or at 100,000 tokens, whichever comes first.\n--json\n",h.home.canonicalize().unwrap().display()));
+        assert_eq!(launches(&h),format!("agent\nlaunch\n--surface\nchat\n--agent\nclaude\n--worktree\npath:{}/one's checkout\n--prompt\nRun careerbrew work claim take --session chat issue:sample/one#42 first. Stop if another chat holds it. {reason} This is a short repair only. Do not work on the task, write code, push or change a pull request. Read careerbrew work claim list, the newest handover, git status and the open pull request. Find the one cause. Free a place only when Orca shows no chat for this task. Give the task back once with careerbrew board add --kind handover --task issue:sample/one#42@NUMBER --file NOTE using your claim number. Start NOTE with this exact line: Repair of watcher return issue:sample/one#42\nThen give the cause or say none found, what changed and the next step. Even if you find no cause, hand back before stopping. Finish the handover and stop by 100,000 tokens.\n--json\n",h.home.canonicalize().unwrap().display()));
         assert_eq!(status(&h), "repair chat started");
         assert!(!h.data.join("work/allowance.yaml").exists());
     }
@@ -178,18 +178,130 @@ fn simultaneous_repairs() {
         assert_eq!(launches(&h).matches("launch\n").count(), 1);
     }
 }
+fn deployment(h: &Home) {
+    fs::create_dir_all(h.data.join("work/measure")).unwrap();
+    fs::write(h.data.join("work/measure/merges.json"),json!([{"step":6,"day":"2026-12-01","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1796126400}]).to_string()).unwrap();
+}
+fn measure(h: &Home) -> Value {
+    let mut c = native_command(h, &["work", "measure", "--step", "6", "--json"]);
+    c.env("CAREERBREW_NOW", "2026-12-02T18:55:00Z");
+    serde_json::from_str::<Value>(&output(&mut c, 0)).unwrap()
+}
+
+#[test]
+fn repair_claim_never_confirms_an_unknown_restart() {
+    for damage in [false, true] {
+        let h = fixture("confirm");
+        deployment(&h);
+        look(&h, 0);
+        let pending = serde_json::from_str(stored(&h, FILE_NAME).lines().next().unwrap()).unwrap();
+        journal(&h, &[pending]);
+        look(&h, 15);
+        assert_eq!(status(&h), "repair chat started");
+        let before = stored(&h, FILE_NAME);
+        assert!(reserved(&h));
+        assert_eq!(measure(&h)["restarts"], 0);
+        if damage {
+            fs::write(h.data.join(FILE_FIX), "broken").unwrap();
+        }
+        output(
+            cmd(&h, "b", TAKE).env("CAREERBREW_NOW", "2026-12-02T18:16:00Z"),
+            0,
+        );
+        look(&h, 17);
+        assert_eq!(stored(&h, FILE_NAME), before);
+        assert!(reserved(&h));
+        assert_eq!(measure(&h)["restarts"], 0);
+    }
+}
+
+fn competitors(h: &Home, count: usize) {
+    let mut board = rows(h);
+    for i in 0..count {
+        for j in 0..2 {
+            let mut r = board[j].clone();
+            r["task"] = json!(format!("issue:sample/one#{}", 43 + i));
+            r["id"] = json!(format!("b{}", board.len() + 1));
+            board.push(r);
+        }
+    }
+    replace(h, &board);
+}
+
+#[test]
+fn unavailable_place_leaves_a_launch_for_repair() {
+    let h = due();
+    competitors(&h, 1);
+    let lock = fs::File::create(h.data.join("work/.allowance.yaml.lock")).unwrap();
+    lock.lock().unwrap();
+    look(&h, 15);
+    assert!(stored(&h, FILE_NAME).contains("Unavailable"));
+    assert_eq!(launches(&h).matches("launch\n").count(), 1);
+    assert!(launches(&h).contains("#42 first."));
+}
+
+#[test]
+fn repair_has_time_even_after_slow_restart_checks() {
+    let h = due();
+    competitors(&h, 9);
+    let gh = h.home.join("gh");
+    let fake = fs::read_to_string(&gh).unwrap().replace("slow:issue*)",r#"slow:issue*) if test "$3" = 42; then echo '{"state":"OPEN","labels":[],"assignees":[]}'; exit 0; fi;"#);
+    fs::write(gh, fake).unwrap();
+    fs::write(h.home.join("case"), "slow").unwrap();
+    look(&h, 15);
+    assert!(
+        fs::read_to_string(h.home.join("checked"))
+            .unwrap()
+            .lines()
+            .count()
+            < 9
+    );
+    assert_eq!(launches(&h).matches("launch\n").count(), 1);
+    assert!(launches(&h).contains("#42 first."));
+}
+
+#[test]
+fn missing_step_date_is_not_journal_damage() {
+    let h = due();
+    assert_eq!(
+        measure(&h)["fixers_over_reason"],
+        "No step 6 deployment date."
+    );
+}
+
+#[test]
+fn damaged_board_is_not_journal_damage() {
+    let h = due();
+    deployment(&h);
+    fs::write(h.data.join("work/board.jsonl"), "broken").unwrap();
+    assert_eq!(
+        measure(&h)["fixers_over_reason"],
+        "Cannot read work/board.jsonl."
+    );
+}
+
+#[test]
+fn missing_provider_claim_keeps_both_counts() {
+    let h = due();
+    deployment(&h);
+    look(&h, 15);
+    let report = measure(&h);
+    assert_eq!(report["fixers"], 1);
+    assert_eq!(report["fixers_ok"], 0);
+    assert!(report["fixers_over"].is_null());
+    assert_eq!(
+        report["fixers_over_reason"],
+        "No claim after the repair chat started."
+    );
+}
+
 #[test]
 fn repair_handover_returns_to_plan() {
     let h = due();
     look(&h, 15);
-    fs::create_dir_all(h.data.join("work/measure")).unwrap();
-    fs::write(h.data.join("work/measure/merges.json"),json!([{"step":6,"day":"2026-12-01","inside":true,"commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","merged_at":1796126400}]).to_string()).unwrap();
-    let measure = || {
-        let mut c = native_command(&h, &["work", "measure", "--step", "6", "--json"]);
-        c.env("CAREERBREW_NOW", "2026-12-02T18:55:00Z");
-        serde_json::from_str::<Value>(&output(&mut c, 0)).unwrap()
-    };
-    assert_eq!(measure()["fixers_ok"], 0);
+    deployment(&h);
+    fs::write(h.home.join("note"),"Repair of watcher return issue:sample/one#42\nNo cause found. No changes. Resume the draft.").unwrap();
+    assert_eq!(measure(&h)["fixers_ok"], 0);
     output(
         cmd(&h, "b", TAKE).env("CAREERBREW_NOW", "2026-12-02T18:16:00Z"),
         0,
@@ -212,7 +324,38 @@ fn repair_handover_returns_to_plan() {
         0
     )
     .contains("handover issue:sample/one#42"));
-    let report = measure();
+    let next: Value = serde_json::from_str(&output(
+        cmd(&h, "c", NEXT)
+            .arg("--json")
+            .env("CAREERBREW_NOW", "2026-12-02T18:41:00Z"),
+        0,
+    ))
+    .unwrap();
+    assert_eq!(next["task"], TASK);
+    assert_eq!(next["number"], 2);
+    assert_eq!(
+        next["text"].as_str().unwrap().lines().next(),
+        Some("Repair of watcher return issue:sample/one#42")
+    );
+    assert_eq!(
+        next["next_command"],
+        "careerbrew work claim take --session chat issue:sample/one#42"
+    );
+    let recipe = output(
+        cmd(
+            &h,
+            "c",
+            &["work", "start", "--host", "claude", "--issue", "42"],
+        )
+        .current_dir(h.home.join("one's checkout"))
+        .env("PATH", &h.path)
+        .env("CAREERBREW_NOW", "2026-12-02T18:41:00Z"),
+        0,
+    );
+    assert!(recipe.contains("Open handover: 2026-12-02 codex @2"));
+    let skill = include_str!("../../../../skills/careerbrew-work-plan/SKILL.md");
+    assert!(skill.contains("Repair of watcher return issue:OWNER/PROJECT#N"));
+    let report = measure(&h);
     assert_eq!(report["fixers"], 1);
     assert_eq!(report["fixers_ok"], 1);
     assert!(report["fixers_over"].is_null() && report["fixers_over_reason"].is_string());
