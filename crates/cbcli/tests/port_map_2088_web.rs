@@ -860,9 +860,6 @@ fn valid_sample_matrix() {
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
             );
             match dispatch(&server, "GET", target, b"", true) {
-                // #3494 owns the day command's input list. Keep exercising this cell.
-                Outcome::Forward("rust-17")
-                    if target == "/api/daylog" && file == "work/live-sources.yaml" => {}
                 Outcome::Forward(step) => {
                     forwarded.push(format!("GET {target} | {file} {shape} | {step}"));
                 }

@@ -60,6 +60,7 @@
 //! (the content checks and the unlinked-reference refusal of
 //! `careerbrew_day::pm_checks`, for text `pm_checks::plain_text` accepts).
 //! The bare start (`prepare_save`) keeps the narrower home.
+use super::rust15::DayReader;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::events;
@@ -244,6 +245,17 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
     };
+    if (grading || sender) && !super::rust15::agent_events_ok(&ctx.root) {
+        args.accept(&["again", "via", "record", "json"]);
+        return Some(super::rust15::unread_record("work/agents/events.jsonl"));
+    }
+    if grading {
+        let shown = careerbrew_day::pm_learn::shown_relative(&today);
+        if ctx.root.join(&shown).is_dir() {
+            args.accept(&["record", "json"]);
+            return Some(super::rust15::unread_record(&shown));
+        }
+    }
     if let Some(message) = inputs::damage(&store, &ctx.root, &today, Some(page)) {
         args.accept(&["again", "via", "record", "json"]);
         return Some(damaged_stop(message));
@@ -280,6 +292,61 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     day_plan.remote_calendars = name == "work.focus";
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
+    if grading || sender {
+        // Looking up a sent day can log an invalid receipt. Refuse links first.
+        use careerbrew_day::pm_learn;
+        let previous = match cfg.inputs.previous_workdays(day.0).next() {
+            Some(date) => Day(date),
+            None if grading => day.plus(-1),
+            None => return None,
+        }
+        .to_string();
+        if ctx
+            .root
+            .join(pm_learn::sent_relative(&previous))
+            .is_symlink()
+        {
+            if grading {
+                return None;
+            }
+            args.accept(&["again"]);
+            let mut stop = super::rust16::fail(
+                "cannot read the previous workday's sent PM update; restore it from a good backup before sending",
+                "US-59",
+            );
+            stop.emit_event = false;
+            return super::said(stop, &terms, super::Said::One);
+        }
+        // Leave refusals to the normal sender checks and home walk. In
+        // particular, a linked draft has a different exit code on send.
+        let reader = if grading {
+            DayReader::Grade
+        } else {
+            DayReader::Send
+        };
+        let prior = if walk(
+            &ctx.root,
+            &ctx.root,
+            &mut Vec::new(),
+            false,
+            false,
+            false,
+            Some(reader),
+        )
+        .is_some()
+        {
+            careerbrew_day::promises::view::sent_day(&ctx.root, today.parse().ok()?, &|date| {
+                daylog::is_workday(&cfg.inputs.days, date)
+            })
+            .to_string()
+        } else {
+            previous
+        };
+        if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior) {
+            args.accept(&["again", "via", "record", "json"]);
+            return Some(stop);
+        }
+    }
     if name == "day.send" {
         let previous_workday = Day(cfg.inputs.previous_workdays(day.0).next()?);
         let day = day.to_string();
@@ -391,6 +458,13 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         day,
         true,
         true,
+        Some(if focus {
+            DayReader::Focus
+        } else if sender {
+            DayReader::Send
+        } else {
+            DayReader::Grade
+        }),
         &|rel| {
             (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
             || (!focus && (rel == draft_rel || matches!(rel,
@@ -1765,7 +1839,12 @@ pub(super) fn damaged_day(
             return Some(damaged_stop(problem));
         }
     }
-    damaged_loop(store, root)
+    damaged_loop(store, root).or_else(|| {
+        if command == DayCommand::End && day.is_some_and(|d| inputs::day_ended(store, root, d)) {
+            return None;
+        }
+        inputs::signal_damage(store, root).map(damaged_stop)
+    })
 }
 
 pub(super) use inputs::{promo_time_error, watch_promo_fails};
@@ -2173,6 +2252,7 @@ fn home(
     day: Day,
     allow_tasks: bool,
     wide: bool,
+    reader: Option<DayReader>,
     extra: &dyn Fn(&str) -> bool,
     uses: SavedPlan,
     replan: bool,
@@ -2193,7 +2273,15 @@ fn home(
     }
     let mut files = Vec::new();
     let skip_plugins = extra("plugins.lock.json") && root.join("plugins.lock.json").is_file();
-    walk(root, root, &mut files, skip_plugins, replan, linked_folders)?;
+    walk(
+        root,
+        root,
+        &mut files,
+        skip_plugins,
+        replan,
+        linked_folders,
+        reader,
+    )?;
     python_reads(root, &files)?;
     let mut kept = false;
     let mut tasks = false;
@@ -2238,13 +2326,17 @@ fn home(
         if day_file(&rel).is_some() {
             continue;
         }
-        if super::rust15::day_input(&rel) && !extra(&rel) {
+        if super::rust15::day_input(&rel)
+            && !reader.is_some_and(|r| r.handled(&rel))
+            && !extra(&rel)
+        {
             return None;
         }
     }
     let ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let questions = if inbox {
-        real::questions(&ctx.store(), root, wide)
+        // A watcher rebuild ranks questions after dismissals and signal resets.
+        real::questions(&ctx.store(), root, wide || reader == Some(DayReader::Log))
     } else {
         Some(Vec::new())
     };
@@ -2410,10 +2502,13 @@ fn hidden_view(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()? && !ctx.team_defaults_present())
 }
 
-/// A lock with no `plugins/` folder. Reading the plugins would create it
-/// and set the data root to 0700, so hand over before any read.
+/// A lock with no entries needs no installed plugin directory. Keep the
+/// refusal for a missing installation, unreadable lock or blocked path.
 pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
-    ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
+    let folder = ctx.root.join("plugins");
+    ctx.plugins_present()
+        && !folder.is_dir()
+        && (folder.symlink_metadata().is_ok() || ctx.incomplete_feed_plugins())
 }
 
 fn ladder_replaced() -> Option<bool> {
@@ -2603,6 +2698,7 @@ fn build_task_plan(
         clock.day,
         true,
         true,
+        (!matches!(usage, PlanUse::Replan)).then_some(DayReader::Plan),
         &|rel| {
             rel == ".plaintext"
                 || rel == PROJECTS
@@ -2738,11 +2834,18 @@ fn next_without_task(
     today: &DayPlan,
     window: i64,
     show: bool,
-) -> Option<NextHint> {
+) -> Option<Result<NextHint, Outcome>> {
     use careerbrew_day::results;
     use careerbrew_feed::feed;
     let day = today.day.to_string().parse().ok()?;
-    let results = results::load(&ctx.root, day).ok()?;
+    let rel = results::relative(day);
+    let path = ctx.root.join(&rel);
+    if path.is_symlink() || path.is_dir() {
+        return None;
+    }
+    let Ok(results) = results::load(&ctx.root, day) else {
+        return Some(Err(super::rust15::unread_record(&rel)));
+    };
     let shipped = results.iter().any(|row| {
         matches!(
             row["kind"].as_str(),
@@ -2750,19 +2853,25 @@ fn next_without_task(
         )
     });
     if shipped && !results.iter().any(|row| row["kind"] == "note") {
-        return Some(NextHint {
+        return Some(Ok(NextHint {
             kind: "log",
             text: "You shipped work today with no note yet: record the impact with `careerbrew work note`.".into(),
             title: String::new(),
             why: "Shipped work with no note is evidence your promotion case will miss.",
-        });
+        }));
     }
     let now = careerbrew_teacher::now_local(&ctx.root);
     let work_end = planner.inputs.end_min * 60_000_000;
     let wall = today.now.rem_euclid(86_400_000_000);
     let available = window.min((work_end - wall).div_euclid(60_000_000));
     if available >= 5 {
-        let rows = feed::load(&ctx.root).ok()?;
+        let rel = "work/feed/events.jsonl";
+        if ctx.root.join(rel).is_symlink() {
+            return None;
+        }
+        let Ok(rows) = feed::load(&ctx.root) else {
+            return Some(Err(super::rust15::unread_record(rel)));
+        };
         let best = feed::open_asks_ranked(&rows, false, &planner.inputs.project_priority)
             .into_iter()
             .filter_map(|row| {
@@ -2802,21 +2911,21 @@ fn next_without_task(
             } else {
                 "Read and respond to this ask"
             };
-            return Some(NextHint {
+            return Some(Ok(NextHint {
                 kind: "feed",
                 text: format!("{action} ({minutes} min)."),
                 title: if show { title } else { String::new() },
                 why: "Next step from your plan and calendar.",
-            });
+            }));
         }
     }
-    Some(NextHint {
+    Some(Ok(NextHint {
         kind: "small",
         text: format!("{window} min free and nothing fits: review a PR or clear your inbox."),
         title: String::new(),
         why:
             "No planned task fits the free window; small tasks use it without breaking focus later.",
-    })
+    }))
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
@@ -2891,6 +3000,7 @@ pub(super) fn next_step(
             today.day,
             true,
             true,
+            Some(DayReader::Next),
             &|rel| {
                 rel == ".plaintext"
                     || rel == PROJECTS
@@ -3013,7 +3123,10 @@ pub(super) fn next_step(
         Some(())
     };
     let Some(next) = parts.now_task else {
-        let hint = next_without_task(ctx, &planner, &today, window, show)?;
+        let hint = match next_without_task(ctx, &planner, &today, window, show)? {
+            Ok(hint) => hint,
+            Err(stop) => return Some((stop, None)),
+        };
         let title = if hint.title.is_empty() {
             String::new()
         } else {
@@ -3297,15 +3410,18 @@ fn focus_tasks(
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
     let hint = match planner.moment(day_plan.day.0, day_plan.now) {
-        plan::Moment::Free(window) if window > 0 && parts.now_task.is_none() && owner => {
-            let hint = next_without_task(ctx, planner, day_plan, window, true)?;
+        plan::Moment::Free(window) if window > 0 && parts.now_task.is_none() => {
+            let hint = match next_without_task(ctx, planner, day_plan, window, owner)? {
+                Ok(hint) => hint,
+                Err(stop) => return Some(stop),
+            };
             let text = hint.text.trim_end_matches('.');
             let title = if hint.title.is_empty() {
                 text.to_owned()
             } else {
                 format!("{text}: {}", hint.title)
             };
-            Some((title, hint.why.to_owned()))
+            owner.then(|| (title, hint.why.to_owned()))
         }
         _ => None,
     };
@@ -3455,9 +3571,15 @@ fn walk(
     skip_plugins: bool,
     replan: bool,
     linked_folders: bool,
+    reader: Option<DayReader>,
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
+        let rel = path.strip_prefix(root).ok()?.to_str()?;
+        if super::rust15::day_input(rel) && reader.is_some_and(|r| !r.reads(rel) || r.deferred(rel))
+        {
+            continue;
+        }
         // Another writer's temp file holds no data yet, and may be gone next.
         if path
             .file_name()
@@ -3469,7 +3591,7 @@ fn walk(
         let mut meta = std::fs::symlink_metadata(&path).ok()?;
         if meta.is_symlink() {
             let rel = path.strip_prefix(root).ok()?.to_str()?;
-            if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel) {
+            if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel, &path) {
                 continue;
             }
             let settings = rel == "settings.yaml" && path.is_file();
@@ -3498,8 +3620,16 @@ fn walk(
                 }
                 out.push(rel.to_string());
             }
-            if super::rust15::day_folder(rel) && (!skip_plugins || rel != "plugins") {
-                walk(root, &path, out, skip_plugins, replan, linked_folders)?;
+            if super::rust15::day_folder(rel, &path) && (!skip_plugins || rel != "plugins") {
+                walk(
+                    root,
+                    &path,
+                    out,
+                    skip_plugins,
+                    replan,
+                    linked_folders,
+                    reader,
+                )?;
             }
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
@@ -4113,6 +4243,7 @@ pub(crate) fn prepare_save(
         day_plan.day,
         true,
         false,
+        watched.then_some(DayReader::Log),
         extra,
         SavedPlan::Read,
         false,

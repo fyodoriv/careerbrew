@@ -47,6 +47,10 @@ pub(crate) fn blamed() -> bool {
     ROW.get().is_some()
 }
 
+pub(crate) fn checking_watch_inputs() -> bool {
+    WATCH_PREFLIGHT.get()
+}
+
 pub(crate) fn watch_preflight<T>(check: impl FnOnce() -> Option<T>) -> Option<T> {
     let previous = WATCH_PREFLIGHT.replace(true);
     let result = check();
