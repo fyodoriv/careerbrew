@@ -47,6 +47,7 @@ test.beforeEach(async ({ page }) => {
   // The console names no address, so a failed request says which route broke (#2767).
   page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`));
   (page as unknown as { __errors: string[] }).__errors = errors;
+  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   await page.goto(`/#token=${TOKEN}`);
 });
 
@@ -439,7 +440,6 @@ test("Teach me: runs a whole flashcard session, one card per step", async ({ pag
 });
 
 test("Goals: only the owner sets them, and the day re-plans at once", async ({ page }) => {
-  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   await clearGoals(page);
   await openView(page, "Goals");
   await page.getByLabel("Goal kind").selectOption("learn");

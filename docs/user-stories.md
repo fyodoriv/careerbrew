@@ -1607,6 +1607,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a phone, when I open the app, then one top bar shows Today, Jobs, Practice and a Menu button; the button opens history, tools and settings, and opening an item (also the one I am on) closes it.
   - Given the everyday jobs on a phone, when I do them, then opening Today from another view takes 2 taps, copying the PM update takes 1, and showing a flashcard's answer takes 1.
   - Given any app text that names a day (a heading, a why, a history row, a due date, a run page's title), when it shows, then it reads "Mon Oct 19" or "Monday, Oct 19" (another year's with its year), never an ISO date; a value that is not a day stays as it is, and code, typed values, and imported notes keep theirs.
+  - In a narrow Week card, a date from another year can wrap only before the year. The weekday, month, day and comma stay together (#3504).
   - Given manually created comfort-test contexts, when a test succeeds, its body fails, or opening a page fails, then its test-scoped fixture closes only its own contexts; the final browser-only probe finds zero residual contexts. This resource check does not establish the cause of an unrelated stalled page.
 - **Metric**: comfort budget problems over 19 pages and 4 modes (`comfort.spec.ts`). **Target**: 0 (baseline on 2026-10-22: 3 axe, 212 kinds of small text, 1,115 small phone targets).
 - **Skill**: `skills/careerbrew-start-session`
