@@ -424,6 +424,48 @@ The launcher announced readiness before the child installed its worker check.
 - **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## One desktop work panel (US-115, US-124)
+
+Prediction recorded against 97555bc51, before the change.
+
+- **Hypothesis** — A single Today entry point keeps decisions and nested workers visible while each desktop app owns its conversations. The current startup instructions ask for three extra dashboards, and the standalone roster has no paths to the daily plan, job search or practice.
+- **Measurement** — Run `gh pr checks` for the story, browser and desktop checks. On each Mac app, start twice, count panels and extra tabs, follow a worker and reopen one saved draft in Interview Vim. Check the 139 existing stories and old links against the navigation map.
+- **Success** — One panel after two starts, zero extra dashboard tabs, zero duplicate sessions, zero overwritten drafts, all existing stories and links preserved. Jobs and Practice each take one tap on a personal machine. No personal requests run on a corporate machine.
+- **Pivot** — One lost workflow, duplicate, unsafe request or changed draft stops rollout. If a host lacks direct focus, keep its verified destination and explain the remaining action. A simulated host does not prove a live handoff.
+- **Anchor** — The [desktop guide](work-desktop.md), [user stories](user-stories.md) and [agent hosts](agent-hosts.md) define the checks.
+
+### Recover in the existing desktop panel (#3460)
+
+- **Hypothesis** — Expiry falls through to browser sign-in because the panel handles only the initial load. A deleted HTML entry also disables story validation. Using the current session and router keeps recovery in the app and makes the check run on this build.
+- **Measurement** — Run hosted web unit tests, `check-stories` and its negative controls. Reload an isolated desktop panel after expiry. Check that refreshing a lesson or starting the next build preserves work.
+- **Success** — One replacement code after expiry, zero outside windows, all 139 current stories checked and a missing Panel line rejected. No lost drafts.
+- **Pivot** — Any unapproved access, second window, skipped validation or overwritten answer stops rollout. Keep the original chat usable.
+- **Anchor** — US-124 requires one app. US-115 keeps sessions with their tasks.
+
+### Recover in the same panel (#3460)
+
+- **Hypothesis** — An early timeout loses links during a slow restart. A late cookie check can replace a newer sign-in. Offline recovery sends the owner outside the original app.
+- **Measurement** — Run `cd web && npm test -- desktop api.test` on hosted CI. Delay the replacement by three seconds. Complete a cookie check after a new link arrives.
+- **Success** — One coordinator and child after the delay, zero lost sign-ins, zero external browser instructions in an offline panel.
+- **Pivot** — Any missing row or stale session blocks release. Keep the nine-second worker lock wait bounded.
+- **Anchor** — US-30 and US-124 cover updates and one-app recovery.
+
+### Keep work feed repairs in the current app (#3460)
+
+- **Hypothesis** — Two source warnings name one assistant even in another app. Referring to the current work chat lets the owner request either repair without switching apps.
+- **Measurement** — Run `cd web && npm test -- feedHealth` on hosted CI and inspect Today in Orca with no sources set up.
+- **Success** — Each of five warning states keeps the request text. Neither repair asks for a named assistant.
+- **Pivot** — If one warning points outside the current chat or loses the repair request, revise it before release.
+- **Anchor** — US-124 keeps the work day in one app.
+
+### Keep the desktop bridge current during updates (#3460)
+
+- **Hypothesis** — A live panel keeps the daemon running past the idle limit. Checking its build on the next start will load new behavior without losing active worker links or moving the user's draft.
+- **Measurement** — Run the hosted desktop tests with two builds under the same data root. Start the panel twice before and after an update. Inspect the number of tabs, linked workers and draft contents.
+- **Success** — One panel, one current bridge and every active worker after the update. No approved code transfers to a new daemon. Zero outside terminals and zero lost drafts.
+- **Pivot** — A missing link or stale build blocks rollout. Never stop an unrelated process. Give a recovery action in the current app.
+- **Anchor** — US-30 requires background updates and US-124 keeps the session in the calling app.
+
 ## Desktop session panel and interview practice (US-115, US-124)
 
 - **Hypothesis**. A single live view of the existing project records plus host worker locations will let an owner find work across three desktop apps without starting a second session. Routing exercises through the host terminal will preserve answers across repeated starts.
@@ -431,3 +473,37 @@ The launcher announced readiness before the child installed its worker check.
 - **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
 - **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
 - **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
+
+### Recover a refused request inside the panel (#3460)
+
+- **Hypothesis** — Generic errors still suggest opening another browser. A hidden approval tab keeps requesting codes, preventing the desktop service from going idle.
+- **Measurement** — Run hosted `cd web && npm test -- api.test WorkPanel.test`. Refuse a session and an action, disconnect an exercise and switch away from approval for three poll intervals.
+- **Success** — All three panel recoveries direct the owner to the same app. No outside-browser instruction. Zero pairing requests while hidden and one fresh check on return.
+- **Pivot** — Any duplicate request on return, change to plain browser recovery or leaked server detail blocks this approach.
+- **Anchor** — US-124 keeps one panel per active app. Approval codes expire after two minutes.
+
+### Startup during a busy update (#3460)
+
+- **Hypothesis** — One delayed reply can stop startup even if the same daemon is ready immediately afterwards. A terminal confirmation can also report sign-in before the hidden panel collects it.
+- **Measurement** — Run hosted `cd web && npm test -- desktop.test`. Withhold the first ping on a live socket. Let a pending synthetic approval expire before the tab returns.
+- **Success** — Exactly two pings after a timeout, one after a prompt response, zero extra launches and zero repeated approvals. The message says to return within two minutes.
+- **Pivot** — Any repeated write, extra process or false sign-in claim blocks the change.
+- **Anchor** — US-124 keeps one panel on a repeat launch. The service gives the tab two minutes after approval.
+
+### Run the native Today check in its fixture time zone (#3460)
+
+- **Hypothesis** — The no-Python server fixture pins a UTC clock but inherits the machine zone. The planner rejects mismatched offsets before it can build Today or Week. Naming the zone in this fixture should make both responses independent of the host.
+- **Measurement** — Run hosted `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native-cli -f suites=step_rust28a`. Open the synthetic native server twice per home with UTC and non-UTC system zones. Check Today and Week on both starts.
+- **Success** — Zero HTTP errors across at least ten starts per zone. The original server, authorization and shutdown assertions must all pass.
+- **Pivot** — One failed response with the fixture zone pinned requires tracing a separate cause. Never relax the response checks.
+- **Anchor** — US-124 opens Today in the same panel after an update. The server check pins 10:00 UTC on 20 November.
+
+**Correction after the clock experiment.** The local reproduction inherited the host zone. The replay did not. Its `oracle::prepare_setup` sets `TZ=UTC` for the server. Both zones passed locally with the explicit fixture setting, but this does not explain the hosted HTTP 500. Keep the original clock setup and test concurrent first requests separately.
+
+### Concurrent first requests for Today (#3460)
+
+- **Hypothesis** — The first Today request can see a missing work directory, then reject the directory that a concurrent builder just created. Treating a concurrent directory creation as success will remove this refusal. The hosted response alone does not identify its cause.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native` for the shared directory helper and `gh workflow run ci.yml --ref feat/work-tabs-91dc -f part=native-cli -f suites=step_rust28a` for the server. Compare simultaneous creators of fresh directories with error cases.
+- **Success** — Zero refusals for successful concurrent creation, zero files or broken links accepted as directories, and HTTP 200 from Today and Week with no interpreter.
+- **Pivot** — One failure with valid input requires a separate trace. Do not retry failed HTTP responses to hide them.
+- **Anchor** — US-124 opens Today on first launch. The background day log and the foreground panel can both prepare the same workspace.

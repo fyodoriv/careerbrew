@@ -6,6 +6,7 @@ import type { Teach } from "../src/api";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { disconnectedSlackServer, isolatedServer } from "./pm-slack-fixture";
+import { openView } from "./open-view";
 
 // US-72: every control does what it says. Each test drives controls the other files do not reach and checks the
 // real effect: the server's state (read back through the API), the view, or an error that names the fix.
@@ -50,7 +51,7 @@ test.afterEach(async ({ page }) => {
   expect((page as unknown as { __errors: string[] }).__errors).toEqual([]);
 });
 
-const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
+const go = openView;
 const body = (r: Request) => r.postDataJSON() as Record<string, unknown>;
 
 // ---------- Week ----------
@@ -346,6 +347,7 @@ test("Today: Slack setup blocks sending without a connector", async ({ page }, i
       return route.continue();
     });
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => localStorage.setItem("careerbrew-open", "plan,projects,update"));
     await page.goto(`${fixture.origin}/#token=${TOKEN}`);
     await go(page, "Today");
     const pm = page.getByRole("region", { name: "Update for your PM" });

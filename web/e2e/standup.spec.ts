@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Standup } from "../src/api";
 import { NOW, OUT, TOKEN } from "../playwright.config";
 import { finishStandup } from "./standup-teardown";
+import { openView } from "./open-view";
 
 // Issue #110: the standup report since the last standup. The seed (tests/e2e/web-seed-and-serve.sh) keeps the
 // default standup (Monday to Friday, 10:00, 15 minutes) and writes its notes at the pinned clock NOW. It passes three
@@ -38,7 +39,7 @@ test.afterEach(async ({ page }) => {
   await finishStandup(page, (page as unknown as { __errors: string[] }).__errors);
 });
 
-const go = (page: Page, name: string) => page.getByRole("navigation", { name: "Views" }).getByRole("link", { name, exact: true }).click();
+const go = openView;
 const parts = (page: Page, row: string) => page.getByRole("region", { name: row }).locator(":scope > p, :scope > ul").evaluateAll((els: Element[]) => els.map((e) => Array.from(e.classList).find((c) => c.startsWith("standup-"))));
 
 test("each row: a talking point first, then its status, then the evidence; other people's rows only when your work matched", async ({ page }) => {

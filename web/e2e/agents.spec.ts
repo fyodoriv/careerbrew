@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { OUT, TOKEN } from "../playwright.config";
+import { openView } from "./open-view";
 
 // US-91 (issue #272): a background agent reports each step with `work agent event` while it works, and Work's
 // Agent activity shows it within seconds, with no reload: the event lands under work/, `/api/changes` moves, and
@@ -19,7 +20,7 @@ async function report(page: Page, values: Record<string, unknown>) {
 test("Work: an agent's event shows in Agent activity within seconds with no reload, grouped by project with its link; done ends the run", async ({ page }) => {
   const agent = `review-bot-${Date.now().toString(36)}`;
   await page.goto(`/#token=${TOKEN}`);
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Work", exact: true }).click();
+  await openView(page, "Work");
   const block = page.getByRole("region", { name: "Agent activity" });
   await expect(block).toBeVisible();
   await expect(block.locator(`li[data-agent="${agent}"]`)).toHaveCount(0);
