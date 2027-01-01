@@ -1156,12 +1156,13 @@ fn inside(root: &Path, since: NaiveDate, today: NaiveDate) -> Option<f64> {
 fn shared_readings(
     inventory: &Checkouts,
     report: &mut Value,
-    root: &Path,
+    ctx: &Ctx,
     repo: Option<&Path>,
     window: work_measure_chats::Window,
     baseline: Option<&Value>,
 ) {
     use work_measure_chats::{window_reason, Archive, NO_BASELINE, NO_DELIVERY};
+    let read = chat_reader(&ctx.root);
     let (since, through) = window;
     let archive = std::env::var_os("REVAMP_DELIVERED_CHANGES")
         .filter(|path| !path.is_empty())
@@ -1169,10 +1170,9 @@ fn shared_readings(
         .or_else(|| runner_receipt().map(|path| path.with_file_name("delivered-changes.json")));
     let (delivered, size, chats) = std::thread::scope(|scope| {
         let load = scope.spawn(|| {
-            let read = chat_reader(root);
             let paths = inventory.measured_paths(repo);
             let chats = Archive::load_for(window, None, true, &paths, &read)?;
-            let stuck = chats.stuck(window, repo, &read);
+            let stuck = chats.long_silence(window, repo, &read);
             Ok((chats, stuck))
         });
         let receipt = delivery_receipt(
@@ -1207,10 +1207,21 @@ fn shared_readings(
     let group = baseline
         .and_then(|b| b.get("cohort"))
         .filter(|v| v.is_array());
+    let board = careerbrew_vault::transfer::Context::from_env()
+        .map_err(|_| "cannot read the encrypted board".to_owned())
+        .and_then(|vault| super::work_board::history(ctx, &vault.store()));
+    work_measure_chats::report_stops(
+        board,
+        window,
+        chats.as_ref().map(|(a, _)| a).map_err(|e| *e),
+        &read,
+        report,
+    );
+    report["long_silence_minutes"] = json!(NO_DATA);
     let chats = chats.map(|(archive, stuck)| {
         match stuck {
-            Ok(minutes) => report["stuck_minutes"] = json!(minutes),
-            Err(reason) => report["stuck_minutes_reason"] = json!(reason),
+            Ok(minutes) => report["long_silence_minutes"] = json!(minutes),
+            Err(reason) => report["long_silence_minutes_reason"] = json!(reason),
         }
         archive.report_coverage(report);
         archive
@@ -1223,7 +1234,7 @@ fn shared_readings(
         Err(reason) => {
             for key in [
                 "coordinator_percent",
-                "stuck_minutes",
+                "long_silence_minutes",
                 "unpriced_chats",
                 "unpriced_token_percent",
             ] {
@@ -1370,7 +1381,7 @@ fn report(
                     shared_readings(
                         &inventory,
                         &mut report,
-                        &ctx.root,
+                        ctx,
                         repo,
                         window,
                         baseline.as_ref(),
@@ -1466,7 +1477,13 @@ fn daily(ctx: &Ctx, today: NaiveDate, report: &Value, mut saved: Value) -> Optio
     let metrics: Map<_, _> = report
         .as_object()?
         .iter()
-        .filter(|(_, value)| value.is_number())
+        .filter(|(name, value)| {
+            value.is_number()
+                && !matches!(
+                    name.as_str(),
+                    "stops" | "board_time_stops" | "long_silence_minutes"
+                )
+        })
         .map(|(name, value)| (name.clone(), value.clone()))
         .collect();
     let row = rows
