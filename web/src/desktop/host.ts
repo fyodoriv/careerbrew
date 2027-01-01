@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { globSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync } from "node:fs";
+import { globSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -94,26 +94,30 @@ export async function launch<T>(name: string, run: () => Promise<T>) {
   throw new Error("Another launch is still in progress.");
 }
 
-// Older commands take this empty directory exclusively. Current requests
-// share it with one marker per launch. Serialize only membership changes.
-// A directory without markers can still belong to an old command at any age.
+// The older command creates and removes a directory. A link published
+// with symlinkSync excludes its mkdir and cannot be removed by its rmdir.
+// Current callers serialize only membership changes. Never follow the link.
 export async function withPreviousLock<T>(run: () => Promise<T>) {
   const lock = join(desktopDir, "practice.opening");
-  const member = join(lock, launchOwner());
+  const target = "practice.members";
+  const dir = join(desktopDir, target);
+  const member = join(dir, launchOwner());
+  const ours = () => lstatSync(lock, { throwIfNoEntry: false })?.isSymbolicLink() && readlinkSync(lock) === target;
   const joined = await launch("vim-members", async () => {
-    let members: string[] = [];
+    privateDir(dir);
     try {
-      mkdirSync(lock, { mode: 0o700 });
+      symlinkSync(target, lock);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !lstatSync(lock).isDirectory()) return false;
-      members = readdirSync(lock);
-      if (!members.length || !members.every(name => ownerPattern.test(name))) return false;
+      // An empty directory can still belong to an older command at any age.
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !ours()) return false;
+    }
+    // The link identifies our protocol even if a crash left zero markers.
+    for (const name of readdirSync(dir)) {
+      const match = ownerPattern.exec(name);
+      if (!match) return false;
+      if (!alive(Number(match[1]))) rmdirSync(join(dir, name));
     }
     mkdirSync(member);
-    // Keep the directory nonempty even while removing interrupted launches.
-    for (const name of members) {
-      if (!alive(Number(name.split("-")[0]))) rmdirSync(join(lock, name));
-    }
     return true;
   });
   if (!joined) return;
@@ -122,7 +126,10 @@ export async function withPreviousLock<T>(run: () => Promise<T>) {
   } finally {
     await launch("vim-members", async () => {
       rmdirSync(member);
-      if (!readdirSync(lock).length) rmdirSync(lock);
+      if (!readdirSync(dir).length && ours()) {
+        unlinkSync(lock);
+        rmdirSync(dir);
+      }
     }).catch(() => console.error("Could not release the previous practice lock."));
   }
 }

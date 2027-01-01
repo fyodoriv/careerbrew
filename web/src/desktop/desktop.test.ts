@@ -580,6 +580,21 @@ it.each(["fresh", "aged"])("respects the %s lock from a pre-update chat command"
   });
 }, 15000);
 
+it("leaves an unrelated link at the previous lock path untouched", async () => {
+  await lessons(["private"], async ({ home, log, open }) => {
+    const dir = join(home, ".local/state/careerbrew/desktop");
+    const lock = join(dir, "practice.opening");
+    const other = join(home, "unrelated");
+    mkdirSync(other);
+    mkdirSync(dir, { recursive:true });
+    symlinkSync(other, lock);
+    expect((await open("private", {})).message).toContain("In this app’s terminal");
+    expect(realpathSync(lock)).toBe(other);
+    expect(readdirSync(other)).toEqual([]);
+    expect(log()).not.toContain("terminal create");
+  });
+}, 15000);
+
 it("keeps the old panel and returns an in-app command when the listener is ambiguous", async () => {
   await lessons(["private"], async ({ home, log, open }) => {
     const bin = join(home, "bin");

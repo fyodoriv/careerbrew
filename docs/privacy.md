@@ -18,7 +18,7 @@ The panel adds these browser storage keys to the [web app ones](#data-exits-and-
 
 The desktop adapter coordinates panel, roster and Interview Vim launches in the owner-only `~/.local/state/careerbrew/desktop/` folder. A practice lock name contains a hash of the workspace and terminal title. Each launch uses a temporary directory with a process ID and a random marker. It contains no answer text. The adapter removes the lock when the request ends. After a crash, a later request can reclaim it after 90 seconds if the owner process has exited.
 
-While requesting terminals, current callers also share the previous practice lock under that folder. Each adds a process ID and random marker, then removes its marker on return. The last caller removes the directory. A later request can clear a marker from a dead process. A markerless directory from the previous version is left untouched.
+While requesting terminals, current callers reserve the previous practice lock path with a relative link from `practice.opening` to `practice.members` in that private folder. Each adds a process ID and random marker to the folder, then removes its marker on return. The last caller removes the link and the empty folder. A later request can recover a link and clear a marker from a dead process. The adapter leaves an older directory or an unrelated link untouched.
 
 When upgrading a panel that predates the terminal lock, the adapter asks `lsof` for only the process ID on its data folder’s private socket. An empty `.retiring-<pid>` directory beside that socket identifies the outgoing process across a restart. A later Orca exercise removes the marker after that process exits. Its contents never include a lesson or a terminal transcript.
 
