@@ -449,6 +449,64 @@ pub fn pm_sent_text_locked(root: &Path, day: &str) -> Result<Option<String>> {
     sent_from_feed(root, day, &saved, &identity, false)
 }
 
+fn shown_text(seen: &Value) -> String {
+    let value = text(field(seen, "shown"));
+    if value.is_empty() {
+        text(field(seen, "raw"))
+    } else {
+        value
+    }
+}
+
+/// Check only the records used by pm_sent_text_locked before creating locks.
+/// A saved update without a receipt is authoritative. An exact receipt can
+/// select a feed event even if the Slack target has since been cleared.
+pub fn damaged_input(root: &Path, day: &str) -> Option<String> {
+    let sent = sent_relative(day);
+    let vault = careerbrew_feed::context().ok()?;
+    let store = vault.store();
+    let path = root.join(&sent);
+    if path.is_symlink() {
+        return Some(sent);
+    }
+    let saved = match store.read_text(&path, None, false) {
+        Ok(value) => value.unwrap_or_default(),
+        Err(_) => return Some(sent),
+    };
+    let receipt = !saved.is_empty();
+    if receipt {
+        valid_receipt(root, &receipt_relative(day))?;
+    } else if strip(&settings_text(root, "pm_slack").ok()?).is_empty() {
+        return None;
+    }
+    let shown = shown_relative(day);
+    let path = root.join(&shown);
+    if path.is_symlink() {
+        return Some(shown);
+    }
+    let Ok(seen) = store.read_json(&path, Canon::Null, false) else {
+        return Some(shown);
+    };
+    let seen = careerbrew_setup::value::from_canon(&seen);
+    if truthy(Some(&seen)) && !seen.is_object() {
+        return Some(shown);
+    }
+    if !receipt && shown_text(&seen).is_empty() {
+        return None;
+    }
+    for rel in ["work/feed/originals.jsonl", "work/feed/events.jsonl"] {
+        let path = root.join(rel);
+        if path.is_symlink()
+            || !store
+                .read_jsonl(&path, false)
+                .is_ok_and(|rows| rows.iter().all(|row| matches!(row, Canon::Map(_))))
+        {
+            return Some(rel.into());
+        }
+    }
+    None
+}
+
 fn sent_from_feed(
     root: &Path,
     day: &str,
@@ -461,14 +519,7 @@ fn sent_from_feed(
         return Ok(None);
     }
     let seen = careerbrew_feed::read_json(root, &shown_relative(day), json!({}))?;
-    let shown = {
-        let value = text(field(&seen, "shown"));
-        if value.is_empty() {
-            text(field(&seen, "raw"))
-        } else {
-            value
-        }
-    };
+    let shown = shown_text(&seen);
     if shown.is_empty() && identity.is_empty() {
         return Ok(None);
     }

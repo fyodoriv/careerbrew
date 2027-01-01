@@ -239,6 +239,17 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.send" => (inputs::Page::Send, "US-59"),
         _ => (inputs::Page::Grade, "US-88"),
     };
+    if (grading || sender) && !super::rust15::agent_events_ok(&ctx.root) {
+        args.accept(&["again", "via", "record", "json"]);
+        return Some(super::rust15::unread_record("work/agents/events.jsonl"));
+    }
+    if grading {
+        let shown = careerbrew_day::pm_learn::shown_relative(&today);
+        if ctx.root.join(&shown).is_dir() {
+            args.accept(&["record", "json"]);
+            return Some(super::rust15::unread_record(&shown));
+        }
+    }
     if let Some(message) = inputs::damage(&store, &ctx.root, &today, Some(page)) {
         args.accept(&["again", "via", "record", "json"]);
         return Some(damaged_stop(message));
@@ -275,6 +286,16 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     day_plan.remote_calendars = name == "work.focus";
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
+    if grading || sender {
+        let prior =
+            careerbrew_day::promises::view::sent_day(&ctx.root, today.parse().ok()?, &|date| {
+                daylog::is_workday(&cfg.inputs.days, date)
+            });
+        if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior.to_string()) {
+            args.accept(&["again", "via", "record", "json"]);
+            return Some(stop);
+        }
+    }
     if name == "day.send" {
         let previous_workday = Day(cfg.inputs.previous_workdays(day.0).next()?);
         let day = day.to_string();
@@ -2759,7 +2780,7 @@ fn next_without_task(
     today: &DayPlan,
     window: i64,
     show: bool,
-) -> Option<NextHint> {
+) -> Option<Result<NextHint, Outcome>> {
     use careerbrew_day::results;
     use careerbrew_feed::feed;
     let day = today.day.to_string().parse().ok()?;
@@ -2771,19 +2792,25 @@ fn next_without_task(
         )
     });
     if shipped && !results.iter().any(|row| row["kind"] == "note") {
-        return Some(NextHint {
+        return Some(Ok(NextHint {
             kind: "log",
             text: "You shipped work today with no note yet: record the impact with `careerbrew work note`.".into(),
             title: String::new(),
             why: "Shipped work with no note is evidence your promotion case will miss.",
-        });
+        }));
     }
     let now = careerbrew_teacher::now_local(&ctx.root);
     let work_end = planner.inputs.end_min * 60_000_000;
     let wall = today.now.rem_euclid(86_400_000_000);
     let available = window.min((work_end - wall).div_euclid(60_000_000));
     if available >= 5 {
-        let rows = feed::load(&ctx.root).ok()?;
+        let rel = "work/feed/events.jsonl";
+        if ctx.root.join(rel).is_symlink() {
+            return None;
+        }
+        let Ok(rows) = feed::load(&ctx.root) else {
+            return Some(Err(super::rust15::unread_record(rel)));
+        };
         let best = feed::open_asks_ranked(&rows, false, &planner.inputs.project_priority)
             .into_iter()
             .filter_map(|row| {
@@ -2823,21 +2850,21 @@ fn next_without_task(
             } else {
                 "Read and respond to this ask"
             };
-            return Some(NextHint {
+            return Some(Ok(NextHint {
                 kind: "feed",
                 text: format!("{action} ({minutes} min)."),
                 title: if show { title } else { String::new() },
                 why: "Next step from your plan and calendar.",
-            });
+            }));
         }
     }
-    Some(NextHint {
+    Some(Ok(NextHint {
         kind: "small",
         text: format!("{window} min free and nothing fits: review a PR or clear your inbox."),
         title: String::new(),
         why:
             "No planned task fits the free window; small tasks use it without breaking focus later.",
-    })
+    }))
 }
 
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
@@ -3035,7 +3062,10 @@ pub(super) fn next_step(
         Some(())
     };
     let Some(next) = parts.now_task else {
-        let hint = next_without_task(ctx, &planner, &today, window, show)?;
+        let hint = match next_without_task(ctx, &planner, &today, window, show)? {
+            Ok(hint) => hint,
+            Err(stop) => return Some(stop),
+        };
         let title = if hint.title.is_empty() {
             String::new()
         } else {
@@ -3318,15 +3348,18 @@ fn focus_tasks(
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
     let hint = match planner.moment(day_plan.day.0, day_plan.now) {
-        plan::Moment::Free(window) if window > 0 && parts.now_task.is_none() && owner => {
-            let hint = next_without_task(ctx, planner, day_plan, window, true)?;
+        plan::Moment::Free(window) if window > 0 && parts.now_task.is_none() => {
+            let hint = match next_without_task(ctx, planner, day_plan, window, owner)? {
+                Ok(hint) => hint,
+                Err(stop) => return Some(stop),
+            };
             let text = hint.text.trim_end_matches('.');
             let title = if hint.title.is_empty() {
                 text.to_owned()
             } else {
                 format!("{text}: {}", hint.title)
             };
-            Some((title, hint.why.to_owned()))
+            owner.then(|| (title, hint.why.to_owned()))
         }
         _ => None,
     };
@@ -3481,7 +3514,8 @@ fn walk(
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        if super::rust15::day_input(rel) && reader.is_some_and(|r| !r.reads(rel)) {
+        if super::rust15::day_input(rel) && reader.is_some_and(|r| !r.reads(rel) || r.deferred(rel))
+        {
             continue;
         }
         // Another writer's temp file holds no data yet, and may be gone next.

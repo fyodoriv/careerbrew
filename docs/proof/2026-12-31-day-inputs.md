@@ -27,13 +27,13 @@ A lock or output written without reading its contents does not count.
 | `work/standup.json` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/tasks.yaml` | R | R | R | R | R | R | R | R | – | – | – | – | – |
 | `work/team.yaml` | – | – | – | – | – | – | – | R | – | – | – | – | – |
-| `work/update-success.json` | – | – | – | – | – | – | – | – | – | – | R | – | – |
+| `work/update-chat.json` | – | – | – | – | – | – | – | – | – | – | R | – | – |
 | `work/board.jsonl` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/.board.jsonl.lock` | – | – | – | – | – | – | – | – | – | – | – | – | – |
 | `work/feed/direct-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| `work/feed/events.jsonl` | – | – | – | R | R | R | R | – | – | – | – | R | R |
+| `work/feed/events.jsonl` | – | R | R | R | R | R | R | R | R | R | R | R | R |
 | `work/feed/feed-cycle.json` | – | – | – | – | – | – | – | – | – | – | – | R | – |
-| `work/feed/originals.jsonl` | – | – | – | R | R | R | R | – | – | – | – | R | – |
+| `work/feed/originals.jsonl` | – | – | – | R | R | R | R | R | R | R | R | R | R |
 | `day/calendars.yaml` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 | `day/inbox.json` | – | – | – | R | R | R | R | R | – | – | – | – | – |
 | `day/loops.json` | – | – | – | – | – | – | R | R | R | R | R | – | – |
@@ -59,7 +59,7 @@ A lock or output written without reading its contents does not count.
 | `day/pm-sent-outcome-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
 | `day/pm-sent-receipt-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
 | `day/pm-sending-D.json` | – | – | – | – | – | R | – | – | – | – | – | – | – |
-| `day/pm-shown-D.json` | – | – | – | – | R | R | R | – | – | – | – | – | R |
+| `day/pm-shown-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | R |
 | `day/pm-edits.jsonl` | – | – | – | – | R | R | R | – | – | – | – | – | R |
 | `day/pm-resets.json` | – | – | – | – | R | R | R | – | – | – | – | – | – |
 | `day/work-D.json` | – | – | – | – | R | R | R | R | R | R | R | – | – |
@@ -74,7 +74,13 @@ Workday plans validate loops, sessions, agent events and project promises.
 The PM commands check the dated work files for carried questions. Focus skips that window.
 Log and end rank saved questions with signal resets. They do not regenerate suggestions.
 History reads the saved history after building its plan.
-Only render checks the previous update stamp for stale output.
+Render checks work/update-chat.json for stale output. It tolerates damaged JSON but refuses a link.
+Only start reads work/update-success.json.
+Next and focus can read feed events to suggest an ask in a free window (day/planner.py:340,447 and work/focus.py:190).
+Check, history, render and run can recover a sent update from the shown draft and both feed files (day/pm_learn.py:223–242).
+Without a saved update, this lookup needs pm_slack and a shown draft to search the feed.
+A saved update with an exact receipt can also select an event.
+See config/handover-ledger.csv rows 110, 134 and 142 for refusals on damaged ladder weights, history and PM state.
 Personal job search inputs do not apply on a corporate machine.
 
 ## Reader keys under src/careerbrew

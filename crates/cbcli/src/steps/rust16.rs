@@ -2037,6 +2037,9 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             1,
         ));
     }
+    if let Some(stop) = super::rust15::pm_input_stop(root, &prior) {
+        return Some(stop);
+    }
     let data = super::rust14::read_json(root, "day/work-history.json")?;
     if !plain_canon(&data) {
         return None;

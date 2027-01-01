@@ -303,6 +303,7 @@ fn unread_by_web_log(relative: &str) -> bool {
         "jobs/notion-board.json"
             | "out/standup.html"
             | "review.jsonl"
+            | "work/live-sources.yaml"
             | "work/standup-notes.json"
             | "work/standup.json"
     ) || ["career-ops/", "library/", "prep/", "tutor/decks/"]
@@ -630,9 +631,8 @@ fn save<T>(
         _ => None,
     };
     let reader = match &view {
-        View::Log(_) | View::Grading(_) | View::Watch(_) | View::CheckWatch => {
-            Some(super::DayReader::Log)
-        }
+        View::Grading(_) => Some(super::DayReader::Grade),
+        View::Log(_) | View::Watch(_) | View::CheckWatch => Some(super::DayReader::Log),
         View::Sending(_) => Some(super::DayReader::Send),
         View::End { .. } => Some(super::DayReader::End),
         _ => None,
