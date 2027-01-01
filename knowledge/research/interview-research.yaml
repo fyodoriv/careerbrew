@@ -10,6 +10,20 @@ meta:
   caveats:
     - "Company processes change often. Re-verify before a real loop."
 
+study_sources:
+  study-brier:
+    checked: '2026-12-31'
+    title: Brier (1950), Verification of Forecasts Expressed in Terms of Probability
+    url: https://journals.ametsoc.org/view/journals/mwre/78/1/1520-0493_1950_078_0001_vofeit_2_0_co_2.xml
+  study-history:
+    checked: '2026-12-31'
+    title: Settles and Meeder (2016), A Trainable Spaced Repetition Model for Language Learning
+    url: https://aclanthology.org/P16-1174/
+  study-scheduling:
+    checked: '2026-12-31'
+    title: Ye, Su and Cao (2022), A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling
+    url: https://dblp.org/rec/conf/kdd/YeSC22.html
+
 steps:
   recruiter-screen:
     name: "Recruiter screen"

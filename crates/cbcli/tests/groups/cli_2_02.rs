@@ -34,3 +34,5 @@ mod map_pm_sent_learn;
 mod map_proof_store;
 #[path = "../named_commands.rs"]
 mod named_commands;
+#[path = "../study_coach.rs"]
+mod study_coach;

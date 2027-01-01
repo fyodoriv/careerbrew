@@ -372,6 +372,7 @@ struct Decks {
 }
 
 fn read_decks(
+    study: bool,
     root: &Path,
     mut first: impl FnMut(&str),
     on_error: impl Fn(&Path, TutorError) -> TutorError,
@@ -393,11 +394,17 @@ fn read_decks(
     for path in files {
         let data =
             crate::read_yaml_abs(&path, json!({})).map_err(|error| on_error(&path, error))?;
+        if study && (!data.is_object() || data.get("cards").is_some_and(|v| !v.is_array())) {
+            return Err(on_error(&path, damaged("tutor deck")));
+        }
         for mut card in field(&data, "cards")
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default()
         {
+            if study && !card.is_object() {
+                return Err(on_error(&path, damaged("tutor deck")));
+            }
             let id = text(field(&card, "id"));
             card["deck"] = json!(path.file_stem().unwrap_or_default().to_string_lossy());
             if !out.contains_key(&id) {
@@ -411,6 +418,7 @@ fn read_decks(
 
 pub(crate) fn publication_cards(root: &Path) -> Result<Vec<Value>> {
     let decks = read_decks(
+        false,
         root,
         |_| {},
         |path, _| {
@@ -436,8 +444,29 @@ pub(crate) fn publication_cards(root: &Path) -> Result<Vec<Value>> {
         .collect())
 }
 
-fn load_cards(root: &Path, public_dir: &Path, mut first: impl FnMut(&str)) -> Result<Decks> {
-    let mut out = read_decks(root, &mut first, |_, error| error)?;
+fn load_cards(root: &Path, public_dir: &Path, first: impl FnMut(&str)) -> Result<Decks> {
+    load_decks(root, public_dir, first, false)
+}
+
+pub(crate) fn study_cards(root: &Path, public_dir: &Path) -> Result<BTreeMap<String, Value>> {
+    Ok(load_decks(root, public_dir, |_| {}, true)?.cards)
+}
+
+fn load_decks(
+    root: &Path,
+    public_dir: &Path,
+    mut first: impl FnMut(&str),
+    study: bool,
+) -> Result<Decks> {
+    let mut out = read_decks(study, root, &mut first, |path, error| {
+        if !study {
+            return error;
+        }
+        damaged(&format!(
+            "tutor/decks/{}",
+            path.file_name().unwrap_or_default().to_string_lossy()
+        ))
+    })?;
     let mine = out
         .values()
         .flat_map(|card| crate::public::lookup_keys(&text(field(card, "question"))))
@@ -533,6 +562,10 @@ pub fn states(root: &Path) -> Result<BTreeMap<String, CardState>> {
     states_at(root, state_path())
 }
 
+fn damaged(path: &str) -> TutorError {
+    TutorError::value(format!("Check {path} before continuing."))
+}
+
 fn states_at(root: &Path, path: &str) -> Result<BTreeMap<String, CardState>> {
     let raw = read_json(root, path, json!({}))?;
     let mut out = BTreeMap::new();
@@ -542,16 +575,38 @@ fn states_at(root: &Path, path: &str) -> Result<BTreeMap<String, CardState>> {
     Ok(out)
 }
 
+pub(crate) fn study_states(root: &Path) -> Result<BTreeMap<String, CardState>> {
+    let path = state_path();
+    let raw = read_json(root, path, json!({})).map_err(|_| damaged(path))?;
+    let mut out = BTreeMap::new();
+    for (id, value) in raw.as_object().ok_or_else(|| damaged(path))? {
+        out.insert(
+            id.clone(),
+            CardState::from_json(value).map_err(|_| damaged(path))?,
+        );
+    }
+    Ok(out)
+}
+
 pub fn scheduled(root: &Path) -> Result<BTreeSet<String>> {
     Ok(states(root)?.into_keys().collect())
 }
 
-fn suspended(root: &Path) -> Result<BTreeSet<String>> {
+pub(crate) fn suspended(root: &Path) -> Result<BTreeSet<String>> {
     suspended_at(root, meta_path())
 }
 
 fn suspended_at(root: &Path, path: &str) -> Result<BTreeSet<String>> {
     let meta = read_json(root, path, json!({}))?;
+    Ok(strings(field(&meta, "suspended")).into_iter().collect())
+}
+
+pub(crate) fn study_suspended(root: &Path) -> Result<BTreeSet<String>> {
+    let path = meta_path();
+    let meta = read_json(root, path, json!({})).map_err(|_| damaged(path))?;
+    if !meta.is_object() || meta.get("suspended").is_some_and(|v| !v.is_array()) {
+        return Err(damaged(path));
+    }
     Ok(strings(field(&meta, "suspended")).into_iter().collect())
 }
 
@@ -562,6 +617,7 @@ struct ReviewHistory {
     path: PathBuf,
     source: String,
     rows: Arc<Vec<Canon>>,
+    invalid_row: bool,
     lapses: BTreeMap<String, u64>,
 }
 
@@ -581,6 +637,7 @@ impl ReviewHistory {
             };
         }
         for row in &rows {
+            self.invalid_row |= !matches!(row, Canon::Map(_));
             let row = careerbrew_setup::value::from_canon(row);
             if field(&row, "lapse") == Some(&Value::Bool(true)) {
                 *self.lapses.entry(text(field(&row, "card"))).or_default() += 1;
@@ -885,11 +942,7 @@ pub fn review(
     let card = cards
         .get(id)
         .ok_or_else(|| TutorError::new("KeyError", format!("unknown card {id}")))?;
-    let files = ReviewFiles {
-        state: state_path(),
-        reviews: reviews_path(),
-        meta: meta_path(),
-    };
+    let files = deck();
     let topic = text(field(card, "topic"));
     review_in(root, &files, &topic, id, rating, at, seconds)
 }
@@ -911,15 +964,40 @@ pub fn review_in(
     at: DateTime<FixedOffset>,
     seconds: Option<i64>,
 ) -> Result<Value> {
-    let rating_number = fsrs::rating_of(rating)?;
+    fsrs::rating_of(rating)?;
     let _review = careerbrew_vault::lock::acquire_parent(&root.join(files.state))?;
+    let (next, row, _) = prepare::<false>(root, files, topic, id, rating, at, seconds)?;
+    publish(root, files, &next, &row, None)?;
+    Ok(row)
+}
+
+pub(crate) fn deck() -> ReviewFiles<'static> {
+    ReviewFiles {
+        state: state_path(),
+        reviews: reviews_path(),
+        meta: meta_path(),
+    }
+}
+
+/// Caller holds the deck directory lock through publication. Study records
+/// this exact result before writing either file, including the fuzz draw.
+pub(crate) fn prepare<const STUDY: bool>(
+    root: &Path,
+    files: &ReviewFiles,
+    topic: &str,
+    id: &str,
+    rating: &str,
+    at: DateTime<FixedOffset>,
+    seconds: Option<i64>,
+) -> Result<(CardState, Value, Value)> {
+    let rating_number = fsrs::rating_of(rating)?;
     if suspended_at(root, files.meta)?.contains(id) {
         return Err(TutorError::value(format!(
             "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"
         )));
     }
     crate::check_entries(root, files.state)?;
-    let mut states = states_at(root, files.state)?;
+    let states = states_at(root, files.state)?;
     let first = !states.contains_key(id);
     let lapse = rating == "again"
         && !first
@@ -935,14 +1013,15 @@ pub fn review_in(
         }
     };
     let next = fsrs::fuzz(fsrs::next_state(old, rating_number, at)?, at)?;
-    states.insert(id.to_owned(), next);
-    write_json(root, files.state, &fsrs::states_json(&states))?;
     let lapses = with_history(
         &crate::context()?.store(),
         &root.join(files.reviews),
         true,
-        |h| h.lapses.get(id).copied().unwrap_or_default(),
-    )? + u64::from(lapse);
+        |h| (!STUDY || !h.invalid_row).then(|| h.lapses.get(id).copied().unwrap_or_default()),
+    )
+    .map_err(|_| damaged(files.reviews))?
+    .ok_or_else(|| damaged(files.reviews))?
+        + u64::from(lapse);
     let meta = read_json(root, files.meta, json!({}))?;
     let base = field(&meta, "lapse_base")
         .and_then(|rows| rows.get(id))
@@ -952,34 +1031,67 @@ pub fn review_in(
         base.saturating_add(LEECH_LAPSES as i64 / 2)
     });
     let leech = lapse && lapses as i64 >= threshold;
-    if leech {
-        let mut meta = meta;
-        let ids = suspended_at(root, files.meta)?
-            .into_iter()
-            .chain([id.to_owned()])
-            .collect::<BTreeSet<_>>();
-        meta["suspended"] = json!(ids.into_iter().collect::<Vec<_>>());
-        write_json(root, files.meta, &meta)?;
-    }
     let row = json!({
         "card": id,
         "topic": topic,
         "rating": rating,
         "first": first,
         "at": stamp_at(at),
-        "due": stamp_at(states[id].due),
+        "due": stamp_at(next.due),
         "seconds": seconds,
         "lapse": lapse,
         "lapses": lapses,
         "leech": leech,
     });
-    append_jsonl(root, files.reviews, std::slice::from_ref(&row))?;
+    Ok((
+        next,
+        row,
+        states.get(id).map(CardState::to_json).unwrap_or_default(),
+    ))
+}
+
+pub(crate) fn publish(
+    root: &Path,
+    files: &ReviewFiles,
+    next: &CardState,
+    row: &Value,
+    previous: Option<&Value>,
+) -> Result<()> {
+    let id = text(field(row, "card"));
+    let mut states = if previous.is_some() {
+        study_states(root)?
+    } else {
+        states_at(root, files.state)?
+    };
+    let current = states.get(&id).map(CardState::to_json).unwrap_or_default();
+    // An intervening ordinary review owns the schedule and suspension.
+    if let Some(old) = previous {
+        if current != *old && current != next.to_json() {
+            return append_jsonl(root, files.reviews, std::slice::from_ref(row));
+        }
+        if row["leech"] == true {
+            study_suspended(root)?;
+        }
+    }
+    if current != next.to_json() {
+        states.insert(id.clone(), next.clone());
+        write_json(root, files.state, &fsrs::states_json(&states))?;
+    }
+    if row["leech"] == true {
+        let mut meta = read_json(root, files.meta, json!({}))?;
+        let mut ids = suspended_at(root, files.meta)?;
+        if ids.insert(id) {
+            meta["suspended"] = json!(ids);
+            write_json(root, files.meta, &meta)?;
+        }
+    }
+    append_jsonl(root, files.reviews, std::slice::from_ref(row))?;
     emit(
         root,
         "cards.review",
-        vec![("status", Canon::Str(rating.into()))],
+        vec![("status", Canon::Str(text(field(row, "rating"))))],
     )?;
-    Ok(row)
+    Ok(())
 }
 
 pub fn suspend(root: &Path, public_dir: &Path, id: &str) -> Result<()> {

@@ -188,6 +188,9 @@ serve,init,native,handled
 settings.team,init,native,handled
 signals,init,native,handled
 start,init,native,handled
+study.answer,init,native,handled
+study.next,init,native,handled
+study.stats,init,native,handled
 sync.export,init,native,handled
 sync.import,init,native,handled
 teach.complete,init,native,handled
@@ -562,6 +565,9 @@ serve,plugin,native,handled
 settings.team,plugin,native,handled
 signals,plugin,native,handled
 start,plugin,python,python-exec
+study.answer,plugin,native,handled
+study.next,plugin,native,handled
+study.stats,plugin,native,handled
 sync.export,plugin,native,handled
 sync.import,plugin,native,handled
 teach.complete,plugin,native,handled
@@ -936,6 +942,9 @@ serve,tty,native,handled
 settings.team,tty,native,handled
 signals,tty,native,handled
 start,tty,native,handled
+study.answer,tty,native,handled
+study.next,tty,native,handled
+study.stats,tty,native,handled
 sync.export,tty,native,handled
 sync.import,tty,native,handled
 teach.complete,tty,native,handled
@@ -1310,6 +1319,9 @@ serve,used,native,handled
 settings.team,used,native,handled
 signals,used,native,handled
 start,used,native,handled
+study.answer,used,native,handled
+study.next,used,native,handled
+study.stats,used,native,handled
 sync.export,used,native,handled
 sync.import,used,native,handled
 teach.complete,used,native,handled
@@ -1684,6 +1696,9 @@ serve,seeded,native,handled
 settings.team,seeded,native,handled
 signals,seeded,native,handled
 start,seeded,native,handled
+study.answer,seeded,native,handled
+study.next,seeded,native,handled
+study.stats,seeded,native,handled
 sync.export,seeded,native,handled
 sync.import,seeded,native,handled
 teach.complete,seeded,native,handled
