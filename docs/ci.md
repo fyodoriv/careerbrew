@@ -790,7 +790,7 @@ rules and the native action registry without starting a Python process.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `unit-test-map`, `release-additions`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `python-growth`, `handover-ledger`, `unit-test-map`, `release-additions`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `gate-tests` (the `gate_inputs` and `gate_parts` tests of `xtask`, so a web-only pull request runs them; `gate_inputs` also [rejects a repeated key in a JSON file under a `tests` folder](#record-step-answers-on-linux)), `registry`, `public-cards`, `card-code`, the four `web-*` steps | `xtask` runs `session_contract`, `gate_inputs`, `gate_parts` and five package tests from `browser_fixtures`, `gen_registry`, `repo_controls` and `rust_layout`. |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli-replay` (Linux only) | None | The replay without Python and the YAML emitter comparison, without setup |

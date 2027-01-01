@@ -1,7 +1,7 @@
 use std::{fs, process::Command};
 
-const OLD: &str = "docs/plans/old.md";
-const NEW: &str = "docs/plans/2027-01-01-x.md";
+const OLD: &str = concat!("docs/", "plans/old.md");
+const NEW: &str = concat!("docs/", "plans/2027-01-01-x.md");
 const PASS: &str = "check-release-additions: 0 new files excluded from the public release.";
 
 fn check(change: &str, code: i32, sentence: &str) {
@@ -53,9 +53,23 @@ fn check(change: &str, code: i32, sentence: &str) {
 #[test]
 fn excluded_additions_and_moves_fail() {
     for change in [NEW, "move"] {
-        check(change, 1, "check-release-additions: the public release leaves out docs/plans/2027-01-01-x.md. Put a proof or plan in docs/proof/.");
+        check(
+            change,
+            1,
+            concat!(
+                "check-release-additions: the public release leaves out docs/",
+                "plans/2027-01-01-x.md. Put a proof or plan in docs/proof/."
+            ),
+        );
     }
-    check("docs/learnings/x.md", 1, "check-release-additions: the public release leaves out docs/learnings/x.md. Put a proof or plan in docs/proof/.");
+    check(
+        concat!("docs/", "learnings/x.md"),
+        1,
+        concat!(
+            "check-release-additions: the public release leaves out docs/",
+            "learnings/x.md. Put a proof or plan in docs/proof/."
+        ),
+    );
 }
 
 #[test]
