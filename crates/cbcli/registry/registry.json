@@ -64,7 +64,7 @@
    "board.add": "only the worker terminal knows the current chat and checkout",
    "board.next": "only the worker terminal knows the current chat and checkout",
    "work.chat": "only the worker terminal knows the current chat and checkout",
-   "work.rank": "the plan caller supplies a private task file or standard input",
+   "work.rank": "the planner supplies private tasks and records launches with local worker handles",
    "work.teacher": "it opens a teaching chat in a terminal next to the work",
    "jobs.levels-sign-in": "the sign-in opens your browser and waits for it on this computer",
    "peer.export": "redirect scanned lesson lines to a local transfer file",
@@ -6065,6 +6065,56 @@
      "default": null
     },
     {
+     "name": "reserve",
+     "flag": "--reserve",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "reserve a place for PROJECT#N before launch",
+     "default": null
+    },
+    {
+     "name": "started",
+     "flag": "--started",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "confirm a working launch of PROJECT#N",
+     "default": null
+    },
+    {
+     "name": "release",
+     "flag": "--release",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "release a failed launch of PROJECT#N",
+     "default": null
+    },
+    {
+     "name": "finished",
+     "flag": "--finished",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "record a finished task PROJECT#N",
+     "default": null
+    },
+    {
+     "name": "handle",
+     "flag": "--handle",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the attempt handle from --reserve",
+     "default": null
+    },
+    {
      "name": "json",
      "flag": "--json",
      "kind": "flag",
@@ -6076,7 +6126,7 @@
     }
    ],
    "ui": false,
-   "terminal_only": "the plan caller supplies a private task file or standard input",
+   "terminal_only": "the planner supplies private tasks and records launches with local worker handles",
    "confirm": null,
    "agent_note": null
   },
@@ -11753,7 +11803,7 @@
   "work chat": "usage: careerbrew work chat [-h] [--issue ISSUE] [--handover FILE] [--json]\n\noptions:\n  -h, --help       show this help message and exit\n  --issue ISSUE    positive issue number\n  --handover FILE  save notes from a temporary file outside the checkout\n  --json           print the result as JSON\n",
   "work measure": "usage: careerbrew work measure [-h] [--step STEP] [--json]\n                               [--save-baseline SAVE_BASELINE]\n                               [--record-start RECORD_START]\n                               [--record-merge RECORD_MERGE]\n\nEach change in a joint branch counts once. The joint merge does not count.\n\noptions:\n  -h, --help            show this help message and exit\n  --step STEP           count from the day this plan step came into use\n  --json                print one JSON report\n  --save-baseline SAVE_BASELINE\n                        save the frozen baseline from a private source folder\n  --record-start RECORD_START\n                        record one work start: opened, failed or other\n  --record-merge RECORD_MERGE\n                        record the deployed merge for this plan step\n",
   "work label": "usage: careerbrew work label [-h] [--screen] [--project PROJECT]\n                             [--number NUMBER] [--kind {goal,upkeep}]\n                             [--worker {cheap,strong}]\n\noptions:\n  -h, --help             show this help message and exit\n  --screen               screen batches from stdin (terminal only)\n  --project PROJECT      project in the priority list\n  --number NUMBER        issue number\n  --kind {goal,upkeep}   goal or upkeep\n  --worker {cheap,strong}worker model tier\n",
-  "work rank": "usage: careerbrew work rank [-h] [--tasks TASKS] [--limit LIMIT] [--json]\n\noptions:\n  -h, --help     show this help message and exit\n  --tasks TASKS  read a private JSON file instead of stdin\n  --limit LIMIT  maximum tasks (default 5)\n  --json         print JSON (the default)\n",
+  "work rank": "usage: careerbrew work rank [-h] [--tasks TASKS] [--limit LIMIT]\n                            [--reserve RESERVE] [--started STARTED]\n                            [--release RELEASE] [--finished FINISHED]\n                            [--handle HANDLE] [--json]\n\noptions:\n  -h, --help           show this help message and exit\n  --tasks TASKS        read a private JSON file instead of stdin\n  --limit LIMIT        maximum tasks (default 5)\n  --reserve RESERVE    reserve a place for PROJECT#N before launch\n  --started STARTED    confirm a working launch of PROJECT#N\n  --release RELEASE    release a failed launch of PROJECT#N\n  --finished FINISHED  record a finished task PROJECT#N\n  --handle HANDLE      the attempt handle from --reserve\n  --json               print JSON (the default)\n",
   "work teacher": "usage: careerbrew work teacher [-h] [--session SESSION] [--change CHANGE]\n                               [--grade {confirmed,not-yet}]\n\noptions:\n  -h, --help            show this help message and exit\n  --session SESSION     today's teaching chat id\n  --change CHANGE       change the topic or minutes in one sentence\n  --grade {confirmed,not-yet}\n                        confirmed or not-yet after the person answers\n",
   "work tokens": "usage: careerbrew work tokens [-h] [--json] [--days DAYS]\n                              [--change-day CHANGE_DAY]\n\noptions:\n  -h, --help            show this help message and exit\n  --json\n  --days DAYS           how many days back to count (1 to 90)\n  --change-day CHANGE_DAY\n                        compare the medians of 5 work days before and after\n                        this date (YYYY-MM-DD)\n",
   "work promo": "usage: careerbrew work promo [-h] [--ladder LADDER] [--level LEVEL] [--show]\n\noptions:\n  -h, --help       show this help message and exit\n  --ladder LADDER\n  --level LEVEL\n  --show\n",

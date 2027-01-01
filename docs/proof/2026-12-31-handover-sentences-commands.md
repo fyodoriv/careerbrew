@@ -9,7 +9,7 @@
 ## Results
 
 The search at `8bc11a3f2` returned 358 lines. Line numbers below use that snapshot of `docs/rust-migration.md` unless the row names a migration note.
-Ledger numbers refer to `config/handover-ledger.csv` at `bdc77a5f35ad`, before #3486 added 14 rows, except for line 1195 added in #3490.
+Ledger numbers refer to `config/handover-ledger.csv` after merging `94c6e69dd092` into #3490 (Git blob `1f997b6b2d73`).
 Look up each test by function name in `crates/cbcli/tests`.
 The tests run the native side directly. A refusal with its own normal error code counts as native.
 
@@ -46,23 +46,23 @@ Startup returns 0 beside each dated PM file.
 | Line | Command | Input | Result | Proof |
 |---|---|---|---|---|
 | 169 | `start` | Empty workweek with either refresh mode | missing | `start_without_a_workday_names_the_setting_before_writing` |
-| 465 | `day watch once` | Secret calendar through proxy | decided | ledger 211, `proxied_subscription_hands_over_before_the_keychain_or_request` |
+| 465 | `day watch once` | Secret calendar through proxy | decided | ledger 226, `proxied_subscription_hands_over_before_the_keychain_or_request` |
 | 929, 12488, 13086 | `day plan` | Outlook connector without a token | native | `day_plan_skips_an_outlook_connector_without_a_token` |
 | 932 | `day plan, day next` | Task estimates saved as text | native | `day_plan_reads_a_text_estimate_as_python_does` |
-| 937 | `learn list` | Collection as card ID | decided | ledger 822 |
-| 937, 939 | `work feed transcript` | Broken roster when storing an event | decided | ledger 819 |
-| 942, 14465 | `work feed transcript` | Mapped reply with invalid number, surrogate or block type | decided | ledger 824 |
+| 937 | `learn list` | Collection as card ID | decided | ledger 837 |
+| 937, 939 | `work feed transcript` | Broken roster when storing an event | decided | ledger 834 |
+| 942, 14465 | `work feed transcript` | Mapped reply with invalid number, surrogate or block type | decided | ledger 839 |
 | 962 | `day check` | Broken job search settings | decided | `the_work_day_refuses_broken_job_search_settings` |
-| 13211, 15539, 15541, 15542 | `day next, day plan, day end, day log` | Unreadable saved plan, task, note or goal, including days with meetings or projects | decided | ledger 970, `a_meeting_hands_over_the_files_day_next_does_not_read`, `the_day_commands_refuse_a_file_that_stops_python` |
+| 13211, 15539, 15541, 15542 | `day next, day plan, day end, day log` | Unreadable saved plan, task, note or goal, including days with meetings or projects | decided | ledger 985, `a_meeting_hands_over_the_files_day_next_does_not_read`, `the_day_commands_refuse_a_file_that_stops_python` |
 | 993, 9393, 9412, 14300 | `checkup` | Online refresh of stale source refs | native | `checkup_refreshes_odd_refs_as_python_sends_them`, `checkup_refreshes_empty_refs_and_marks_as_python_does` |
-| 1128, 1131, 9144 | `work focus` | Unreadable saved plan | decided | ledger 432 |
+| 1128, 1131, 9144 | `work focus` | Unreadable saved plan | decided | ledger 447 |
 | 1132 | `day plan, day next, day log, day end` | Numeric calendar owner | native | `day_plan_and_next_stop_on_a_numeric_calendar_owner`, `day_log_and_end_stop_on_a_numeric_calendar_owner` |
 | 1203, 1205 | `commands with terms` | Unreadable redaction rules | decided | ledger 13 |
 | 1203, 1205 | `day send` | Installed terms | native | `a_plugins_own_terms_are_redacted_as_python_does` |
 | 1207, 10144 | `cards publish` | Private, marked or failing cards | native | `cards_publish_of_marked_and_private_cards_matches_python`, `cards_publish_failing_cards_match_python` |
 | 1212 | `day plan, day next` | Legacy task ID spans lines with terms set | missing | `standalone_planners_redact_across_legacy_line_breaks` |
 | 1212 | `day next` | Saved reason spans lines with terms set | missing | `next_redacts_a_saved_multiline_reason` |
-| 1231 | `work promo` | Remote model without host permission or behind a proxy | decided | ledger 421, ledger 422 |
+| 1231 | `work promo` | Remote model without host permission or behind a proxy | decided | ledger 436, ledger 437 |
 | 1231, 1362 | `work promo, ladder list` | Plugin ladders | native | `plugin_ladder_is_used_for_promotion_validation`, `work_and_ladder_commands_use_installed_plugin_inputs` |
 | 1280, 3539 | `plugin add, refresh, update` | Signed release | native | `signed_plugin_release_add_refresh_and_update_match_python` |
 | 1308 | `machine split-plugin-evidence` | Installed evidence files | native | `split_moves_local_plugin_evidence_into_the_private_store` |
@@ -73,9 +73,9 @@ Startup returns 0 beside each dated PM file.
 | 1352, 13497 | `changes` | Changed plugin tree with replan | native | `changes_plugin_pivot_matches_python`, `changes_serves_a_changed_plugin_and_defers_a_linked_one` |
 | 1353 | `plugin new` | Another plugin already installed | native | `a_second_plugin_is_created_beside_the_first` |
 | 1360 | `plugin update` | Preserve other plugins | native | `signed_update_preserves_another_installed_plugin` |
-| 1369 | `jobs strategy` | Team overrides target level | decided | ledger 276 |
-| 1370, 5708, 14738 | `jobs strategy` | Damaged saved item or status record | decided | ledger 278 |
-| 2081 | `cards next, grade` | Invalid saved card dates | decided | ledger 663 |
+| 1369 | `jobs strategy` | Team overrides target level | decided | ledger 291 |
+| 1370, 5708, 14738 | `jobs strategy` | Damaged saved item or status record | decided | ledger 293 |
+| 2081 | `cards next, grade` | Invalid saved card dates | decided | ledger 678 |
 | 2493, 7649 | `CLI` | Non-UTF-8 argument | decided | ledger 9 |
 | 2570 | `approvals list, guidance` | Unreadable receipt store | decided | ledger 77 |
 | 2635, 10129 | `privacy scan` | Explicit checkout and terminal --show | native | `privacy_scan_compares_the_index_and_working_tree_of_an_explicit_checkout`, `privacy_scan_show_on_a_terminal_matches_python` |
@@ -83,34 +83,34 @@ Startup returns 0 beside each dated PM file.
 | 4633 | `day question recheck` | Command check with sealed day file | native | `a_command_recheck_keeps_its_words_and_the_sealed_day_file` |
 | 4791, 12281 | `day loop` | Review step, team hours and end time | native | `day_loop_runs_a_review_ask_step_like_python`, `day_loop_wraps_and_ends_on_a_first_pass_after_the_end_time`, `day_loop_wraps_with_team_work_hours` |
 | 4857, 13513 | `review` | Populated review with task outcomes | native | `a_review_says_keep_watch_or_pivot_and_no_data` |
-| 5491, 12680 | `day watch status, on` | Unreadable watcher state | decided | ledger 210 |
+| 5491, 12680 | `day watch status, on` | Unreadable watcher state | decided | ledger 225 |
 | 5572 | `work standup` | Terminal, stdin, saved work and non-JSON input | native | `standup_reads_each_input_from_stdin_with_python_disabled`, `work_standup_on_a_terminal_matches_python`, `work_standup_saved_work_and_input_fallback` |
 | 5602, 5607 | `mail scan` | Configured accounts | native | `a_mail_scan_says_how_many_accounts_it_read` |
 | 5602, 5607 | `work review-ask` | Stored events | native | `review_ask_under_a_business_grant_with_terms_matches_python` |
 | 5625 | `research stale` | Corporate role | native | `teach_and_stale_research_on_a_corporate_machine_match_python` |
 | 5674 | `ops install` | Missing pinned checkout | native | `a_first_install_fetches_the_pinned_commit_as_python_does` |
 | 5676 | `ops run` | Accepted script | native | `a_script_runs_on_the_data_root_as_python_runs_it` |
-| 5691 | `jobs choose` | Unreadable career report | decided | ledger 265 |
-| 5891, 5906, 13319 | `import notion` | Damaged manifest or ambiguous fields | decided | ledger 230 |
+| 5691 | `jobs choose` | Unreadable career report | decided | ledger 280 |
+| 5891, 5906, 13319 | `import notion` | Damaged manifest or ambiguous fields | decided | ledger 245 |
 | 5891 | `import notion` | Bundle import | native | `import_notion_matches_python` |
 | 6369 | `drill speak` | Audio input | native | `drill_speak_matches_python`, `drill_speak_converts_and_discards_audio` |
-| 7075, 7088 | `work project remove` | Invalid project fields | decided | ledger 451 |
+| 7075, 7088 | `work project remove` | Invalid project fields | decided | ledger 466 |
 | 9209 | `work project import` | Prep and saved projects | native | `work_project_import_a_data_root_file_natively`, `work_project_import_non_ascii_natively`, `work_project_import_python_values_natively`, `project_import_uses_the_https_proxy_for_sheets` |
 | 9311 | `work project add` | Prep project | native | `work_project_add_normalizes_timed_prep_dates` |
 | 9321 | `work project check --since` | Saved link with a line break | native | `check_since_reads_a_link_with_a_tab_and_refuses_a_line_break` |
 | 9354, 9368, 14258 | `open` | Token and running server | native | `open_renews_an_expired_token` |
 | 9393, 9412, 9414, 9764 | `checkup` | Readiness and update check | native | `checkup_with_an_installed_plugin_matches_python`, `checkup_on_a_corporate_machine_matches_python` |
-| 9823 | `day start --update-only` with or without `--force` | Missing digest for a nonlocal plugin stops the update before a branch switch unless a recent success can be reused | decided | ledger 1195, `a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it` |
+| 9823 | `day start --update-only` with or without `--force` | Missing digest for a nonlocal plugin stops the update before a branch switch unless a recent success can be reused | decided | ledger 1196, `a_missing_plugin_digest_refuses_before_switch_and_reinstall_repairs_it` |
 | 9847, 9959, 9980, 9983, 9997, 10023, 15112 | `start` | Existing setup, refresh and background options | native | `a_start_with_run_pages_off_is_like_python`, `a_start_on_a_terminal_after_a_yes_is_served`, `a_start_with_daily_settings_is_like_python` |
 | 9879–9880, 9896, 9915–9917 | `day plan, day next, day log, day check, day end, day history, day render, work focus` | After `day end` and `day pm-sent`, the saved PM records stop these commands on the same day and the next day | missing | #3494, native tries with synthetic records returned 64 |
 | 10071, 15128 | `work collect` | Configured sources | native | `work_collect_reads_command_sources_and_connectors`, `work_collect_reads_plugin_evidence_sources`, `work_collect_handles_odd_git_logs` |
 | 10089, 12797, 12798 | `day plan` | Outlook and installed plugins | native | `a_plugin_outlook_source_is_planned_as_python_does`, `a_task_home_with_a_plugin_is_planned_natively` |
-| 12210 | `draft` | Invalid saved input | decided | ledger 222 |
+| 12210 | `draft` | Invalid saved input | decided | ledger 237 |
 | 12243 | `research page` | Recorded page | native | `research_page_reads_a_recorded_page` |
-| 12243 | `research page` | Host policy or unavailable route | decided | ledger 359 |
+| 12243 | `research page` | Host policy or unavailable route | decided | ledger 374 |
 | 12279, 12281, 14214, 14392 | `work feed` | Mark and retriage | native | `empty_plugin_roster_feed_mark_and_retriage_match_python`, `team_feed_and_feed_retriage_match_python` |
 | 12279, 12281 | `team, notifications, day check, decisions` | Populated stores | native | `adding_a_teammate_uses_the_business_grant`, `notifications_use_the_installed_team_priority_and_business_grant`, `day_commands_in_a_plugin_home_are_native_and_match_python`, `direct_decisions_use_saved_items_even_with_team_priority` |
-| 12370, 15998 | `start, day watch` | Damaged roster | decided | ledger 168 |
+| 12370, 15998 | `start, day watch` | Damaged roster | decided | ledger 183 |
 | 12488 | `day plan` | Linked calendar | native | `a_subscribed_link_is_like_python` |
 | 12488 | `work focus, work measure` | Empty workweek | native | `empty_week_stops_focus_but_measure_can_report_no_data` |
 | 12612 | `telemetry` | Pending events and key | native | `telemetry_status_counts_pending_events_like_python`, `telemetry_status_reads_the_keychain_like_python` |
@@ -122,49 +122,49 @@ Startup returns 0 beside each dated PM file.
 | 13196, 15424, 15500 | `day plan, day next, day end, day log, day pm-grade, day send, work focus, start` | Explicit default knowledge flag | missing | `explicit_default_knowledge_keeps_the_day_native` |
 | 13196, 13605 | `work focus, work session list` | Terminal encoding cannot display output | decided | ledger 14 |
 | 13211 | `day end` | Saved day and events | native | `a_day_end_with_an_empty_session_file_matches_python`, `a_first_day_end_shows_the_edited_draft_as_python_does`, `a_second_day_end_at_the_same_time_says_already_ended` |
-| 13324 | `ladder` | Invalid ladder | decided | ledger 282 |
+| 13324 | `ladder` | Invalid ladder | decided | ledger 297 |
 | 13334 | `backup create` | Target beginning with ~name/ | native | `backup_rejects_a_named_user_and_day_start_accepts_the_port` |
 | 13376 | `day render` | Nontext summary, link or step in a saved work day | decided | `render_refuses_nontext_work_day_fields` |
 | 13472, 13772 | `day send` | Confirmed send | native | `send_compares_owner_content_checks_and_unlinked_refs` |
-| 13474 | `day send` | Proxy or no credential | decided | ledger 685 |
+| 13474 | `day send` | Proxy or no credential | decided | ledger 700 |
 | 13511 | `metrics weekly` | Readiness counts on a corporate machine | native | `corporate_weekly_metrics_include_readiness` |
 | 13539 | `indie run` | Corporate role | native | `indie_run_refuses_on_a_corporate_machine` |
 | 13605, 13606 | `work session list` | Saved sessions | native | `work_session_list_includes_saved_activity_and_questions` |
 | 13670, 13673 | `goals set` | Replan from saved goals | native | `owner_goal_edits_preserve_the_nearer_plan` |
 | 13717 | `goals add-long-term` | Long term goal | native | `goals_add_long_term_matches_python` |
-| 13717 | `goals add-long-term` | Damaged list | decided | ledger 673 |
+| 13717 | `goals add-long-term` | Damaged list | decided | ledger 688 |
 | 13762, 13764, 13777 | `day check, day plan` | Plugins, settings and integrations | native | `a_business_grant_serves_day_and_session_commands_like_python`, `day_commands_in_a_plugin_home_are_native_and_match_python`, `a_replaced_ladder_plans_and_grades_as_python_does`, `a_plugin_outlook_source_is_planned_as_python_does`, `local_plugin_with_team_settings_matches_python_day_plans`, `a_task_home_with_a_plugin_is_planned_natively` |
-| 13774 | `plugin` | Invalid settings | decided | ledger 339 |
+| 13774 | `plugin` | Invalid settings | decided | ledger 354 |
 | 13775 | `day next, day plan` | Unknown selected team | native | `a_missing_selected_team_uses_pythons_defaults` |
 | 14192 | `work feed cycle` | Saved standup | native | `direct_feed_cycle_republishes_a_saved_standup` |
 | 14242 | `notify open` | Unknown notification ID | native | `notify_open_of_an_unknown_id_matches_python` |
-| 14242 | `notify open` | Unreadable notifications | decided | ledger 862 |
+| 14242 | `notify open` | Unreadable notifications | decided | ledger 877 |
 | 14503 | `day start --update-only` | Explicit serve_port | native | `backup_rejects_a_named_user_and_day_start_accepts_the_port` |
-| 14673 | `plugin refresh` | Relative verifier path or Git tool override | decided | ledger 347, `signed_refresh_hands_off_uncertain_sources_and_verifiers` |
-| 14819 | `work live cycle` | Opening links through a proxy | decided | ledger 439, `live_cycle_that_opens_links_through_a_proxy_hands_over_before_writing` |
-| 14822 | `work standup` | Invalid saved input | decided | ledger 737 |
+| 14673 | `plugin refresh` | Relative verifier path or Git tool override | decided | ledger 362, `signed_refresh_hands_off_uncertain_sources_and_verifiers` |
+| 14819 | `work live cycle` | Opening links through a proxy | decided | ledger 454, `live_cycle_that_opens_links_through_a_proxy_hands_over_before_writing` |
+| 14822 | `work standup` | Invalid saved input | decided | ledger 752 |
 | 14849, 14850, 15033 | `jobs levels` | Shared page proxy parser accepts a port with a sign | native | `a_proxy_port_int_reads_is_not_refused` |
 | 15015 | `start` | Replan after a ladder change or plugin removal | native | `a_replan_change_is_served_like_python` |
 | 15057 | `machine` | Invalid role | decided | ledger 5 |
 | 15111 | `start` | Terms match output | native | `a_start_with_run_pages_off_and_no_work_redacts_its_lines_like_python`, `a_start_with_run_pages_off_redacts_its_lines_like_python` |
-| 15135 | `start, day plan` | Ambiguous Graph address | decided | ledger 212, `all_graph_addresses_are_checked_before_any_calendar_command` |
+| 15135 | `start, day plan` | Ambiguous Graph address | decided | ledger 227, `all_graph_addresses_are_checked_before_any_calendar_command` |
 | 15500 | `day plan` | Malformed impact fields used by day send | native | `day_plan_ignores_malformed_send_impact_fields` |
-| 15424 | `day log, day send` | Knowledge flag outside 0 and 1 | decided | ledger 971, `non_flag_knowledge_values_are_handed_over` |
+| 15424 | `day log, day send` | Knowledge flag outside 0 and 1 | decided | ledger 986, `non_flag_knowledge_values_are_handed_over` |
 | 15495, 16117 | `work task` | Link input | native | `work_task_reads_every_link_as_python_does` |
 | 15500 | `day send` | Malformed impact records and nontext values | native | `day_send_names_an_impact_record_python_stops_on`, `day_send_prints_an_impact_that_is_not_text_as_python_does` |
 | 15525 | `work live status` | Decimal and date pulls | native | `live_status_binds_odd_pulls_as_python_does`, `live_status_names_a_date_in_a_pull_with_no_direct_cycle` |
-| 15526 | `work live status` | Invalid file | decided | ledger 839 |
+| 15526 | `work live status` | Invalid file | decided | ledger 854 |
 | 15621 | `start` | Dated PM draft, sent record or send marker | missing | `start_accepts_dated_pm_records` |
-| 15625 | `start` | Damaged saved state | decided | ledger 984 |
+| 15625 | `start` | Damaged saved state | decided | ledger 999 |
 | 15641 | `day watch once` | Saved evidence and marked events | native | `a_turn_with_no_work_keeps_a_marked_event_like_python`, `a_turn_with_no_work_reads_kept_evidence_alone_like_python` |
 | 15656 | `day watch once` | Invalid quiet hours | native | `watcher_names_invalid_quiet_hours` |
-| 15669 | `day next, day plan, day log, day end` | Two byte order marks on task file | decided | ledger 970, `two_marks_on_the_task_list_hand_over_before_a_write` |
+| 15669 | `day next, day plan, day log, day end` | Two byte order marks on task file | decided | ledger 985, `two_marks_on_the_task_list_hand_over_before_a_write` |
 | 15678 | `day handoff` | Invalid handoff file | decided | ledger 105 |
 | 15679 | `start` | Pages off and handoff present | native | `a_start_with_pages_off_shows_the_handoff_before_today` |
-| 15797, 15798, 17187, 17188, 17437, 17441 | `work collect` | Damaged saved inputs | decided | ledger 414, ledger 413 |
+| 15797, 15798, 17187, 17188, 17437, 17441 | `work collect` | Damaged saved inputs | decided | ledger 429, ledger 428 |
 | 15932, 16002 | `start` | Existing roster | native | `start_uses_personal_then_team_then_plugin_hours`, `startup_collects_an_ended_meeting_with_a_saved_team` |
 | 16054 | `day plan, day next` | ISO date forms | native | `day_plan_and_day_next_read_every_saved_due_as_python_does` |
 | 16054 | `day log, start` | Compact and ISO week due dates with either startup refresh mode | missing | `saved_due_dates_keep_the_python_log_on_start_and_day_log` |
-| 16165 | `start, day watch` | Invalid calendar owner | decided | ledger 1047 |
-| 16634 | `day watch` | Null evidence time | decided | ledger 206 |
-| 17444, 17447 | `work project` | Damaged records | decided | ledger 451, ledger 452 |
+| 16165 | `start, day watch` | Invalid calendar owner | decided | ledger 1062 |
+| 16634 | `day watch` | Null evidence time | decided | ledger 221 |
+| 17444, 17447 | `work project` | Damaged records | decided | ledger 466, ledger 467 |

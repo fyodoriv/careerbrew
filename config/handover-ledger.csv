@@ -1192,4 +1192,5 @@ day.watch,A fresh question after three or more skips,crates/cbcli/src/steps/rust
 day.watch,A numeric impact on a saved note,crates/cbcli/src/steps/rust13_watch.rs::noted,normal,done,#3488
 day.watch,Recorded impact with text or mixed evidence links,crates/cbcli/src/steps/rust13_watch.rs::add,normal,done,#3488
 day.watch,A home with feed rules alone,crates/cbcli/src/steps/watch_loop.rs::holds_work,normal,done,#3488
+GET /api/today;GET /api/focus/now;GET /api/focus/today;GET /api/focus/tomorrow;GET /api/focus/week;GET /api/focus/month;GET /api/focus/quarter;GET /api/focus/year;GET /api/focus/company,"A long task link needs privacy terms that cannot be read, so check access to sensitive-terms.txt and profile.yaml and fix any YAML errors in the profile.",crates/web/src/plan_views.rs::read_task_context,state,refuse,
 day.start,"A plugin entry in plugins.lock.json has no tree digest, so reinstall that plugin with careerbrew plugin add <trusted-source-folder>.",crates/cbcli/src/steps/rust28b_start.rs::update_inner,rare,refuse,

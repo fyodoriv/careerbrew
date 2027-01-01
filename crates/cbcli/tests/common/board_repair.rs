@@ -294,6 +294,74 @@ fn busy_encryption_skips_an_off_hours_turn_then_retries() {
 }
 
 #[test]
+fn a_pre_allowance_watcher_return_can_continue_its_open_pr_once() {
+    let h = setup();
+    for args in [
+        &["init", "-q"][..],
+        &["remote", "add", "origin", "git@github.com:sample/one.git"],
+    ] {
+        assert!(Command::new("git")
+            .env_clear()
+            .env("HOME", &h.home)
+            .current_dir(&h.home)
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+    fs::write(
+        h.data.join("settings.yaml"),
+        "timezone: Etc/UTC\nproject_priority: [sample]\n",
+    )
+    .unwrap();
+    stop(&mut start_holder(&h));
+    let allowance = h.data.join("work/allowance.yaml");
+    assert!(!allowance.exists());
+    fs::write(&allowance, "{}\n").unwrap();
+    assert!(output(&mut watch(&h), 0).contains("watcher: tasks returned 1"));
+    assert!(output(&mut cmd(&h, "b", NEXT), 0).contains("Watcher handover:"));
+    let tasks = h.home.join("tasks.json");
+    fs::write(
+        &tasks,
+        r#"[{"project":"sample","tasks":[{"number":42,"state":"open","open_pr":true}]}]"#,
+    )
+    .unwrap();
+    let rank = ["work", "rank", "--json", "--tasks"];
+    let preview = output(cmd(&h, "b", &rank).arg(&tasks), 0);
+    let preview: Value = serde_json::from_str(&preview).unwrap();
+    assert_eq!(preview["tasks"], serde_json::json!([]));
+    assert!(preview.get("places").is_none());
+    assert!(output(
+        cmd(&h, "b", &rank)
+            .arg(&tasks)
+            .args(["--reserve", "sample#42"]),
+        2
+    )
+    .contains("has an open PR"));
+    let recipe = output(
+        cmd(
+            &h,
+            "b",
+            &["work", "start", "--host", "claude", "--issue", "42"],
+        )
+        .env("PATH", &h.path),
+        0,
+    );
+    assert!(recipe.contains("Work only on issue #42 in this checkout"));
+    assert!(recipe.contains("Open handover: 2026-12-02 watcher @1"));
+    assert!(output(&mut cmd(&h, "b", TAKE), 0).contains("@2"));
+    output(&mut cmd(&h, "c", TAKE), 1);
+    assert_eq!(rows(&h).len(), 3);
+    assert_eq!(fs::read(allowance).unwrap(), b"{}\n");
+
+    let skill = include_str!("../../../../skills/careerbrew-work-plan/SKILL.md");
+    assert!(
+        skill.contains("#### Continue a pre-allowance watcher return"),
+        "the planner must route a verified watcher return with no allowance row to its existing checkout"
+    );
+}
+
+#[test]
 fn changed_watcher_sentence_is_readable_but_has_no_special_label() {
     let h = setup();
     stop(&mut start_holder(&h));
