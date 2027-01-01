@@ -3680,8 +3680,8 @@ fn item_text<'a>(item: &'a Canon, key: &str) -> &'a str {
 }
 
 /// `handoff.latest_before(day)`: the newest non-empty handoff of an
-/// earlier day. None (refuse) for a file name `date.fromisoformat` could
-/// read another way (or fail on), or a file `handoff_load` refuses.
+/// earlier day. Ignore names without a valid date. Refuse if an earlier
+/// handoff cannot be read.
 pub(super) fn handoff_latest_before(
     store: &careerbrew_vault::store::Store,
     root: &Path,
@@ -3709,7 +3709,13 @@ fn handoff_matching_before(
             else {
                 continue;
             };
-            if !super::rust15::day_input(&format!("day/{name}")) {
+            let rel = format!("day/{name}");
+            if !super::rust15::day_input(&rel) {
+                if super::rust15::handoff_copy(&rel) {
+                    if let Some(files) = skipped.as_deref_mut() {
+                        files.push(name.escape_debug().to_string());
+                    }
+                }
                 continue;
             }
             found.push(stem.to_owned());

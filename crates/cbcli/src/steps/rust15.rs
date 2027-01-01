@@ -1732,9 +1732,11 @@ fn dated_input(name: &str) -> bool {
                 | "pm-shown-"
         ) | ("md", "log-" | "pm-" | "pm-sent-")
             | ("jsonl", "")
-    ) && day_form(day)
-        && !day.starts_with("0000")
-        && day.parse::<chrono::NaiveDate>().is_ok()
+    ) && input_date(day)
+}
+
+fn input_date(day: &str) -> bool {
+    day_form(day) && !day.starts_with("0000") && day.parse::<chrono::NaiveDate>().is_ok()
 }
 
 /// A copy a sync tool leaves beside a handoff, such as
@@ -1743,7 +1745,8 @@ fn dated_input(name: &str) -> bool {
 pub(super) fn handoff_copy(rel: &str) -> bool {
     rel.strip_prefix("day/handoff-")
         .and_then(|rest| rest.strip_suffix(".json"))
-        .is_some_and(|stem| stem.len() > 10)
+        .and_then(|stem| stem.split_at_checked(10))
+        .is_some_and(|(day, suffix)| !suffix.is_empty() && input_date(day))
 }
 
 /// The inputs that `plan.build` and the commands on it never open, except the

@@ -66,7 +66,7 @@ A lock or output written without reading its contents does not count.
 | `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 
-¹ Commands ignore links at records they do not read. The marked cases exit 64. Link refusals leave files unchanged except for the final `cli.run` event when sending with a linked current draft or running `day end` with a linked current handoff or work record, as on main.
+¹ Commands ignore links at records they do not read. The marked cases exit 64. Link refusals leave files unchanged except for the final `cli.run` event when sending with a linked current draft, when running `day end` with a linked current handoff or work record, or when `day send --yes --via slack` finds a linked sending mark, as on main.
 ² Send keeps exit 2 and its existing message for a linked previous sent update, even with a malformed receipt.
 ³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
@@ -81,11 +81,13 @@ History reads the saved history after building its plan.
 Render checks work/update-chat.json for stale output. It tolerates damaged JSON and skips links (exit 0).
 Only start reads work/update-success.json.
 The startup test checks 38 fixed names and 20 samples in both modes without Python (116 cases).
-The stray file test compares 16 names across 7 commands with a clean home (112 cases).
+The stray file test compares 17 names across 7 commands with a clean home (119 cases).
 Run 53097923624 matched 108 of 112. Both startup modes stopped on an undated handoff and history stopped on two loose plugin files.
 Two log replays compare the answer with Python beside unknown files. One watcher case checks that a folder at today's dated work file stops the turn and names the file.
 The link test checks the exit code, data folder and target for 20 refusals. The two current handoff and work links make `day end` exit 2 and name the unreadable file.
 Python stops at `day/handoff-old.json` with “Invalid isoformat string”. Native commands ignore it because it has no valid date.
+`day handoff done` still names a dated copy and skips names without a valid date silently.
+Native commands ignore `ladders/.yaml` because it has no ladder name. Python stops if that file is damaged.
 With an empty work week, PM grading uses yesterday and exits 0. Sending keeps exit 64.
 Start with refresh, web and watch disabled skips work/live-sources.yaml when building the day log.
 Next and focus can read feed events to suggest an ask in a free window (day/planner.py:340,447 and work/focus.py:190).

@@ -429,7 +429,7 @@ fn machine_file(rel: &str) -> bool {
 }
 
 /// The day and item count of the newest handoff written before today.
-/// None (refuse) for a handoff file Python could read another way.
+/// Ignore undated names. Refuse if an earlier handoff cannot be read.
 fn earlier_handoff(ctx: &Ctx, store: &Store<'_>) -> Option<Option<(String, usize)>> {
     let wall = crate::steps::rust28c::wall_now(ctx)?;
     let today = crate::steps::rust28c::wall_day(wall);

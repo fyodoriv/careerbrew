@@ -443,6 +443,7 @@ fn unrelated_names_leave_the_plain_home_answer_unchanged() {
             "day/handoff-2026-12-02.md",
             "day/2026-13-45.jsonl",
             "day/handoff-old.json",
+            "day/handoff-project-notes.json",
             "ladders/.DS_Store",
             "ladders/notes.md",
             "ladders/old/x.yaml",
