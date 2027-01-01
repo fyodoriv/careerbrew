@@ -681,3 +681,24 @@ fn live_holder_blocks_handover_and_keeps_input() {
     );
     assert_eq!(records(&h).lines().count(), 1);
 }
+
+#[test]
+fn live_process_outweighs_a_stale_log_after_new_year() {
+    let h = home();
+    std::os::unix::fs::symlink("/bin/bash", h.home.join("claude")).unwrap();
+    let mut holder = start_holder(&h);
+    let log = h.home.join(".claude/projects/sample/a.jsonl");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    fs::File::create(log)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    let before = records(&h);
+    output(
+        add(&h, "beta", "handover", TASK).env("CAREERBREW_NOW", "2027-01-01T00:00:01Z"),
+        2,
+    );
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    assert_eq!(records(&h), before);
+}
