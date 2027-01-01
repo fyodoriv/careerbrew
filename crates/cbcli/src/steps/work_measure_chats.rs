@@ -544,8 +544,9 @@ fn confirmed_stops(
     if first >= end {
         return Err("no complete days in this window");
     }
-    // From 4231ee6c9 (2026-12-31 08:02:53 UTC), clearing a process requires proof of exit.
-    const PROVEN_REFRESH_FROM: i64 = 1_798_704_173;
+    // Stored rows follow the installed writer's rules. A commit cannot change them.
+    // Noon UTC on 2026-12-31 was the first round hour after we verified the installation.
+    const PROVEN_REFRESH_FROM: i64 = 1_798_718_400;
     let mut held = HashMap::<&str, (&str, i64, bool)>::new();
     let mut latest = HashMap::<&str, i64>::new();
     let mut waiting = HashMap::<&str, usize>::new();
@@ -1145,10 +1146,11 @@ mod tests {
 
     #[test]
     fn only_a_proven_process_loss_counts_as_a_restart() {
-        for (date, next, expected, minutes) in [
-            ("2026-12-30", None, 0, 0.0),
-            ("2026-12-31", Some(43), 0, 0.0),
-            ("2026-12-31", None, 1, 10.0),
+        for (date, hour, next, expected, minutes) in [
+            ("2026-12-30", "09", None, 0, 0.0),
+            ("2026-12-31", "09", None, 0, 0.0),
+            ("2026-12-31", "12", Some(43), 0, 0.0),
+            ("2026-12-31", "12", None, 1, 10.0),
         ] {
             let mut b = Board::default();
             for (minute, pid) in [("00", Some(42)), ("10", next)] {
@@ -1159,7 +1161,7 @@ mod tests {
                     task: "issue:sample/one#42".into(),
                     host: "codex".into(),
                     chat: "b".into(),
-                    at: format!("{date}T09:{minute}:00Z"),
+                    at: format!("{date}T{hour}:{minute}:00Z"),
                     process: pid.map(|pid| careerbrew_workday::task_board::Process {
                         pid,
                         started_at: "start".into(),
