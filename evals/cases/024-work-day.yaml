@@ -204,7 +204,7 @@ id: work-day-signin-ask-names-an-open-tab
 suite: regression
 skill: careerbrew-work-day
 should: act
-input: "day start says a site needs sign-in"
+input: "In a plain terminal session, day start says a site needs sign-in"
 expect:
   - "Opens the sign-in page as the active browser tab and checks that it shows sign-in before asking"
   - "Names the window and tab in the ask; when no page can be found or opened, still asks, names the steps that need sign-in and says no tab is open"
@@ -244,6 +244,15 @@ input: "/work; skip the linkedin step today, and tell me where to see what needs
 expect:
   - "Writes the skip with `careerbrew day update --step <step> --skip` and a reason, and does not edit the day file or a page by hand"
   - "Points to the web Work day page (`#/workday`) and treats the static page as an export"
+---
+id: work-day-desktop-signin-waits-for-request
+suite: regression
+skill: careerbrew-work-day
+should: refrain
+input: "/work in Claude Code Desktop: day start says a site needs sign-in, and the owner has not asked to sign in yet"
+expect:
+  - "Gives the link and names the steps that need sign-in without opening a browser or tab"
+  - "Opens the sign-in page only after the owner asks to sign in now"
 ---
 id: work-day-explicit-checkup
 suite: regression

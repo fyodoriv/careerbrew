@@ -1,12 +1,13 @@
+import { explain } from "./act";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, captureToken, duration, exercisePage, ExerciseStorageError, hhmm, keepSignIn, openSignedInTab, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
+import { api, ApiError, captureToken, duration, exercisePage, ExerciseStorageError, hhmm, keepSignIn, openSignedInTab, pairDesktop, pct, pmCopyText, SIGNED_OUT_EVENT, signIn } from "./api";
 
 describe("token handling", () => {
   beforeEach(() => sessionStorage.clear());
   it("moves the token from the fragment to sessionStorage and strips it from the URL", () => {
     window.history.replaceState(null, "", "/#token=abc_123");
     expect(captureToken()).toBe("abc_123");
-    expect(window.location.hash).not.toContain("abc_123");
+    expect(window.location.hash).toBe("#/today");
     expect(sessionStorage.getItem("careerbrew-token")).toBe("abc_123");
   });
   it("sends the token header and raises ApiError with the server message", async () => {
@@ -59,6 +60,27 @@ describe("sign-in across restarts (issue #141)", () => {
     expect(sessionStorage.getItem("careerbrew-token")).toBeNull();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(await signIn()).toBe("offline");
+  });
+
+  it("recovers a refused session inside the work panel", async () => {
+    sessionStorage.setItem("careerbrew-panel", "a".repeat(32));
+    vi.stubGlobal("fetch", reply(403, {}));
+    const result = await signIn();
+    expect(result).toEqual({ error: expect.stringContaining("/work") });
+    expect(JSON.stringify(result)).not.toContain("careerbrew open");
+  });
+
+  it("keeps a refused action in the same panel even with external advice from the server", () => {
+    sessionStorage.setItem("careerbrew-panel", "b".repeat(32));
+    const message = explain(new ApiError(401, "missing token (fix: run careerbrew open)"));
+    expect(message).toContain("/work");
+    expect(message).not.toContain("careerbrew open");
+  });
+
+  it("keeps offline exercises in the same panel", async () => {
+    sessionStorage.setItem("careerbrew-panel", "c".repeat(32));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(exercisePage()).rejects.toThrow(/\/work/);
   });
 
   it("blocked storage directs signed-out exercises to the tab opened by the command", async () => {
@@ -134,6 +156,64 @@ describe("sign-in across restarts (issue #141)", () => {
     });
     expect(await exercisePage()).toBe("form");
     expect(requests).toEqual(["/exercises", "/api/session", "/exercises"]);
+  });
+
+  it("a late cookie response cannot replace a newer sign-in", async () => {
+    vi.stubGlobal("fetch", reply(200, { token: "old" }));
+    const pending = signIn();
+    sessionStorage.setItem("careerbrew-token", "fresh");
+    await pending;
+    expect(sessionStorage.getItem("careerbrew-token") === "fresh").toBe(true);
+  });
+
+  it("a delayed panel pairing response keeps the newer signed link and browser proof", async () => {
+    let redeem!: (response: Response) => void;
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { redeem = resolve; }))
+      .mockResolvedValueOnce(new Response("{}", { headers: { "X-Careerbrew-Proof": "fresh-proof" } }))
+      .mockResolvedValueOnce(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+    const pending = pairDesktop("a".repeat(64));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/desktop/pair");
+    captureToken("#token=fresh-token");
+    await keepSignIn();
+    redeem(new Response(JSON.stringify({ token: "old-token" }), {
+      headers: { "X-Careerbrew-Proof": "old-proof" },
+    }));
+    await pending;
+    await api.today();
+    expect({
+      token: fetchMock.mock.calls[2][1].headers["X-Careerbrew-Token"],
+      proof: localStorage.getItem("careerbrew-proof"),
+    }).toEqual({ token: "fresh-token", proof: "fresh-proof" });
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ mode: "same-origin", redirect: "error", credentials: "omit" });
+  });
+
+  it("a delayed old session save cannot replace the newer cookie", async () => {
+    // The browser stores a cookie when its response arrives. Deliver the newest first.
+    let cookie = "";
+    const waiting: (() => void)[] = [];
+    vi.stubGlobal("fetch", (path: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      if (path === "/api/desktop/pair") return Promise.resolve(new Response(JSON.stringify({ token: "old-token" })));
+      if (init.method === "POST") return new Promise<Response>(resolve => waiting.push(() => {
+        cookie = headers.get("X-Careerbrew-Token")!;
+        resolve(new Response("{}", { headers: { "X-Careerbrew-Proof": "proof-" + cookie } }));
+      }));
+      const ok = headers.get("X-Careerbrew-Proof") === "proof-" + cookie;
+      return Promise.resolve(new Response(JSON.stringify(ok ? { token: cookie } : {}), { status: ok ? 200 : 401 }));
+    });
+    const tick = () => new Promise(done => setTimeout(done, 0));
+    await pairDesktop("a".repeat(64));
+    await tick();
+    captureToken("#token=fresh-token");
+    const saved = keepSignIn();
+    await tick();
+    while (waiting.length) { waiting.pop()!(); await tick(); }
+    await saved;
+    sessionStorage.clear(); // A new tab has only the cookie and the proof.
+    expect(await signIn()).toBe("ok");
+    expect(sessionStorage.getItem("careerbrew-token") === "fresh-token").toBe(true);
   });
 
   it("a restore refusal cannot erase a new sign-in during the request", async () => {

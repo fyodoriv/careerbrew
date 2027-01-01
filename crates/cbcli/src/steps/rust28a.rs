@@ -220,6 +220,11 @@ fn open(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if notify {
         return notify_open(ctx, id, &view, &url, &terms);
     }
+    // The desktop panel shows the app in its own browser: start or reuse the
+    // server, open nothing, and print no token.
+    if desktop() {
+        return outcome(format!("http://127.0.0.1:{port}/\n"), 0);
+    }
     if !server::open_browser(&url) {
         return outcome(
             format!(
@@ -405,6 +410,13 @@ fn open_report(ctx: &Ctx, wanted: &str) -> Option<Outcome> {
         );
     }
     say(format!("opened run page {id} in your browser ({page})"), 0)
+}
+
+/// Set by `web/src/desktop/work.ts` around `careerbrew open`.
+const DESKTOP_OPEN: &str = "CAREERBREW_DESKTOP_OPEN";
+
+fn desktop() -> bool {
+    std::env::var_os(DESKTOP_OPEN).is_some_and(|value| value == "1")
 }
 
 /// `say` redacts the printed id; the link keeps it.
@@ -990,6 +1002,10 @@ fn spawn_server(mut cmd: Command, errors: std::process::Stdio) -> Option<std::pr
     use std::process::Stdio;
     extern "C" {
         fn setsid() -> std::ffi::c_int;
+    }
+    // The server outlives a desktop start, so it keeps none of its overrides.
+    if desktop() {
+        cmd.env_remove(DESKTOP_OPEN).env_remove("BROWSER");
     }
     cmd.env_remove("CAREERBREW_SERVE_TOKEN")
         .stdin(Stdio::null())

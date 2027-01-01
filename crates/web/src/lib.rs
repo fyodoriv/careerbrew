@@ -9,6 +9,7 @@ mod blame;
 pub mod cases;
 pub mod consent;
 pub mod day_views;
+mod desktop;
 pub mod drill_views;
 pub mod focus_views;
 pub mod goals_act;

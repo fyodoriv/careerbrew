@@ -1,86 +1,292 @@
 // This desktop adapter runs in Node. It calls the installed CLI for all
 // career data. Host-specific commands stay outside the browser.
-import { spawn } from "node:child_process";
-import { lstatSync, mkdirSync, rmdirSync, unlinkSync } from "node:fs";
+import { execFile, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve as absolute } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { claudeTarget, orca, workspace } from "./host.ts";
-import { edit, exercise } from "./interview.ts";
-import { serve } from "./server.ts";
+import { promisify } from "node:util";
+import { checkout, claudeTarget, dataRoot, orca, workspace } from "./host.ts";
+import { draftFile, draftScope, edit, exercise } from "./interview.ts";
+import { BUILD, serve } from "./server.ts";
 
-const dir = join(homedir(), ".local/state/careerbrew/desktop");
-const socketPath = join(dir, "panel.sock");
+const state = join(homedir(), ".local/state/careerbrew/desktop");
 
-function control(input: object): Promise<string> {
+export { dataRoot };
+
+// One socket per data root. `location` in crates/web/src/desktop.rs agrees.
+export function target(root: string, home = homedir()) {
+  const id = createHash("sha256").update(root).digest("hex").slice(0, 32);
+  const name = "p4-" + id.slice(0, 16) + ".sock";
+  let dir = join(home, ".local/state/careerbrew/desktop");
+  // macOS holds 103 bytes of a socket path.
+  if (Buffer.byteLength(join(dir, name)) > 103) dir = "/tmp/careerbrew-desktop-" + process.getuid!();
+  return { root, id, dir, path: join(dir, name) };
+}
+type Target = ReturnType<typeof target>;
+
+export function privateDir(dir: string) {
+  mkdirSync(dir, { mode: 0o700, recursive: true });
+  const stat = lstatSync(dir);
+  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) {
+    throw new Error("The desktop folder is not private.");
+  }
+}
+
+function current() {
+  const found = target(dataRoot(process.env, checkout));
+  privateDir(found.dir);
+  return found;
+}
+
+// What a daemon hands to the next one: daemon-process state, held here in memory.
+type Handover = { links?: unknown; windows?: unknown };
+type Reply = Handover & { port?: number; build?: string };
+type Host = "claude" | "codex" | "orca";
+
+class ControlTimeout extends Error {}
+
+export function control(to: Target, input: object): Promise<Reply> {
   return new Promise((resolve, reject) => {
-    const req = request({ socketPath, method: "POST", agent: false }, res => {
-      let data = "";
-      res.on("data", chunk => { data += chunk; });
-      res.on("end", () => {
-        try {
-          if (res.statusCode !== 200) throw new Error("Request refused.");
-          resolve(JSON.parse(data).url);
-        } catch (error) { reject(error); }
-      });
+    const socket = connect(to.path);
+    let data = "";
+    socket.setTimeout(2000, () => socket.destroy(new ControlTimeout("Timeout.")));
+    socket.setEncoding("utf8");
+    socket.on("connect", () => socket.write(JSON.stringify({ ...input, root: to.id }) + "\n"));
+    socket.on("data", chunk => { data += chunk; });
+    socket.on("error", reject);
+    socket.on("end", () => {
+      try {
+        const reply = JSON.parse(data);
+        if (!reply.ok) throw new Error("Request refused.");
+        resolve(reply);
+      } catch (error) { reject(error); }
     });
-    req.setTimeout(2000, () => req.destroy(new Error("Timeout.")));
-    req.on("error", reject);
-    req.end(JSON.stringify(input));
   });
 }
 
-async function start() {
-  try { return await control({ op: "start" }); }
+// The daemon serves every window of one data root, so it keeps that root and
+// not this caller's identity. It runs elsewhere: paths must be absolute.
+export function daemonEnv(root: string, from: NodeJS.ProcessEnv) {
+  const env: NodeJS.ProcessEnv = { ...from, CAREERBREW_HOME: root };
+  for (const name of ["CAREERBREW_KEY_FILE", "CAREERBREW_PAIR_KEY_FILE"]) {
+    const file = env[name];
+    if (file && !file.startsWith("~")) env[name] = absolute(file);
+  }
+  for (const name of ["ORCA_AGENT_SESSION_ID", "ORCA_TERMINAL_HANDLE", "CODEX_THREAD_ID", "CLAUDE_CODE_SESSION_ID"]) {
+    delete env[name];
+  }
+  return env;
+}
+
+function spawnDaemon(to: Target) {
+  spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], {
+    detached: true, stdio: "ignore", cwd: homedir(), env: daemonEnv(to.root, process.env),
+  }).unref();
+}
+
+// Replay through the normal operations, so the new code checks every entry.
+async function restore(to: Target, { links, windows }: Handover) {
+  let lost = 0;
+  const send = async (input: () => object) => {
+    try { await control(to, input()); } catch { lost++; }
+  };
+  for (const entry of Array.isArray(windows) ? windows : []) {
+    await send(() => {
+      const [key, { host, tree }] = entry;
+      return { op: "window", key, host, tree };
+    });
+  }
+  for (const link of Array.isArray(links) ? links : []) await send(() => ({ op: "track", link }));
+  if (lost || !Array.isArray(links) || !Array.isArray(windows)) {
+    console.error("Some panel links were not restored. Register those workers again.");
+  }
+}
+
+// Only the initial read is safe to repeat. A late reply to a write may mean it already ran.
+async function startupPing(to: Target) {
+  try { return await control(to, { op: "ping" }); }
+  catch (error) {
+    if (!(error instanceof ControlTimeout)) throw error;
+    return control(to, { op: "ping" });
+  }
+}
+
+// Connect to this root's daemon, or start one. Replace a daemon that runs other
+// code. The caller holds the launch lock, so only one start does this at a time.
+export async function daemon(to: Target, launchDaemon: (to: Target) => void = spawnDaemon) {
+  let running: Reply | undefined;
+  try { running = await startupPing(to); }
   catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ECONNREFUSED" && lstatSync(socketPath).isSocket()) unlinkSync(socketPath);
+    if (code === "ECONNREFUSED" && lstatSync(to.path).isSocket()) unlinkSync(to.path);
     else if (code !== "ENOENT") throw error;
   }
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve"], {
-    detached: true, stdio: "ignore", cwd: homedir(),
-  });
-  child.unref();
-  for (let n = 0; n < 25; n++) {
-    await sleep(100);
-    try { return await control({ op: "start" }); } catch { /* Wait for the socket. */ }
+  if (running?.build === BUILD) return;
+  let handover: Reply | undefined;
+  if (running) {
+    // The old daemon exits by itself. No signal, and only it removes its socket.
+    try { handover = await control(to, { op: "retire" }); }
+    catch {
+      console.error("The existing panel is still available. Close its tab and run /work again after the 12-hour idle timeout to update the bridge.");
+      return;
+    }
   }
+  launchDaemon(to);
+  // Allow a slow replacement to start while worker updates wait for the lock.
+  const deadline = Date.now() + (handover ? 8000 : 2500);
+  while (Date.now() < deadline) {
+    await sleep(100);
+    try { await control(to, { op: "ping" }); } catch { continue; }
+    if (handover) await restore(to, handover);
+    return;
+  }
+  if (handover) console.error("Panel restart timed out. Run /work again and register the active workers.");
   throw new Error("No panel listener.");
 }
 
-async function show(url: string) {
-  if (process.env.ORCA_AGENT_SESSION_ID || process.env.ORCA_TERMINAL_HANDLE) {
-    try {
-      const tree = await workspace();
-      const tabs = async () => (await orca("browser", "tab", "list", "--worktree", tree)).tabs as
-        {url:string; title:string; browserPageId:string}[];
-      let tab = (await tabs()).find(t => t.url === url);
-      if (!tab) {
-        await orca("browser", "tab", "create", "--worktree", tree, "--url", url, "--split", "right", "--focus");
-      } else {
-        await orca("browser", "tab", "switch", "--worktree", tree, "--page", tab.browserPageId, "--focus");
-      }
-      for (let n = 0; n < 8; n++) {
-        await sleep(250);
-        tab = (await tabs()).find(t => t.url === url);
-        if (tab?.title === "Work sessions") return "Work panel is open.";
-        const code = tab?.title.match(/^Connect work · ([a-f0-9]{10})$/)?.[1];
-        if (code) {
-          await control({ op: "pair", code });
-          return "Connected the work panel.";
-        }
-      }
-    } catch { /* Use the same local URL in the built-in browser. */ }
-  }
-  return "Open in this app’s browser pane: " + url;
+// Start or reuse the signed web server without opening any browser. The answer
+// must be a bare local origin: anything else is an older CLI, so stop.
+export function plainOrigin(output: string) {
+  const origin = output.trim();
+  if (!/^http:\/\/127\.0\.0\.1:\d{1,5}\/$/.test(origin)) throw new Error("Update careerbrew first.");
+  return origin;
 }
 
-// Serialise only window creation. Two simultaneous /work starts must not
-// both observe an empty tab list. Drop an interrupted launch lock after 90 s.
+async function webOrigin() {
+  const reply = await promisify(execFile)("careerbrew", ["open"], {
+    // BROWSER stops an older CLI from opening a browser outside this app.
+    env: { ...process.env, CAREERBREW_DESKTOP_OPEN: "1", BROWSER: "/usr/bin/true" },
+    timeout: 60000,
+  });
+  return plainOrigin(reply.stdout);
+}
+
+type Tab = { url: string; browserPageId: string; title?: string };
+
+// The released socket belongs to the home directory, with no data-root id.
+// It returns the panel address and takes changes, but cannot export worker links.
+const releasedSocket = join(state, "panel.sock");
+
+// One socket file is one released bridge process.
+function bridge() {
+  const socket = lstatSync(releasedSocket, { throwIfNoEntry: false });
+  return socket && socket.ino + ":" + socket.birthtimeMs;
+}
+
+// Undefined when no released bridge listens. With `only`, nothing is sent unless that bridge is reached.
+async function released(input: object = { op: "start" }, only?: string) {
+  const stat = lstatSync(releasedSocket, { throwIfNoEntry: false });
+  if (!stat) return;
+  if (!stat.isSocket() || stat.uid !== process.getuid?.()) throw new Error("Invalid released panel socket.");
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const req = request({ socketPath: releasedSocket, method: "POST", agent: false, signal: AbortSignal.timeout(2000) }, res => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", chunk => {
+          body += chunk;
+          if (body.length > 2048) req.destroy(new Error("Invalid released panel reply."));
+        });
+        res.on("error", reject);
+        res.on("end", () => {
+          try {
+            if (res.statusCode !== 200) throw new Error("Released panel refused the request.");
+            resolve(plainOrigin(JSON.parse(body).url));
+          } catch (error) { reject(error); }
+        });
+      });
+      req.on("error", reject);
+      req.on("socket", socket => socket.once("connect", () => {
+        // The path still names that bridge after the connection, so the connection reached it.
+        if (only && bridge() !== only) req.destroy(new Error("The released panel changed."));
+        else req.end(JSON.stringify(input));
+      }));
+    });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ECONNREFUSED") throw error;
+  }
+}
+
+// The owner's answer that one released bridge belongs to one data folder.
+const answerFile = join(state, "released-root.json");
+const answerFor = (to: Target, seen: string) => to.id + " " + seen;
+
+// The bridge the owner confirmed for this data folder, while it still listens.
+function confirmed(to: Target) {
+  const now = bridge();
+  return now && existsSync(answerFile) && readFileSync(answerFile, "utf8") === answerFor(to, now) ? now : undefined;
+}
+
+// An Orca chat can be listed with or without its prefix. Its end clears both forms.
+function chatIds(id: string) {
+  const chat = /^(?:orca_session_id:)?([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.exec(id)?.[1];
+  return chat ? [chat, "orca_session_id:" + chat] : [id];
+}
+
+async function keepReleasedPanel(origin: string, host: Host, id?: string, tree?: string) {
+  if (tree) {
+    try {
+      const { tabs } = await orca("browser", "tab", "list", "--worktree", tree) as { tabs: Tab[] };
+      const tab = tabs.find(tab => tab.url === origin &&
+        /^(?:Work sessions|Connecting to work|Connect work · [a-f0-9]{10})$/.test(tab.title ?? ""));
+      if (tab) await orca("browser", "tab", "switch", "--worktree", tree, "--page", tab.browserPageId, "--focus");
+    } catch { /* Leave the existing panel available in its host. */ }
+  }
+  const only = id && existsSync(answerFile) ? confirmed(current()) : undefined;
+  // The old list may hold an Orca chat under either id form and cannot be read here.
+  // Adding it could store a second key for one chat, so keep the entry that the old panel has.
+  if (id && only && host !== "orca") {
+    await released({ op: "track", link: coordinator(host, id) }, only)
+      .catch(() => console.error("Add the coordinator with its desktop session id."));
+  }
+  console.log("The released work panel is still running at " + origin + ". Keep using its tab. "
+    + "If no tab shows it, open that address once in this app’s browser pane. If it shows a sign-in code, the owner runs "
+    + 'node "$(careerbrew where)/web/src/desktop/work.ts" approve in this app’s terminal. '
+    + "When finished, close that tab and let the bridge idle for 12 hours before running /work again to update it.");
+}
+
+// The panel tab of this window, whichever view it now shows. Its key is in the
+// query, which routes keep. Any other tab of this server is left alone.
+export function reusable(tabs: Tab[], origin: string, key: string) {
+  return tabs.find(tab => {
+    if (!tab.url.startsWith(origin)) return false;
+    const url = new URL(tab.url);
+    return url.pathname === "/" && url.searchParams.get("panel") === key;
+  });
+}
+
+async function show(origin: string, key: string, tree?: string) {
+  const url = origin + "?panel=" + key + "#/today";
+  if (tree) {
+    try {
+      const { tabs } = await orca("browser", "tab", "list", "--worktree", tree) as { tabs: Tab[] };
+      const tab = reusable(tabs, origin, key);
+      if (tab) {
+        await orca("browser", "tab", "switch", "--worktree", tree, "--page", tab.browserPageId, "--focus");
+      } else {
+        await orca("browser", "tab", "create", "--worktree", tree, "--url", url, "--split", "right", "--focus");
+      }
+      return "Work panel is open.";
+    } catch { /* Use the same local URL in the built-in browser. */ }
+  }
+  // A second link sent as a prompt can open a second pane, so say when not to.
+  return "If the panel is already open in this app’s browser pane, reuse it and do not repeat the link. "
+    + "Otherwise open it there once: " + url;
+}
+
+// Serialize panel and terminal creation separately. Worker changes share
+// the data root's replacement lock only while its daemon is moving.
+// Drop an interrupted launch lock after 90 s.
 async function launch(name: string, run: () => Promise<void>) {
-  const lock = join(dir, name + ".opening");
+  privateDir(state);
+  const lock = join(state, name + ".opening");
   for (let n = 0; n < 60; n++) {
     try {
       mkdirSync(lock);
@@ -96,41 +302,148 @@ async function launch(name: string, run: () => Promise<void>) {
   throw new Error("Another launch is still in progress.");
 }
 
-async function main([op, ...args]: string[]) {
-  if (op === "edit") return edit(args[0]);
-  process.umask(0o077);
-  mkdirSync(dir, { mode: 0o700, recursive: true });
-  const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) throw new Error();
-  if (op === "serve") return serve(socketPath);
-  if (op === "exercise" || (op === "practice" && args.length === 1)) {
-    return launch("practice", async () => console.log(await exercise(op === "practice" ? args[0] : undefined)));
-  }
-  if (op === "start") return launch("panel", async () => {
-    const url = await start();
-    // An agent running inside Orca can also have a Codex or Claude id.
-    // Its actual window is in Orca. Never route it to a second desktop.
-    const env = process.env;
-    const host = env.ORCA_AGENT_SESSION_ID ? "orca" : env.CODEX_THREAD_ID ? "codex" : "claude";
-    const id = env.ORCA_AGENT_SESSION_ID || env.CODEX_THREAD_ID || env.CLAUDE_CODE_SESSION_ID;
-    if (id && (host === "orca" || !env.CODEX_THREAD_ID || !env.CLAUDE_CODE_SESSION_ID)) {
-      const target = host === "claude" ? claudeTarget(homedir(), id) : id;
-      const link = { host, id, target, label: "Work coordinator", attention: "working" };
-      await control({ op: "track", link }).catch(() => {
+// An agent running inside Orca can also have a Codex or Claude id.
+// Its actual window is in Orca. Never route it to a second desktop.
+function caller() {
+  const env = process.env;
+  const inOrca = !!(env.ORCA_AGENT_SESSION_ID || env.ORCA_TERMINAL_HANDLE);
+  const host = inOrca ? "orca" : env.CODEX_THREAD_ID ? "codex" : "claude";
+  const id = env.ORCA_AGENT_SESSION_ID || (inOrca ? undefined : env.CODEX_THREAD_ID || env.CLAUDE_CODE_SESSION_ID);
+  const ambiguous = !inOrca && !!env.CODEX_THREAD_ID && !!env.CLAUDE_CODE_SESSION_ID;
+  return { host: host as Host, id: ambiguous ? undefined : id };
+}
+
+function coordinator(host: Host, id: string) {
+  const target = host === "claude" ? claudeTarget(homedir(), id) : id;
+  return { host, id, target, label: "Work coordinator", attention: "working" };
+}
+
+async function start() {
+  const { host, id } = caller();
+  const tree = host === "orca" ? await workspace().catch(() => undefined) : undefined;
+  const old = await released();
+  if (old) return keepReleasedPanel(old, host, id, tree);
+  // Opening the web app first also creates a new data root.
+  const origin = await webOrigin();
+  const to = current();
+  // Names a window. It grants nothing: every request still needs sign-in.
+  const key = createHash("sha256").update([host, tree ?? id ?? ""].join("\n")).digest("hex").slice(0, 32);
+  await launch("roster-" + to.id, async () => {
+    await daemon(to);
+    await control(to, { op: "window", key, host, tree: tree?.startsWith("id:") ? tree : undefined });
+    if (id) {
+      await control(to, { op: "track", link: coordinator(host, id) }).catch(() => {
         console.error("Add the coordinator with its desktop session id.");
       });
     }
-    console.log(await show(url));
   });
-  if (op === "pair") await control({ op, code: args[0] });
-  else if (op === "end") await control({ op, id: args[0] });
-  else if (op === "track") {
-    const [id, host, target, label, attention = "working", parent] = args;
-    await control({ op, link: { id, host, target, label, attention, parent } });
-  } else throw new Error();
+  console.log(await show(origin, key, tree));
+  console.log("If the panel shows a sign-in code, the owner runs this in this app’s terminal and types the code: "
+    + 'node "$(careerbrew where)/web/src/desktop/work.ts" approve');
 }
 
-main(process.argv.slice(2)).catch(() => {
-  console.error("Desktop step unavailable. Keep /work running. Check the app, current exercise and Interview Vim setup.");
-  process.exitCode = 1;
-});
+async function ownerAnswer(question: string) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Error("Only the owner approves, in an interactive terminal.");
+  }
+  const ask = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await ask.question(question);
+  ask.close();
+  return answer.trim();
+}
+
+async function approve() {
+  const code = await ownerAnswer("Code shown in your own work panel (Enter to cancel): ");
+  if (!code) return;
+  // The owner read this code on a panel. It carries no data-folder detail.
+  if (await released()) {
+    try {
+      await released({ op: "pair", code });
+      console.log("Approved. Return to the released panel.");
+      return;
+    } catch { /* Not a code of the released panel. */ }
+  }
+  const { port } = await control(current(), { op: "approve", code });
+  console.log("Approved for port " + port + ". Return to this panel within two minutes to finish signing in.");
+}
+
+// The released bridge cannot prove its data folder, so only the owner can say it.
+async function claimReleased() {
+  const seen = bridge();
+  if (!seen || !await released()) return console.log("No released panel is running.");
+  const to = current();
+  const answer = await ownerAnswer("The released panel does not name its data folder.\n"
+    + "Did you open it for " + to.root + "? Type yes: ");
+  if (answer !== "yes") return console.log("Nothing changed.");
+  if (bridge() !== seen) {
+    console.error("The released panel changed while you answered. Nothing changed. Run this again.");
+    process.exitCode = 1;
+    return;
+  }
+  privateDir(state);
+  writeFileSync(answerFile, answerFor(to, seen), { mode: 0o600 });
+  console.log("Worker changes from this data folder now go to the released panel.");
+}
+
+// Grades the saved draft of this data root, so the chat never builds its path.
+// Run it only when the owner asks.
+function grade(id: string, seconds: string) {
+  if (!/^\d{1,6}$/.test(seconds)) throw new Error("Give the seconds spent.");
+  const file = draftFile(homedir(), id, draftScope(process.env, checkout));
+  if (!lstatSync(file).isFile()) throw new Error("Unknown exercise.");
+  const result = spawnSync("careerbrew",
+    ["teach", "complete", "exercise:" + id, "--code-file", file, "--seconds", seconds], { stdio: "inherit" });
+  process.exitCode = result.status ?? 1;
+}
+
+async function main([op, ...args]: string[]) {
+  if (op === "edit" && args.length === 1) return edit(args[0]);
+  // A separate name: an older copy of this file refuses it instead of
+  // opening the default folder's draft.
+  if (op === "edit-in" && args.length === 2) return edit(args[1], args[0]);
+  if (op === "grade" && args.length === 2) return grade(args[0], args[1]);
+  process.umask(0o077);
+  if (op === "serve") {
+    const to = current();
+    return serve(to.path, to.id);
+  }
+  if (op === "exercise" || (op === "practice" && args.length === 1)) {
+    return launch("practice", async () => {
+      const window = caller().host === "orca"
+        ? { host: "orca" as const, tree: await workspace().catch(() => undefined) } : {};
+      console.log((await exercise(op === "practice" ? args[0] : undefined, window)).message);
+    });
+  }
+  if (op === "start") return launch("panel", start);
+  if (op === "approve" && !args.length) return approve();
+  if (op === "released" && !args.length) return claimReleased();
+  if (op !== "end" && op !== "track") throw new Error();
+  const to = current();
+  return launch("roster-" + to.id, async () => {
+    const [id, host, target, label, attention = "working", parent] = args;
+    const input = op === "end" ? { op, id } : { op, link: { id, host, target, label, attention, parent } };
+    try { await control(to, input); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if ((code !== "ENOENT" && code !== "ECONNREFUSED") || !await released()) throw error;
+      const only = confirmed(to);
+      if (!only) {
+        console.error("Not sent. The released panel does not name its data folder, so its list stays frozen. "
+          + "If you opened it for this folder, run node \"$(careerbrew where)/web/src/desktop/work.ts\" released once in a terminal, then retry.");
+        process.exitCode = 1;
+        return;
+      }
+      const inputs = op === "end" ? chatIds(id).map(alias => ({ op, id: alias })) : [input];
+      for (const each of inputs) await released(each, only);
+    }
+  });
+}
+
+// Tests import the helpers above without running a command. The checkout path
+// can hold a link, and Node resolves it for the module but not for argv.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).catch(() => {
+    console.error("Desktop step unavailable. Keep /work running. Check the app, current exercise and Interview Vim setup.");
+    process.exitCode = 1;
+  });
+}

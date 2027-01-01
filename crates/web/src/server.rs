@@ -276,6 +276,10 @@ fn api_error(status: u16, message: impl Into<String>) -> ApiError {
 
 const INFINITE_AGE: &str = "web_token_max_days is infinity, so set it to a number of days";
 
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
 /// The token cannot be read or saved, or its age is infinity: Python answers
 /// 500 on a view (#840).
 fn token_fault(name: &'static str) -> ApiError {
@@ -1288,6 +1292,69 @@ impl State {
         }
     }
 
+    /// First sign-in of a desktop tab. It answers only while the owner's
+    /// desktop daemon runs, only to this app's own page, and gives the token
+    /// only after the owner typed this tab's code in a terminal.
+    fn desktop_pair(&self, req: &Request) -> Response {
+        let refuse = |status, message: &str| send_json(status, &json::error(message), &[]);
+        if !self.host_ok(req) {
+            return refuse(403, "bad host");
+        }
+        if !Self::own_page(req, true) {
+            return refuse(403, "only careerbrew's own pages may sign in");
+        }
+        let tab = req.header("X-Careerbrew-Tab").unwrap_or("");
+        if !crate::desktop::tab_secret(tab) {
+            return refuse(400, "bad tab");
+        }
+        // The port binds the code to this server.
+        let ask = serde_json::json!({"op": "pair", "tab": tab, "port": self.port});
+        let daemon = |home: PathBuf| crate::desktop::ask(&home, self.root(), &ask);
+        let Some(reply) = home().and_then(daemon) else {
+            return refuse(404, "no desktop panel");
+        };
+        if let Some(code) = reply["code"].as_str() {
+            return send_json(200, &json::obj(vec![("code", json::s(code))]), &[]);
+        }
+        if reply["approved"] != true {
+            return refuse(429, "pairing refused");
+        }
+        let token = if self.tokens.pinned.is_empty() {
+            let (token, failed) = self.web_token_at(token::now(&self.ctx));
+            if let Some(name) = failed {
+                let error = token_fault(name);
+                return refuse(error.status, &error.message);
+            }
+            token
+        } else {
+            self.tokens.pinned.clone()
+        };
+        match self.check_token(Credential::Token(&token)) {
+            Ok((token, expires)) => {
+                let (_, headers) = self.set_cookie(req, &token, expires);
+                send_json(200, &json::obj(vec![("token", json::s(&token))]), &headers)
+            }
+            Err(error) => refuse(error.status, &error.message),
+        }
+    }
+
+    /// The signed-in desktop routes. The token guard ran first.
+    fn desktop(&self, path: &str, body: &[u8]) -> Response {
+        let corporate = !matches!(self.machine_role(), Role::Other);
+        let refuse = |status, message: &str| send_json(status, &json::error(message), &[]);
+        let Some(request) = crate::desktop::request(path, body, corporate) else {
+            return refuse(400, "bad desktop request");
+        };
+        let daemon = |home: PathBuf| crate::desktop::ask(&home, self.root(), &request);
+        match home().and_then(daemon) {
+            Some(reply) if reply["ok"] == true => {
+                send(200, reply.to_string().into_bytes(), "application/json", &[])
+            }
+            Some(_) => refuse(409, "the desktop panel could not do that"),
+            None => refuse(404, "no desktop panel"),
+        }
+    }
+
     fn exercise_page(&self, target: &str) -> Response {
         let mut html = String::from(
             r#"<!doctype html><html lang="en"><meta charset="utf-8">
@@ -1430,6 +1497,15 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
             }
             "POST" if path.starts_with("/api/session") => {
                 Outcome::Answer(self.session("POST", &path, req, body))
+            }
+            // Pairing is how a desktop tab gets its first token, so it runs
+            // before the token guard, with its own checks.
+            "POST" if path == "/api/desktop/pair" => Outcome::Answer(self.desktop_pair(req)),
+            "POST" if path.starts_with("/api/desktop/") => {
+                if let Err(outcome) = self.guard(req, &path) {
+                    return outcome;
+                }
+                Outcome::Answer(self.desktop(&path, body))
             }
             "POST" => {
                 if let Err(outcome) = self.guard(req, &path) {
@@ -2411,6 +2487,100 @@ mod tests {
             .args(["--exact", "server::tests::review_guard_child", "--ignored"])
             .env("HOME", tmp.path())
             .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// The child of the test below: two data roots under one `HOME`.
+    #[test]
+    #[ignore = "runs in the child process of the next test"]
+    fn desktop_roots_child() {
+        use sha2::{Digest, Sha256};
+        use std::io::BufRead;
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::net::UnixListener;
+
+        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        let dir = home.join(".local/state/careerbrew/desktop");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        for (name, role, corporate) in [("work", "corporate", true), ("own", "personal", false)] {
+            let root = home.join(name);
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::write(root.join("machine.yaml"), format!("role: {role}\n")).unwrap();
+            let real = std::fs::canonicalize(&root).unwrap();
+            let mut id = format!("{:x}", Sha256::digest(real.as_os_str().as_bytes()));
+            id.truncate(32);
+            let listener = UnixListener::bind(dir.join(format!("p4-{}.sock", &id[..16]))).unwrap();
+            let daemon = std::thread::spawn(move || {
+                let mut seen = Vec::new();
+                for reply in ["{\"ok\":true}\n", "{\"ok\":true,\"code\":\"abc\"}\n"] {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut line = String::new();
+                    std::io::BufReader::new(&stream)
+                        .read_line(&mut line)
+                        .unwrap();
+                    stream.write_all(reply.as_bytes()).unwrap();
+                    seen.push(serde_json::from_str::<serde_json::Value>(&line).unwrap());
+                }
+                seen
+            });
+            std::env::set_var("CAREERBREW_HOME", &root);
+            let ctx = Context::from_env().unwrap();
+            let state = State::new(
+                ctx,
+                8765,
+                Some("synthetic".into()),
+                PathBuf::from("web/dist"),
+            );
+            let send = |path: &str, header: (&str, &str)| {
+                let headers = [
+                    ("Host", "127.0.0.1:8765"),
+                    ("Sec-Fetch-Site", "same-origin"),
+                    ("Content-Type", "application/json"),
+                    header,
+                ];
+                let request = Request {
+                    method: "POST".into(),
+                    target: path.into(),
+                    headers: headers
+                        .iter()
+                        .map(|(name, value)| (name.to_string(), value.to_string()))
+                        .collect(),
+                    http09: false,
+                };
+                let Outcome::Answer(response) = state.handle(&request, b"{}") else {
+                    panic!("desktop route forwarded: {path}");
+                };
+                assert_eq!(response.status, 200, "{path}");
+            };
+            send("/api/desktop/vim", ("X-Careerbrew-Token", "synthetic"));
+            send("/api/desktop/pair", ("X-Careerbrew-Tab", &"a".repeat(64)));
+            let seen = daemon.join().unwrap();
+            assert_eq!(seen[0]["root"], id.as_str(), "{name}");
+            assert_eq!(seen[0]["general"], corporate, "{name}");
+            assert_eq!(seen[1]["root"], id.as_str(), "{name}");
+            assert_eq!(seen[1]["port"], 8765, "{name}");
+        }
+    }
+
+    #[test]
+    fn each_desktop_request_reaches_the_daemon_of_its_own_data_root() {
+        // Short, so the sockets stay under this home.
+        let tmp = tempfile::tempdir_in("/tmp").unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "server::tests::desktop_roots_child", "--ignored"])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("work"))
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
             .output()

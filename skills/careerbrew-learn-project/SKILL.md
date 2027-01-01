@@ -95,7 +95,7 @@ Mastered means two correct answers that were not low-confidence, one at Bloom `a
 
 ### Hands-on: replay a PR, walk a tour
 
-- When `learn next` says `task`, or a section is mastered, offer a replay: `careerbrew learn replay list <project>`, pick a PR that touches the section, then `careerbrew learn replay start <project> <pr>`. Use `--python PATH` to select an interpreter with pytest and the project's test dependencies. Give the PR title as the brief, never the diff. The learner edits the clone it names; `careerbrew learn replay check <project> <pr>` grades it with the PR's own tests. Record it with `learn answer ... --mode task --kind task --level apply` on the concept it exercised.
+- When `learn next` says `task`, or a section is mastered, offer a replay: `careerbrew learn replay list <project>`, pick a PR that touches the section, then `careerbrew learn replay start <project> <pr>`. Use `--python PATH` to select an interpreter with pytest and the project's test dependencies. Give the PR title as the brief, never the diff. The learner edits the clone it names, in Interview Vim: in a desktop app give one command for the app's terminal, `vim -u <Interview Vim profile> <file>` (`docs/work-desktop.md`). Then `careerbrew learn replay check <project> <pr>` grades it with the PR's own tests. Record it with `learn answer ... --mode task --kind task --level apply` on the concept it exercised.
   Start and measure require tests that fail before the PR and pass in a separate clone of the PR.
   A collection error before the PR can qualify. Check must pass the suite including a newly passing test.
   A timeout after 300 seconds counts as a failure. Measure continues to the next PR.

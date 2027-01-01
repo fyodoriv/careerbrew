@@ -58,6 +58,7 @@ function DayLogPanel({ withCopy = false }: { withCopy?: boolean }) {
 afterEach(async () => {
   // Let unmount saves start with this case's fetch stub before discarding its page state.
   await act(async () => { cleanup(); });
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "clipboard");
 });

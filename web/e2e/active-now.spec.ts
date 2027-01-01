@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 import { OUT, TOKEN } from "../playwright.config";
+import { openView } from "./open-view";
 
 // US-82 (issue #198): Active now shows the ranked projects on Today and Work with the numbers of
 // `work priority show`, and Up, Down, Remove, and Put back run the same `work priority set` and `remove` actions.
@@ -44,7 +45,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test("Today: Active now shows the ranked projects with work priority show's numbers; Up, Remove, and Put back change the ranking", async ({ page }) => {
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Today", exact: true }).click();
+  await openView(page, "Today");
   const before = await ranking(page);
   expect(before.map((r) => r.name)).toEqual(["billing", "ledger"]);
   expect(before[0].open_tasks).toBeGreaterThan(0);
@@ -70,7 +71,7 @@ test("Today: Active now shows the ranked projects with work priority show's numb
 });
 
 test("Work: ranked projects come first in Projects with a rank badge, and Down there reorders both lists", async ({ page }) => {
-  await page.getByRole("navigation", { name: "Views" }).getByRole("link", { name: "Work", exact: true }).click();
+  await openView(page, "Work");
   const projects = page.getByRole("region", { name: "Projects" }).locator("li");
   const badged = projects.filter({ has: page.locator(".tag-rank") });
   await expect(projects.nth(0)).toContainText("#1 billing");

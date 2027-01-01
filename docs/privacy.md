@@ -6,9 +6,17 @@ Anything an agent reads with its own tools (work chat, tickets, mail, links, int
 
 ## Desktop sessions
 
-The [desktop panel](work-desktop.md) reads the existing CLI listing and local Orca locations. It keeps labels, parent links, opaque window ids and browser access in the panel process only. Never send transcripts or answer code to the panel. The owner-only control socket is under `~/.local/state/careerbrew/desktop`. A paired tab stores its own random key in session storage. The server binds only to IPv4 loopback, checks host and origin and exits after 12 idle hours. A click can request focus on a known local session only.
+The [desktop panel](work-desktop.md) is the careerbrew web app. A small daemon reads the existing CLI listing and local Orca locations. It keeps labels, parent links and opaque window ids in its process only. Never send transcripts or answer code to the panel. The daemon has no network port: each data folder has its own daemon on a Unix socket that only the owner can open (`~/.local/state/careerbrew/desktop`, or `/tmp/careerbrew-desktop-<user id>` when that path is too long), and it exits after 12 idle hours. An approval signs the browser in to careerbrew until the sign-in expires or is rotated. The web server relays list, focus and Interview Vim requests to it for a signed-in tab. A signed-out panel, at first or after rotation or expiry, shows a one-time code. The whole browser gets the normal web sign-in only after the owner types that code in a terminal. A click can request focus on a known local session only.
 
-Interview Vim writes owner-only plaintext Python practice files under `~/interview-practice/` using the existing dotfiles workflow. Use general exercises only. Never put business data there. Grading remains a separate owner decision.
+The panel adds these browser storage keys to the [web app ones](#data-exits-and-their-guards):
+
+| Key | Store and lifetime | Content |
+|---|---|---|
+| `careerbrew-panel-tab` | `sessionStorage`, until the tab session ends | a random secret for this tab's sign-in codes; sent only to this web server |
+| `careerbrew-panel` | `sessionStorage`, until the tab session ends | the opaque window key from the link; it grants nothing |
+| `careerbrew-open` | `localStorage`, until the site data is cleared | ids of the open page sections, in the panel and any browser |
+
+Interview Vim writes owner-only plaintext Python practice files under `~/interview-practice/` using the existing dotfiles workflow. A data folder other than the checkout's `private` uses its own subfolder, named by a hash of its path, so two data folders under one account never share a draft. Use general exercises only. Never put business data there. Grading remains a separate owner decision.
 
 ## Where data lives
 

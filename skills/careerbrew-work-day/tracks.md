@@ -2,7 +2,7 @@
 
 ## Start
 
-On Claude Code Desktop, Codex Desktop and Orca, read `docs/work-desktop.md` in the Careerbrew checkout after the brief. Run `node "$(careerbrew where)/web/src/desktop/work.ts" start` once. Follow its pairing and worker rules on every track. Show one local session panel. Never block work on a panel failure. Use Interview Vim in this same app for every coding exercise.
+Every track follows the one-panel rule in [Dashboards](#dashboards).
 
 On a plain personal start, the brief can add a configured plan after study.
 Set `CAREERBREW_WORK_LEGACY=1` to use the full plan instead.
@@ -21,7 +21,28 @@ On a work machine the brief handles the four daily checks. Never rerun them in c
 
 ## Dashboards
 
-On every `/work` run, show these local pages before the first track. An open port proves nothing: any server can hold it. So link a page only when it passes every proof in its row.
+A start shows one page at most: the Careerbrew panel.
+
+On Claude Code Desktop, Codex Desktop and Orca, read `docs/work-desktop.md` in the Careerbrew checkout after the brief. Then run this once per coordinator:
+
+```sh
+node "$(careerbrew where)/web/src/desktop/work.ts" start
+```
+
+- The panel is one app with Today, Jobs and Practice. Show it in this app's own browser pane. The `/careerbrew` step and `/work app` use the same panel: do not start it again.
+- When its tab is open, reuse it and do not repeat its address in chat: a sent local address can open a second tab.
+- The owner uses one of these apps at a time. Never start another app or a browser for this. Keep controls and sign-in here. Switch apps only when the owner clicks an existing worker.
+- Follow the guide for sign-in. A panel failure never blocks work and never falls back to another browser: say so in one line.
+- Open nothing else unasked: no Chrome or other outside browser, no dashboard tab, no day or report page. Run `careerbrew open` only when the owner asks for that page.
+- In chat, give decisions and blockers first. Do not repeat the panel's task list or list its workers. Replies and approvals stay in the session that asked.
+- Every `/work` coordinator registers each child worker with `work.ts track` and removes it with `work.ts end`, as the guide shows.
+- Every coding exercise uses Interview Vim in this same app. Give one ready command when the owner must run it.
+- On a work machine, never run a job or personal query to fill the panel.
+- Outside these apps, start no panel. Give paths and links, and open one only when asked.
+
+### Machine pages, on request
+
+Only when the owner asks for the dashboards, show these local pages. An open port proves nothing: any server can hold it. So link a page only when it passes every proof in its row.
 
 | Page | URL | Proof, after `dotfiles-mac-dashboard check` |
 |---|---|---|
@@ -31,7 +52,7 @@ On every `/work` run, show these local pages before the first track. An open por
 
 - Run `dotfiles-mac-dashboard check` once. It prints `all dashboards answer`, or `down:` with the names that failed. It can take 30 seconds on a busy Mac.
 - When `dotfiles-mac-dashboard` is not installed, show no dashboard link. Say in one line that the pages are not set up here.
-- Give the links that passed in one line. In Orca, also open each one as a tab, unless `orca tab list` already shows it. Never open the user's own browser.
+- Give the links that passed in one line. Open one as a tab in this app only when the owner asks, and reuse a tab that shows it. Never open the user's own browser.
 - For a page that failed, say so in one line and go on. It never blocks a step. The pages come from dotfiles: its `dashboards` setting turns them on, and its `mac-dashboards` skill reads and checks them.
 - The pages stay on this machine. Never publish, tunnel or screenshot-share them.
 
@@ -66,7 +87,7 @@ Recheck `chat_promises.items` first when present. For each open item, reuse the 
 
 To review suggested sent-PM outcomes, run `careerbrew work promise outcomes --json`. Ask the owner to confirm each decision; the owner can run `careerbrew work promise accept <id> --yes`. For `decision-needs-review`, show the prior and current state and dates, then ask the owner to choose a listed keep, reopen, or drop id. Keep restores the prior decision; reopen uses the original due date. If a choice also creates or keeps a separate promise, show that consequence and its due date before confirmation. Never choose for them. `careerbrew work promise stats --days 7 --json` shows aggregate counts. A missing receipt, invalid record, or ambiguous match is not an approved outcome.
 
-For project delivery, read each task's full scope. Deliver tasks one at a time, in order, each scope item shipped and verified before the next. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue independent work. A plan or questions alone is not delivery. Report each scope item done or not, with proof or blocker. Title each session `<attention emoji> <name>` (skill Sessions); re-title on change. Keep the day page: `careerbrew day sessions-page` at start, on each state change and at end. Keep it for history when the desktop panel is open. Otherwise open it locally.
+For project delivery, read each task's full scope. Deliver tasks one at a time, in order, each scope item shipped and verified before the next. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue independent work. A plan or questions alone is not delivery. Report each scope item done or not, with proof or blocker. Title each session `<attention emoji> <name>` (skill Sessions); re-title on change. Keep the day page: `careerbrew day sessions-page` at start, on each state change and at end. It is history: open it only when the owner asks.
 
 Before project sessions or delivery, read `.projects` from `careerbrew work project list --json`. Choose only a project on this active list. If a related ask points to an archived project, leave it paused and do not create a replacement project. If the owner asks to resume that project by name this turn, run `careerbrew work project activate <name>` and check the list again. Skip projects with `quiet: true`, including projects with open PM promises; report those promises as deferred. Resume from the saved handoff on the return date. Set a quiet period with `careerbrew work project set <name> --quiet-until YYYY-MM-DD`; clear it with `--quiet-until none`.
 

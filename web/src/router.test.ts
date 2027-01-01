@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isBlocked, navGroups, parseHash, parseState, VIEWS, withState } from "./router";
+import { detailsFor, isBlocked, menuFor, parseHash, parseState, tabsFor, VIEWS, withState } from "./router";
 
 describe("parseHash", () => {
-  it("maps every view id and falls back to the dashboard", () => {
+  it("maps every view id and falls back to Today", () => {
     for (const v of VIEWS) expect(parseHash(`#/${v.id}`).view).toBe(v.id);
-    expect(parseHash("").view).toBe("dashboard");
-    expect(parseHash("#/nonsense").view).toBe("dashboard");
+    expect(parseHash("").view).toBe("today");
+    expect(parseHash("#/nonsense").view).toBe("today");
   });
   it("reads a decoded parameter for company pages", () => {
     expect(parseHash("#/interviews/Example%20Co")).toEqual({ view: "interviews", param: "Example Co" });
@@ -13,7 +13,7 @@ describe("parseHash", () => {
   it("reads the route before the view's state (issue #146)", () => {
     expect(parseHash("#/today?suggestions=2")).toEqual({ view: "today", param: undefined });
     expect(parseHash("#/notifications/n-1?open=2")).toEqual({ view: "notifications", param: "n-1" });
-    expect(parseHash("#/?stale-sources=2").view).toBe("dashboard");
+    expect(parseHash("#/?stale-sources=2").view).toBe("today");
   });
 });
 
@@ -42,38 +42,41 @@ describe("the view's state in the hash (issue #146)", () => {
   });
 });
 
-describe("navGroups (issue #65)", () => {
-  const names = (role: string | null | undefined) => navGroups(VIEWS, role).map((g) => `${g.group}: ${g.views.map((v) => v.id).join(",")}`);
+describe("the panel's navigation (US-124, issue #65)", () => {
+  const ids = (views: { id: string }[]) => views.map((v) => v.id);
+  const menu = (role: string | null | undefined) => menuFor(VIEWS, role).map((g) => `${g.group}: ${ids(g.views).join(",")}`);
 
-  it("hides a group when every view in it is blocked", () => {
-    expect(VIEWS.filter((v) => isBlocked(v, "corporate")).map((v) => v.id)).toEqual(["search", "jobs", "interviews", "practice", "library", "indie"]);
-    expect(names("corporate")).toEqual(["Plan: dashboard,teach,today,workday,standup,notifications,goals,week,work", "System: review,reports,actions,setup"]);
+  it("gives every view exactly one place: a tab, a detail of a tab, or the menu", () => {
+    for (const v of VIEWS) expect(["tab" in v, "home" in v, "menu" in v].filter(Boolean), v.id).toHaveLength(1);
   });
 
-  it("keeps a group with at least one allowed view, without its blocked ones", () => {
-    const mixed = [{ id: "a", group: "G", personalOnly: true }, { id: "b", group: "G" }, { id: "c", group: "H", personalOnly: true }];
-    expect(navGroups(mixed, "corporate")).toEqual([{ group: "G", views: [{ id: "b", group: "G" }] }]);
+  it("shows three tabs on a personal machine, and history, evidence and tools in the menu", () => {
+    expect(ids(tabsFor(VIEWS, "personal"))).toEqual(["today", "jobs", "practice"]);
+    expect(menu("personal")).toEqual(["History and plans: dashboard,goals,week,review,reports", "Work evidence: work", "Tools and settings: indie,actions,setup"]);
+    expect(ids(detailsFor(VIEWS, "today", "personal"))).toEqual(["standup", "notifications"]);
+    expect(ids(detailsFor(VIEWS, "jobs", "personal"))).toEqual(["interviews"]);
+    expect(ids(detailsFor(VIEWS, "practice", "personal"))).toEqual(["library"]);
   });
 
-  it("shows all views only for a confirmed personal role (#3275)", () => {
-    const all = ["Plan", "Job search", "System"];
-    expect(navGroups(VIEWS, "personal").map((g) => g.group)).toEqual(all);
-    expect(names(null)).toEqual(names("corporate"));
-    expect(names("unknown")).toEqual(names("corporate"));
+  it("leaves out every job-hunt view unless the role is confirmed personal (#3275)", () => {
+    expect(VIEWS.filter((v) => isBlocked(v, "corporate")).map((v) => v.id)).toEqual(["search", "jobs", "interviews", "library", "indie"]);
+    for (const role of ["corporate", null, "unknown"]) {
+      expect(ids(tabsFor(VIEWS, role))).toEqual(["today", "practice"]);
+      expect(menu(role)).toEqual(["History and plans: dashboard,goals,week,review,reports", "Work evidence: work", "Tools and settings: actions,setup"]);
+      expect(detailsFor(VIEWS, "jobs", role)).toEqual([]);
+      expect(detailsFor(VIEWS, "practice", role)).toEqual([]);
+    }
   });
 
-  it("shows nothing until the role is known, so no blocked link flashes and the sidebar never shifts", () => {
-    expect(navGroups(VIEWS, undefined)).toEqual([]);
+  it("keeps pages that repeat their tab out of navigation, at their old address", () => {
+    const reachable = [...tabsFor(VIEWS, "personal"), ...["today", "jobs", "practice"].flatMap((t) => detailsFor(VIEWS, t, "personal")), ...menuFor(VIEWS, "personal").flatMap((g) => g.views)];
+    expect(ids(VIEWS.filter((v) => !reachable.includes(v)))).toEqual(["teach", "workday", "search"]);
+    for (const id of ["teach", "workday", "search"]) expect(parseHash(`#/${id}`).view).toBe(id);
   });
-});
 
-describe("sidebar groups (issue #66)", () => {
-  it("puts Work in Plan and Review in System, so no group mixes your career with careerbrew itself", () => {
-    expect(navGroups(VIEWS, "personal").map((g) => `${g.group}: ${g.views.map((v) => v.id).join(",")}`)).toEqual([
-      "Plan: dashboard,teach,today,workday,standup,notifications,goals,week,indie,work",
-      "Job search: search,jobs,interviews,practice,library",
-      "System: review,reports,actions,setup",
-    ]);
+  it("shows nothing until the role is known, so no blocked link flashes", () => {
+    expect(tabsFor(VIEWS, undefined)).toEqual([]);
+    expect(menuFor(VIEWS, undefined)).toEqual([]);
   });
 
   it("says what Actions is for in the first line under its title", () => {
