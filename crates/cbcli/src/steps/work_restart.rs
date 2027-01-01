@@ -250,7 +250,11 @@ fn attempt(
     limits(board, rows, old, &entry.day)?;
     let task = key(old);
     let expected = work_rank::current_place(ctx, task);
-    let path = check(end, old)?;
+    let path = check(end, old);
+    if Instant::now() >= end {
+        return Err(TIME);
+    }
+    let path = path?;
     let handle = expected.map_err(|_| PLACE)?;
     let ready = lock::try_with_lock(&ctx.root, &ctx.root.join(work_board::FILE), || {
         let current = work_board::history(ctx, store).map_err(|_| BAD)?;
@@ -271,7 +275,7 @@ fn attempt(
         entry.day = careerbrew_teacher::today(&ctx.root).to_string();
         limits(&current, rows, held, &entry.day)?;
         if Instant::now() >= end {
-            return Err(LATER);
+            return Err(TIME);
         }
         entry.handle = handle
             .as_ref()

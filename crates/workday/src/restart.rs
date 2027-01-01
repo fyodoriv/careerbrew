@@ -22,6 +22,7 @@ pub const USAGE: &str = "Weekly usage is unreadable.";
 pub const QUOTA: &str = "Weekly usage reached 90 percent.";
 pub const NEWER: &str = "A newer board entry follows the handover.";
 pub const LATER: &str = "Another restart used this turn.";
+pub const TIME: &str = "This turn ran out of time. A later turn tries again.";
 
 #[derive(Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]

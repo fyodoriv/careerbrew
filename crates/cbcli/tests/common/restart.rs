@@ -316,6 +316,12 @@ fn first_check_exhausts_the_turn() {
     assert!(signal("-CONT"));
     assert!(watcher.wait().unwrap().success());
     assert_eq!(fs::read_to_string(h.home.join("checked")).unwrap(), "42\n");
+    let claims: Value = serde_json::from_str(&list(&h)).unwrap();
+    assert_eq!(
+        claims["returned"][0]["restart"],
+        "not restarted. This turn ran out of time. A later turn tries again."
+    );
+    assert!(!claims.to_string().contains("Another restart"));
     fs::write(h.home.join("case"), "ready").unwrap();
     output(&mut turn(&h), 0);
     assert!(fs::read_to_string(h.home.join("launches"))
