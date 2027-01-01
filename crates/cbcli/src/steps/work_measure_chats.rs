@@ -1129,6 +1129,108 @@ mod tests {
         assert_eq!(r["board_time_stops"], 1);
     }
 
+    #[test]
+    fn only_a_proven_process_loss_counts_as_a_restart() {
+        for (date, next, expected, minutes) in [
+            ("2026-12-30", None, 0, 0.0),
+            ("2026-12-31", Some(43), 0, 0.0),
+            ("2026-12-31", None, 1, 10.0),
+        ] {
+            let mut b = Board::default();
+            for (minute, pid) in [("00", Some(42)), ("10", next)] {
+                b.push(Record {
+                    id: b.next_id(),
+                    kind: Claim,
+                    number: 1,
+                    task: "issue:sample/one#42".into(),
+                    host: "codex".into(),
+                    chat: "b".into(),
+                    at: format!("{date}T09:{minute}:00Z"),
+                    process: pid.map(|pid| careerbrew_workday::task_board::Process {
+                        pid,
+                        started_at: "start".into(),
+                    }),
+                    text: String::new(),
+                    answers: None,
+                })
+                .unwrap();
+            }
+            let day = date.parse().unwrap();
+            let mut r = json!({});
+            report_stops(Ok(b), (day, day), Err(MISSING), &|_| panic!(), &mut r);
+            assert_eq!(r["stops"], expected);
+            assert_eq!(r["stuck_minutes"], minutes);
+        }
+    }
+
+    #[test]
+    fn incoming_message_does_not_shorten_the_stop() {
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "08:55");
+        row(&mut b, "b", Claim, 2, "09:10");
+        let archive = fixture_archive(vec![listed("a", "")]).unwrap();
+        let read = |args: &[&str]| {
+            Ok(match args[1] {
+                "messages" => json!({"messages":[
+                    {"ordinal":0,"role":"assistant","timestamp":"2026-01-05T09:00:00Z"},
+                    {"ordinal":1,"role":"user","timestamp":"2026-01-05T09:09:00Z"}
+                ]}),
+                "commits" => json!({"commits":[]}),
+                _ => panic!(),
+            })
+        };
+        let day = FIRST.parse().unwrap();
+        assert_eq!(
+            delays(&b, (day, day), Ok(&archive), &read),
+            Ok((10.0, 1, 0))
+        );
+    }
+
+    #[test]
+    fn legacy_skips_board_without_losing_long_silence() {
+        let day = FIRST.parse().unwrap();
+        let archive =
+            fixture_archive(vec![listed("a", "/sample/orca/workspaces/widget/task")]).unwrap();
+        let mut r = json!({"long_silence_minutes":archive.long_silence((day,day),None,&|_|panic!()).unwrap()});
+        let board = measurement_board(true, || panic!("opened board in legacy mode"));
+        report_stops(board, (day, day), Ok(&archive), &|_| panic!(), &mut r);
+        for key in ["stuck_minutes", "stops", "board_time_stops"] {
+            assert_eq!(r[key], "no data");
+            assert_eq!(
+                r[format!("{key}_reason")],
+                "CAREERBREW_WORK_LEGACY=1 skips the board"
+            );
+        }
+        assert_eq!(r["long_silence_minutes"], 0.0);
+    }
+
+    #[test]
+    fn unreadable_chat_only_changes_its_own_stop() {
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "08:55");
+        row(&mut b, "b", Claim, 2, "09:10");
+        row(&mut b, "b", Fact, 2, "09:15");
+        row(&mut b, "c", Claim, 3, "09:20");
+        let day = FIRST.parse().unwrap();
+        let archive = fixture_archive(vec![listed("a", ""), listed("b", "")]).unwrap();
+        for broken in ["messages", "commits"] {
+            let read = |args: &[&str]| {
+                if args[2] == "b" && args[1] == broken {
+                    return Err(INCOMPLETE);
+                }
+                Ok(match args[1] {
+                    "messages" => json!({"messages":[
+                        {"ordinal":0,"role":"assistant","timestamp":"2026-01-05T09:00:00Z"},
+                        {"ordinal":1,"role":"assistant","timestamp":"2026-01-05T09:18:00Z"}
+                    ]}),
+                    "commits" => json!({"commits":[]}),
+                    _ => panic!(),
+                })
+            };
+            assert_eq!(delays(&b, (day, day), Ok(&archive), &read), Ok((7.5, 2, 1)));
+        }
+    }
+
     fn listed(id: &str, cwd: &str) -> Value {
         json!({"id":id,"message_count":2,"cwd":cwd,"labels":[],
             "started_at":"2026-01-05T00:00:00Z","ended_at":"2026-01-05T00:45:00Z",
