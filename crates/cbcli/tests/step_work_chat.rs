@@ -10,6 +10,19 @@ const SAVE: &[&str] = &["--issue", "42", "--handover", "note"];
 const NOTES: &str = "day/chat-notes.json";
 
 #[test]
+fn unreadable_project_does_not_hide_this_chat() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = home();
+    chat(&h, CLAUDE, "alpha", 160001);
+    let other = h.home.join(".claude/projects/other");
+    fs::create_dir(&other).unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o000)).unwrap();
+    let saved = report(cmd(&h, CLAUDE, "alpha").args(SAVE), 0);
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(saved["tokens"], 160001);
+}
+
+#[test]
 fn current_chat_is_terminal_only() {
     let registry: Value = serde_json::from_str(include_str!("../registry/registry.json")).unwrap();
     let chat = registry["rows"]
@@ -422,7 +435,9 @@ fn read_only_home_keeps_size_and_note() {
         fs::set_permissions(p, fs::Permissions::from_mode(0o700)).unwrap();
     }
     assert!(
-        err.contains("Cannot write to the data folder. Run this command outside the sandbox."),
+        err.contains("permissions")
+            && err.contains("outside the sandbox")
+            && err.contains("Nothing was saved"),
         "{err}"
     );
     assert_eq!(fs::read(path).unwrap(), before);
@@ -670,8 +685,8 @@ fn interruption_after_first_rename_keeps_claim_until_retry() {
         .contains("Run the same careerbrew work chat --issue 42 --handover FILE command again."));
     assert!(!retry.contains("Stop here"));
     assert_eq!(
-        report(&mut cmd(&h, CODEX, "alpha"), 0)["state"],
-        "handed_over"
+        report(&mut cmd(&h, CODEX, "alpha"), 1)["state"],
+        "hand_over"
     );
     assert_eq!(
         report(
@@ -714,6 +729,14 @@ fn interruption_after_first_rename_keeps_claim_until_retry() {
     );
 
     fs::write(h.home.join("note"), "new checkpoint").unwrap();
+    let later = "2026-12-01T12:00:01Z";
+    let killed = trace.env("CAREERBREW_NOW", later).output().unwrap();
+    assert!(killed.status.signal() == Some(9) || killed.status.code() == Some(137));
+    common::strict(later);
+    assert_eq!(
+        report(cmd(&h, CODEX, "alpha").args(issue), 1)["state"],
+        "hand_over"
+    );
     let saved = report(cmd(&h, CODEX, "alpha").args(SAVE), 0);
     assert_eq!(saved["state"], "handed_over");
     assert!(saved.get("notice").is_none());
@@ -738,6 +761,20 @@ fn finish_second_claim(h: &Home) {
     assert!(finished.contains("Finished issue:sample/one#42@2."));
     assert!(next(h).get("id").is_none());
     assert_eq!(saved_counts(h), (4, 1));
+}
+
+#[test]
+fn early_note_on_finished_issue_does_not_cover_next_issue() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 119999);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    output(native_command(&h, TAKE).env(CODEX, "beta"), 0);
+    finish_second_claim(&h);
+    chat(&h, CODEX, "alpha", 150001);
+    assert_eq!(
+        report(&mut cmd(&h, CODEX, "alpha"), 1)["state"],
+        "hand_over"
+    );
 }
 
 #[test]
@@ -941,5 +978,108 @@ fn unsupported_github_origin_cannot_confirm_a_note_only_save() {
         assert_eq!(item["text"], "synthetic checkpoint");
         // One claim and one handover share a single note.
         assert_eq!(saved_counts(&h), (2, 1));
+    }
+}
+
+#[test]
+fn missing_rollout_never_uses_another_hosts_size() {
+    let h = home();
+    chat(&h, CLAUDE, "alpha", 88888);
+    assert_unknown(&report(&mut cmd(&h, CODEX, "alpha"), 0));
+    assert!(output(cmd(&h, CODEX, "alpha").args(SAVE), 2).contains("Nothing was saved"));
+    assert!(!h.data.join(NOTES).exists());
+}
+
+#[test]
+fn swapped_or_duplicate_rollouts_have_no_trusted_size() {
+    let h = home();
+    let path = chat(&h, CODEX, "alpha", 77777);
+    let header = r#"{"type":"session_meta","payload":{"id":"beta"}}"#;
+    fs::write(&path, format!("{header}\n{}", call(CODEX, 77777))).unwrap();
+    assert_unknown(&report(&mut cmd(&h, CODEX, "alpha"), 0));
+    fs::copy(&path, path.with_file_name("rollout-other-alpha.jsonl")).unwrap();
+    chat(&h, CODEX, "alpha", 333);
+    assert_unknown(&report(&mut cmd(&h, CODEX, "alpha"), 0));
+}
+
+#[test]
+fn linked_data_root_supports_handover_and_claims() {
+    let h = home();
+    chat(&h, CODEX, "alpha", 160001);
+    let target = h.data.with_file_name("original");
+    fs::rename(&h.data, &target).unwrap();
+    std::os::unix::fs::symlink(&target, &h.data).unwrap();
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    assert_eq!(
+        report(&mut cmd(&h, CODEX, "alpha"), 0)["state"],
+        "handed_over"
+    );
+    let mut take = native_command(
+        &h,
+        &[
+            "work",
+            "claim",
+            "take",
+            "--session",
+            "chat",
+            "issue:sample/one#43",
+        ],
+    );
+    output(take.env(CODEX, "alpha"), 0);
+    let list = report(&mut native_command(&h, &["work", "claim", "list"]), 0);
+    assert_eq!(list["claims"].as_array().unwrap().len(), 1);
+    assert_eq!(list["claims"][0]["session"], "alpha");
+    assert!(h.data.is_symlink());
+}
+
+#[test]
+fn paired_save_refuses_links_and_replaces_read_only_files() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let h = home();
+    chat(&h, CODEX, "alpha", 160001);
+    output(cmd(&h, CODEX, "alpha").args(SAVE), 0);
+    let snapshot = || [BOARD, NOTES].map(|p| fs::read(h.data.join(p)).unwrap());
+    let before = snapshot();
+    let attempt = || {
+        let error = output(
+            cmd(&h, CODEX, "alpha")
+                .args(["--issue", "43", "--handover", "note"])
+                .env("CAREERBREW_NOW", "2027-01-01T00:00:01Z"),
+            2,
+        );
+        assert!(error.contains("Nothing was saved"), "{error}");
+        assert_eq!(snapshot(), before);
+        error
+    };
+    for name in [BOARD, NOTES, "day", "work"] {
+        let path = h.data.join(name);
+        let target = path.with_file_name("original");
+        fs::rename(&path, &target).unwrap();
+        symlink(&target, &path).unwrap();
+        let error = attempt();
+        fs::remove_file(&path).unwrap();
+        fs::rename(target, &path).unwrap();
+        assert!(error.contains("link"), "{error}");
+    }
+    let board = h.data.join(BOARD);
+    fs::set_permissions(&board, fs::Permissions::from_mode(0o444)).unwrap();
+    let notes = h.data.join(NOTES);
+    let original = notes.with_extension("original");
+    fs::rename(&notes, &original).unwrap();
+    symlink(&original, &notes).unwrap();
+    let error = attempt();
+    assert!(error.contains(NOTES) && error.contains("link"), "{error}");
+    assert!(notes.is_symlink());
+    fs::remove_file(&notes).unwrap();
+    fs::rename(original, &notes).unwrap();
+    for (name, issue) in [(BOARD, "43"), (NOTES, "44")] {
+        fs::set_permissions(h.data.join(name), fs::Permissions::from_mode(0o444)).unwrap();
+        fs::write(h.home.join("note"), name).unwrap();
+        output(
+            cmd(&h, CODEX, "alpha").args(["--issue", issue, "--handover", "note"]),
+            0,
+        );
+        let read = report(cmd(&h, CODEX, "alpha").args(["--issue", issue]), 0);
+        assert_eq!(read["handover"]["text"], name);
     }
 }

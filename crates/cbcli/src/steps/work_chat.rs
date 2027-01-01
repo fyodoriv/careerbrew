@@ -6,7 +6,7 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use std::{
     fs::{self, File, OpenOptions},
-    io::{ErrorKind, Read, Seek, SeekFrom},
+    io::{BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom},
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::Command,
@@ -26,12 +26,35 @@ const MAX: usize = 2000;
 const KEEP: &str = "Keep the handover text in the temporary file.";
 type Result<T> = std::result::Result<T, String>;
 
+// Check the destination before creating sibling locks and again under the writer lock.
+pub(super) fn check_path(path: &Path) -> Result<()> {
+    let folder = path.parent().ok_or(DAMAGED)?;
+    let root = folder.parent().ok_or(DAMAGED)?;
+    // All commands follow the configured data root, even on another disk.
+    for part in [folder, path] {
+        let name = part.strip_prefix(root).map_err(|_| DAMAGED)?.display();
+        match part.symlink_metadata() {
+            Ok(m) if m.is_symlink() => {
+                return Err(format!("The {name} is a link. Restore the original path."))
+            }
+            Ok(m) if (part == path && !m.is_file()) || (part != path && !m.is_dir()) => {
+                return Err(format!(
+                    "Unexpected file type at {name}. Restore the original path."
+                ))
+            }
+            Ok(_) => (),
+            Err(e) if e.kind() == ErrorKind::NotFound => break,
+            Err(_) => return Err(format!("Cannot inspect {name}. Check its permissions or run this command outside the sandbox.")),
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn save_error(action: &str, error: StoreError) -> String {
     let reason = match error {
         StoreError::Io(e) => match e.kind() {
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-                return "Cannot write to the data folder. Run this command outside the sandbox."
-                    .into();
+                return format!("Cannot {action}. Check data folder permissions or run this command outside the sandbox. {KEEP}");
             }
             ErrorKind::StorageFull => "the disk is full".to_owned(),
             kind => kind.to_string(),
@@ -55,17 +78,26 @@ pub(super) fn regular(path: &Path) -> Option<File> {
     f.metadata().ok()?.is_file().then_some(f)
 }
 
-fn locate(dir: &Path, suffix: &str, claude: bool, depth: usize) -> Option<PathBuf> {
-    for entry in fs::read_dir(dir).ok()?.flatten() {
-        let Ok(kind) = entry.file_type() else {
-            continue;
+fn locate(
+    dir: &Path,
+    suffix: &str,
+    claude: bool,
+    depth: usize,
+    found: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
+    let mut scan = Ok(());
+    for entry in fs::read_dir(dir)? {
+        let (entry, kind) = match entry.and_then(|e| Ok((e.path(), e.file_type()?))) {
+            Ok(pair) => pair,
+            Err(e) => {
+                scan = Err(e);
+                continue;
+            }
         };
         if kind.is_dir() && depth > 0 {
-            if let Some(path) = locate(&entry.path(), suffix, claude, depth - 1) {
-                return Some(path);
-            }
-        } else if kind.is_file() {
-            let name = entry.file_name();
+            scan = scan.and(locate(&entry, suffix, claude, depth - 1, found));
+        } else {
+            let name = entry.file_name().unwrap_or_default();
             let name = name.to_string_lossy();
             let matches = if claude {
                 depth == 0 && name == suffix
@@ -73,11 +105,11 @@ fn locate(dir: &Path, suffix: &str, claude: bool, depth: usize) -> Option<PathBu
                 name.starts_with("rollout-") && name.ends_with(suffix)
             };
             if matches {
-                return Some(entry.path());
+                found.push(entry);
             }
         }
     }
-    None
+    scan
 }
 
 fn usage(bytes: &[u8], claude: bool) -> Option<u64> {
@@ -108,7 +140,16 @@ fn usage(bytes: &[u8], claude: bool) -> Option<u64> {
 
 // Carry just one reversed line across blocks. An incomplete record at
 // either edge of the window cannot supply a count.
-fn newest(mut file: File, claude: bool) -> std::io::Result<Option<u64>> {
+fn newest(mut file: File, claude: bool, id: &str) -> std::io::Result<Option<u64>> {
+    if !claude {
+        let mut header = Vec::new();
+        BufReader::new((&mut file).take(1024 * 1024)).read_until(b'\n', &mut header)?;
+        if let Ok(row) = serde_json::from_slice::<Value>(&header) {
+            if row["type"] == "session_meta" && row["payload"]["id"] != id {
+                return Err(ErrorKind::InvalidData.into());
+            }
+        }
+    }
     let mut end = file.metadata()?.len();
     let floor = end.saturating_sub(16 * 1024 * 1024);
     let mut block = vec![0; 64 * 1024];
@@ -143,34 +184,59 @@ struct Chat {
     tokens: u64,
 }
 
-pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
-    let claude = || {
-        locate(
-            &host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
-            &format!("{id}.jsonl"),
-            true,
+fn find_logs(id: &str, name: &str, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    let claude = name == "claude";
+    let (dir, suffix, depth) = if claude {
+        (
+            host("CLAUDE_CONFIG_DIR", ".claude", "projects"),
+            format!("{id}.jsonl"),
             1,
         )
-    };
-    let codex = || {
-        locate(
-            &host("CODEX_HOME", ".codex", "sessions"),
-            &format!("-{id}.jsonl"),
-            false,
+    } else {
+        (
+            host("CODEX_HOME", ".codex", "sessions"),
+            format!("-{id}.jsonl"),
             3,
         )
     };
-    if name == "claude" {
-        claude()
-    } else {
-        codex()
+    if dir.try_exists()? {
+        locate(&dir, &suffix, claude, depth, found)?;
+    }
+    Ok(())
+}
+
+pub(super) fn checked_log(id: &str, name: &str) -> std::io::Result<Option<PathBuf>> {
+    let mut paths = Vec::new();
+    let scan = find_logs(id, name, &mut paths);
+    match paths.len() {
+        0 => scan.map(|_| None),
+        1 => Ok(paths.pop()),
+        _ => Err(ErrorKind::InvalidData.into()),
     }
 }
+
+pub(super) fn log(id: &str, name: &str) -> Option<PathBuf> {
+    let mut paths = Vec::new();
+    let _ = find_logs(id, name, &mut paths);
+    paths
+        .into_iter()
+        .filter_map(|p| {
+            let meta = p.symlink_metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            Some((meta.modified().ok()?, p))
+        })
+        .max()
+        .map(|(_, p)| p)
+}
 pub(super) fn identity(id: &str) -> (&'static str, Option<PathBuf>) {
-    let claude = || log(id, "claude");
-    let codex = || log(id, "codex");
+    let claude = || checked_log(id, "claude").ok().flatten();
+    let codex = || checked_log(id, "codex").ok().flatten();
     if std::env::var("CLAUDE_CODE_SESSION_ID").ok().as_deref() == Some(id) {
         ("claude", claude())
+    } else if std::env::var("CODEX_THREAD_ID").ok().as_deref() == Some(id) {
+        ("codex", codex())
     } else if let Some(path) = codex() {
         ("codex", Some(path))
     } else {
@@ -182,9 +248,9 @@ fn current() -> Result<Chat> {
         .pop()
         .ok_or("no unambiguous chat id")?;
     let (name, path) = identity(&id);
-    let path = path.ok_or("no file for this chat")?;
+    let path = path.ok_or("no file uniquely identifies this chat. Check the session logs")?;
     let file = regular(&path).ok_or("cannot read the current chat file")?;
-    let tokens = newest(file, name == "claude")
+    let tokens = newest(file, name == "claude", &id)
         .map_err(|_| "cannot read the current chat file")?
         .ok_or("no size in the last 16 MB of this chat")?;
     if tokens == 0 {
@@ -276,12 +342,15 @@ pub(super) fn saved_notes(
     store: &careerbrew_vault::store::Store<'_>,
 ) -> Result<Vec<Value>> {
     let path = ctx.root.join(FILE);
-    if !super::regular_or_missing(&path) {
-        return Err(DAMAGED.into());
-    }
+    check_path(&path)?;
     let rows: Vec<Value> = match store.read_text_nofollow(&path, false) {
         Ok(raw) => serde_json::from_str(&raw).map_err(|_| DAMAGED)?,
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => vec![],
+        Err(StoreError::Io(e)) if e.kind() == ErrorKind::PermissionDenied => {
+            return Err(format!(
+                "Cannot read {FILE}. Check its permissions or run this command outside the sandbox."
+            ));
+        }
         Err(_) => return Err(DAMAGED.into()),
     };
     // Reads and measurement can run long after the last save pruned the file.
@@ -297,7 +366,7 @@ pub(super) fn saved_notes(
 
 enum Delivery {
     Pending,
-    Retry,
+    Retry(i64),
     Complete,
 }
 
@@ -309,6 +378,7 @@ fn notes(
     text: Option<String>,
     limit: u64,
     notice: &mut Option<&'static str>,
+    receipt: &mut String,
 ) -> Result<(Delivery, Value)> {
     let legacy = work_brief::legacy();
     let github = issue
@@ -344,6 +414,7 @@ fn notes(
         },
     };
     let path = ctx.root.join(FILE);
+    check_path(&path)?;
     if !writing && task.is_none() && !path.try_exists().map_err(|_| DAMAGED)? {
         return Ok((Delivery::Pending, Value::Null));
     }
@@ -354,13 +425,42 @@ fn notes(
         }
         let store = vault.store();
         let mut rows = saved_notes(ctx, &store)?;
+        let near_limit = |r: &Value| {
+            r["tokens"]
+                .as_u64()
+                .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
+        };
+        // Without --issue, check this chat's latest local handover too.
+        // The note may have reached disk just before the writer stopped.
+        let implicit = chat
+            .filter(|c| !legacy && issue.is_none() && limit != 0 && c.tokens > limit)
+            .and_then(|c| {
+                let name = work_board::github_repo()?;
+                let row = rows.iter().find(|r| {
+                    r["repository"] == name
+                        && r["chat"] == c.id
+                        && r["host"] == c.host
+                        && near_limit(r)
+                })?;
+                Some((name, row["issue"].as_i64()?))
+            });
+        let (repo, issue, task) = match implicit {
+            Some((name, n)) => {
+                let task = format!("issue:{name}#{n}");
+                (Some(name), Some(n), Some(task))
+            }
+            None => (repo, issue, task),
+        };
         let same =
             |r: &Value| repo.as_deref() == r["repository"].as_str() && issue == r["issue"].as_i64();
         if let Some(text) = text {
             let chat = chat.ok_or("Cannot save without a known chat size.")?;
-            let repeated = rows.iter().any(|r| {
-                same(r) && r["chat"] == chat.id && r["host"] == chat.host && r["text"] == text
-            });
+            let repeated = rows
+                .iter()
+                .find(|r| {
+                    same(r) && r["chat"] == chat.id && r["host"] == chat.host && r["text"] == text
+                })
+                .and_then(timestamp);
             let now = clock::aware().map(|t| t.to_utc()).unwrap_or_else(Utc::now);
             rows.retain(|r| !same(r));
             rows.insert(
@@ -375,8 +475,15 @@ fn notes(
                 return Err(format!("Enable encryption to save chat notes. {KEEP}"));
             }
             if let Some(ref task) = task {
-                *notice = work_board::handover(ctx, &store, task, &path, &mut rows, repeated)
-                    .map_err(|e| format!("{e} {KEEP}"))?;
+                *notice =
+                    work_board::handover(ctx, &store, task, &path, &mut rows, repeated, receipt)
+                        .map_err(|e| {
+                            if e.ends_with(KEEP) {
+                                e
+                            } else {
+                                format!("{e} {KEEP}")
+                            }
+                        })?;
             } else {
                 let encoded = serde_json::to_string(&rows)
                     .map_err(|_| format!("Cannot encode chat notes. {KEEP}"))?;
@@ -399,9 +506,7 @@ fn notes(
                 r["chat"] == c.id
                     && r["host"] == c.host
                     && (issue.is_none() || same(r))
-                    && r["tokens"]
-                        .as_u64()
-                        .is_some_and(|n| n.saturating_mul(5) >= limit * 4)
+                    && near_limit(r)
             })
         });
         let previous = rows.iter().find(|r| same(r)).map_or(
@@ -412,7 +517,8 @@ fn notes(
             use careerbrew_workday::task_board::Kind;
             let board = work_board::history(ctx, &store)?;
             if let Some(c) = owner {
-                let record = work_board::delivery_record(&board, &task, &c.id, c.host);
+                let saved = rows.iter().find(|r| same(r)).and_then(timestamp);
+                let record = work_board::delivery_record(&board, &task, &c.id, c.host, saved);
                 if record.is_some_and(|r| r.kind == Kind::Finished) {
                     return Ok((Delivery::Complete, previous));
                 }
@@ -422,7 +528,7 @@ fn notes(
                         && previous["text"] == r.text
                 });
                 if sender.is_some() && !delivered {
-                    return Ok((Delivery::Retry, previous));
+                    return Ok((Delivery::Retry(issue.ok_or(DAMAGED)?), previous));
                 }
             } else if let Some(r) = board.open_handover(&task) {
                 *notice = Some("Handover text from the board.");
@@ -462,9 +568,10 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
     };
     let chat = current();
     if let (Some(_), Err(reason)) = (file, &chat) {
-        return Err(format!("Cannot save the note: {reason}. Run careerbrew work chat again in the active chat after the next call."));
+        return Err(format!("Cannot save the note: {reason}. Nothing was saved. Run careerbrew work chat again in the active chat after the next call."));
     }
     let mut notice = None;
+    let mut receipt = "Nothing was saved.".to_owned();
     let (delivery, mut previous) = notes(
         ctx,
         chat.as_ref().ok(),
@@ -472,13 +579,24 @@ fn check(args: &Parsed, ctx: &Ctx) -> Result<(String, i32)> {
         file.map(|file| note(file, "--handover")).transpose()?,
         limit,
         &mut notice,
-    )?;
-    let number = issue.map_or_else(|| "N".into(), |n| n.to_string());
+        &mut receipt,
+    )
+    .map_err(|e| {
+        if file.is_some() {
+            format!("{e} {receipt}")
+        } else {
+            e
+        }
+    })?;
+    let number = match delivery {
+        Delivery::Retry(n) => n.to_string(),
+        _ => issue.map_or_else(|| "N".into(), |n| n.to_string()),
+    };
     let (state, action) = match &chat {
         Err(reason) => ("unknown", reason.clone()),
         Ok(c) if limit == 0 || c.tokens <= limit => ("ok", String::new()),
         Ok(_) if matches!(delivery, Delivery::Complete) => ("handed_over", "Stop here, the next chat goes on.".into()),
-        Ok(_) if matches!(delivery, Delivery::Retry) => (
+        Ok(_) if matches!(delivery, Delivery::Retry(_)) => (
             "hand_over",
             format!("The note is saved but its handover is missing. Run the same careerbrew work chat --issue {number} --handover FILE command again."),
         ),
