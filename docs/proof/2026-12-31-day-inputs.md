@@ -66,7 +66,7 @@ A lock or output written without reading its contents does not count.
 | `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 
-¹ Commands ignore links at records they do not read. The marked cases exit 64. Link refusals leave files unchanged except for the final `cli.run` event when sending with a linked current draft, when running `day end` with a linked current handoff or work record, or when `day send --yes --via slack` finds a linked sending mark, as on main.
+¹ Commands ignore links at records they do not read. The marked cases exit 64. No link refusal changes a record. Some stops with exit 2 in `day send` and `day end` add only the final `cli.run` event, as on main.
 ² Send keeps exit 2 and its existing message for a linked previous sent update, even with a malformed receipt.
 ³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
