@@ -75,6 +75,7 @@ In these examples `panel` means `node "$(careerbrew where)/web/src/desktop/work.
 
 Use this for **every coding exercise** in /work, including drills. Keep the problem in the chat and let the owner write the answer. Never open an outside terminal.
 
+- In Orca, Practice and the chat command share a launch lock under this Mac account. If both open the same exercise in the same workspace and data folder, the second request selects the existing terminal. Both keep the saved draft. The lock is released after the request. A later launch can remove a lock left by an interrupted process after 90 seconds.
 - The Practice button opens the current coding exercise on a personal machine. If the current step is something else, it opens a reusable scratch file called `practice.py`. An unavailable teacher still reports an error.
 - After loading a new step, wait for the machine check to finish. The grading instruction names the new exercise. Check that name before submitting.
 - For a current `teach next --json` exercise run `panel exercise`. It uses only the exercise id and starter or saved draft. It never opens a reference solution. The button on Teach me also sends the exercise on screen. If the lesson moved on, nothing opens: press **Load the current step**.

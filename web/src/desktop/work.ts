@@ -284,7 +284,7 @@ async function show(origin: string, key: string, tree?: string) {
 // Serialize panel and terminal creation separately. Worker changes share
 // the data root's replacement lock only while its daemon is moving.
 // Drop an interrupted launch lock after 90 s.
-async function launch(name: string, run: () => Promise<void>) {
+async function launch<T>(name: string, run: () => Promise<T>) {
   privateDir(state);
   const lock = join(state, name + ".opening");
   for (let n = 0; n < 60; n++) {
@@ -405,7 +405,13 @@ async function main([op, ...args]: string[]) {
   process.umask(0o077);
   if (op === "serve") {
     const to = current();
-    return serve(to.path, to.id);
+    return serve(to.path, to.id, (...args) => {
+      // Only Orca can create a terminal here. Share the command's lock
+      // across the terminal lookup and creation, including daemon restarts.
+      const [, window] = args;
+      if (window.host !== "orca" || !window.tree) return exercise(...args);
+      return launch("practice", () => exercise(...args));
+    });
   }
   if (op === "exercise" || (op === "practice" && args.length === 1)) {
     return launch("practice", async () => {

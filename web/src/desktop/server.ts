@@ -176,7 +176,7 @@ export function listen(path: string, handle: ReturnType<typeof panel>) {
   return server;
 }
 
-export function serve(path: string, identity: string) {
+export function serve(path: string, identity: string, open: typeof exercise) {
   // Concurrent starts race only to bind the socket. The loser exits.
-  listen(path, panel(exercise, identity, source, BUILD)).on("error", () => process.exit(1));
+  listen(path, panel(open, identity, source, BUILD)).on("error", () => process.exit(1));
 }
