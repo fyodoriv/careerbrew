@@ -27,7 +27,7 @@ const FIXED: &[&str] = &[
     "work/standup.json",
     "work/tasks.yaml",
     "work/team.yaml",
-    "work/update-success.json",
+    "work/update-chat.json",
     "work/board.jsonl",
     "work/.board.jsonl.lock",
     "work/feed/direct-cycle.json",
@@ -49,7 +49,7 @@ const FIXED: &[&str] = &[
 ];
 const FORMS: &[&str] = &[
     "plugins/demo/README.md",
-    "ladders/README.md",
+    "ladders/demo.yaml",
     "work/agents/state.json",
     "work/agents/events.jsonl",
     "work/live/state.json",
@@ -122,6 +122,13 @@ fn put(h: &Home, rel: &str, text: &str) {
 }
 
 fn sample(samples: &Value, rel: &str) -> String {
+    if rel == "ladders/demo.yaml" {
+        return include_str!("../../../knowledge/ladders/generic-swe.yaml")
+            .replace("id: generic-swe", "id: demo");
+    }
+    if rel == "work/update-chat.json" {
+        return r#"{"day":"2026-12-03","seconds":10,"pending":false}"#.into();
+    }
     if rel == "day/2026-12-03.jsonl" {
         return r#"{"id":"r1","at":"2026-12-03T09:00:00+00:00","kind":"note","text":"Sample note"}"#.to_owned();
     }
@@ -157,10 +164,10 @@ fn readers(h: &Home, label: &str, now: &str, errors: &mut Vec<String>) {
         common::restore(h);
         let out = run(h, args);
         let err = String::from_utf8_lossy(&out.stderr);
-        if !matches!(out.status.code(), Some(0..=2))
-            || err.contains("refused: this input is not supported")
-            || err.contains("refused: - ")
-            || err.contains("Nothing was changed.")
+        let send = *args == ["day", "send"];
+        let expected = if send { 2 } else { 0 };
+        if out.status.code() != Some(expected)
+            || (send && !String::from_utf8_lossy(&out.stdout).lines().any(|line| line == "not sent: add --yes to post it to Slack (agents: only after the user says yes)"))
         {
             errors.push(format!("{label} {now} {args:?} {} {err}", out.status));
         }
@@ -285,20 +292,173 @@ fn log_and_end_rank_saved_questions_without_rebuilding_suggestions() {
 }
 
 #[test]
-fn history_reads_the_history_and_only_render_reads_the_update_stamp() {
+fn history_reads_history_and_render_uses_only_the_chat_record() {
     common::strict_here(TODAY);
     let h = home();
     put(&h, "day/work-history.json", "{");
     let out = run(&h, &["day", "history"]);
     assert_eq!(out.status.code(), Some(64), "{out:?}");
-    for command in ["check", "history", "run", "render"] {
+    for (file, valid) in [
+        (
+            "work/update-chat.json",
+            r#"{"day":"2026-12-03","seconds":10,"pending":false,"old_day":"2026-12-03"}"#,
+        ),
+        ("work/update-success.json", r#"{"day":"2026-12-03"}"#),
+    ] {
+        for text in [valid, "{"] {
+            let h = home();
+            put(&h, file, text);
+            write(&h, &["day", "render"]);
+            assert_eq!(fs::read_to_string(h.data.join(file)).unwrap(), text);
+        }
         let h = home();
-        let stamp = h.data.join("work/update-success.json");
+        let stamp = h.data.join(file);
         fs::create_dir_all(stamp.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink("../.plaintext", stamp).unwrap();
-        let out = run(&h, &["day", command]);
-        let code = if command == "render" { 64 } else { 0 };
-        assert_eq!(out.status.code(), Some(code), "{command} {out:?}");
+        let out = run(&h, &["day", "render"]);
+        assert_eq!(
+            out.status.code(),
+            Some(if file == "work/update-chat.json" {
+                64
+            } else {
+                0
+            }),
+            "{file} {out:?}"
+        );
+    }
+}
+
+fn stopped(h: &Home, args: &[&str], code: i32, sentence: &str) {
+    let out = run(h, args);
+    assert_eq!(out.status.code(), Some(code), "{args:?} {out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr).trim(),
+        sentence,
+        "{args:?} {out:?}"
+    );
+    for file in [
+        "day/log-2026-12-03.md",
+        "day/pm-2026-12-03.md",
+        "day/pm-shown-2026-12-03.json",
+        "day/work-2026-12-03.json",
+        "day/.pm-sent-2026-12-02.lock",
+        "work/feed/.lock",
+    ] {
+        assert!(!h.data.join(file).is_file(), "{args:?} wrote {file}");
+    }
+}
+
+#[test]
+fn pm_checks_agent_rows_before_preview_or_send() {
+    common::strict_here(TODAY);
+    let file = "work/agents/events.jsonl";
+    for bytes in [
+        b"{".as_slice(),
+        b"{}\n{\"id\":",
+        b"\xff",
+        b"CBV1\nlocked",
+        b"[1]",
+        b"3",
+        b"",
+    ] {
+        for args in [
+            &["day", "pm-grade"][..],
+            &["day", "send"],
+            &["day", "send", "--yes"],
+        ] {
+            let h = home();
+            if bytes.is_empty() {
+                fs::create_dir_all(h.data.join(file)).unwrap();
+            } else {
+                put(&h, file, "");
+                fs::write(h.data.join(file), bytes).unwrap();
+            }
+            stopped(
+                &h,
+                args,
+                1,
+                "Cannot read work/agents/events.jsonl. Restore it from a good backup.",
+            );
+        }
+    }
+}
+
+#[test]
+fn previous_sent_text_and_todays_shown_folder_stop_before_writes() {
+    common::strict_here(TODAY);
+    for bytes in [b"\xff".as_slice(), b"CBV1\nlocked"] {
+        for cmd in ["history", "pm-grade", "send"] {
+            let h = home();
+            let file = "day/pm-sent-2026-12-02.md";
+            put(&h, file, "");
+            fs::write(h.data.join(file), bytes).unwrap();
+            stopped(&h,&["day",cmd],2,"Cannot read the previous workday's sent PM update (day/pm-sent-2026-12-02.md). Restore it from a good backup before sending.");
+        }
+    }
+    let h = home();
+    fs::create_dir_all(h.data.join("day/pm-shown-2026-12-03.json")).unwrap();
+    stopped(
+        &h,
+        &["day", "pm-grade"],
+        1,
+        "Cannot read day/pm-shown-2026-12-03.json. Restore it from a good backup.",
+    );
+}
+
+#[test]
+fn focus_reads_feed_asks_in_a_free_window() {
+    common::strict_here(TODAY);
+    let h = home();
+    fs::create_dir_all(h.data.join("work/feed/events.jsonl")).unwrap();
+    stopped(
+        &h,
+        &["work", "focus"],
+        1,
+        "Cannot read work/feed/events.jsonl. Restore it from a good backup.",
+    );
+}
+
+#[test]
+fn workday_feed_depends_on_the_pm_target_and_shown_text() {
+    common::strict_here(TODAY);
+    for args in [
+        &["day", "history"][..],
+        &["day", "check"],
+        &["day", "render"],
+        &["day", "run", "--json"],
+    ] {
+        for (file, sentence) in [
+            (
+                "work/feed/events.jsonl",
+                "Cannot read work/feed/events.jsonl. Restore it from a good backup.",
+            ),
+            (
+                "work/feed/originals.jsonl",
+                "Cannot read work/feed/originals.jsonl. Restore it from a good backup.",
+            ),
+            (
+                "day/pm-shown-2026-12-02.json",
+                "Cannot read day/pm-shown-2026-12-02.json. Restore it from a good backup.",
+            ),
+        ] {
+            for target in [false, true] {
+                let h = home();
+                if target {
+                    put(
+                        &h,
+                        "settings.yaml",
+                        &format!("{SETTINGS}pm_slack: '#demo'\n"),
+                    );
+                }
+                put(&h, "day/pm-shown-2026-12-02.json", r#"{"shown":"Demo"}"#);
+                put(&h, file, "{");
+                if target {
+                    stopped(&h, args, 1, sentence);
+                } else {
+                    write(&h, args);
+                }
+            }
+        }
     }
 }
 
