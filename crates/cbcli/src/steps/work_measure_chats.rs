@@ -809,6 +809,129 @@ mod tests {
             .is_err());
     }
 
+    use careerbrew_workday::task_board::{Board, Kind, Record};
+    use Kind::{Claim, Fact, Finished, Handover};
+
+    fn row(board: &mut Board, chat: &str, kind: Kind, number: u64, time: &str) {
+        board
+            .push(Record {
+                id: board.next_id(),
+                task: "issue:sample/one#42".into(),
+                kind,
+                number,
+                chat: chat.into(),
+                host: if chat == "@watcher" {
+                    "watcher"
+                } else {
+                    "codex"
+                }
+                .into(),
+                process: None,
+                at: format!("{FIRST}T{time}:00Z"),
+                text: if kind.message() { "note" } else { "" }.into(),
+                answers: None,
+            })
+            .unwrap();
+    }
+
+    fn sample(board: Result<Board, String>) -> Value {
+        let window = (FIRST.parse().unwrap(), "2026-01-11".parse().unwrap());
+        let archive =
+            fixture_archive(vec![listed("a", "/sample/orca/workspaces/widget/task")]).unwrap();
+        let read = |args: &[&str]| {
+            Ok(match args[1] {
+                "messages" => {
+                    json!({"messages":[{"timestamp":"2026-01-05T09:00:00Z","ordinal":0},{"timestamp":"2026-01-05T09:02:00Z","ordinal":1}]})
+                }
+                "commits" => json!({"commits":[{"committed_at":"2026-01-05T09:03:00Z"}]}),
+                _ => panic!("unexpected read"),
+            })
+        };
+        let mut report = json!({"long_silence_minutes":archive.stuck(window,None,&read).unwrap()});
+        report_stops(board, window, Ok(&archive), &read, &mut report);
+        report
+    }
+
+    #[test]
+    fn seven_minutes_from_last_commit_to_replacement() {
+        let mut b = Board::default();
+        row(&mut b, "a", Claim, 1, "09:00");
+        row(&mut b, "b", Claim, 2, "09:10");
+        let r = sample(Ok(b));
+        assert_eq!(r["stuck_minutes"], 7.0);
+        assert_eq!(r["stops"], 1);
+        assert_eq!(r["board_time_stops"], 0);
+    }
+
+    #[test]
+    fn quiet_worker_and_planned_ends_are_not_stops() {
+        for end in [None, Some(Handover), Some(Finished)] {
+            let mut b = Board::default();
+            row(&mut b, "a", Claim, 1, "09:00");
+            if let Some(kind) = end {
+                row(&mut b, "a", kind, 1, "12:03");
+                row(&mut b, "b", Claim, 2, "12:04");
+            }
+            let r = sample(Ok(b));
+            assert_eq!(r["stops"], 0);
+            assert_eq!(r["stuck_minutes"], 0.0);
+        }
+    }
+
+    #[test]
+    fn still_waiting_at_midnight_uses_latest_board_time() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "23:00");
+        row(&mut b, "b", Fact, 1, "23:40");
+        row(&mut b, "@watcher", Handover, 1, "23:50");
+        let r = sample(Ok(b));
+        assert_eq!(r["stops"], 1);
+        assert_eq!(r["board_time_stops"], 1);
+        assert_eq!(r["stuck_minutes"], 8660.0);
+    }
+
+    #[test]
+    fn sample_week() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "08:55");
+        row(&mut b, "a", Claim, 2, "09:00");
+        row(&mut b, "@watcher", Handover, 2, "09:09");
+        row(&mut b, "a", Claim, 3, "09:10");
+        row(&mut b, "c", Claim, 4, "09:22");
+        row(&mut b, "d", Claim, 5, "10:02");
+        let r = sample(Ok(b));
+        assert_eq!(r["long_silence_minutes"], 0.0);
+        assert_eq!(r["stops"], 4);
+        assert_eq!(r["stuck_minutes"], 9.5);
+    }
+
+    #[test]
+    fn missing_or_damaged_board_has_no_number() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "25:00");
+        for board in [
+            Err("unreadable board".to_string()),
+            Ok(Board::default()),
+            Ok(b),
+        ] {
+            let r = sample(board);
+            assert_eq!(r["stuck_minutes"], "no data");
+            assert!(r["stuck_minutes_reason"].is_string());
+        }
+    }
+
+    #[test]
+    fn two_exits_on_one_task_count_twice() {
+        let mut b = Board::default();
+        row(&mut b, "b", Claim, 1, "08:55");
+        row(&mut b, "a", Claim, 2, "09:00");
+        row(&mut b, "c", Claim, 3, "09:10");
+        let r = sample(Ok(b));
+        assert_eq!(r["stops"], 2);
+        assert_eq!(r["stuck_minutes"], 6.0);
+        assert_eq!(r["board_time_stops"], 1);
+    }
+
     fn listed(id: &str, cwd: &str) -> Value {
         json!({"id":id,"message_count":2,"cwd":cwd,"labels":[],
             "started_at":"2026-01-05T00:00:00Z","ended_at":"2026-01-05T00:45:00Z",
