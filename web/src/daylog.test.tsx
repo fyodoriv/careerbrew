@@ -58,6 +58,7 @@ function DayLogPanel({ withCopy = false }: { withCopy?: boolean }) {
 afterEach(async () => {
   // Let unmount saves start with this case's fetch stub before discarding its page state.
   await act(async () => { cleanup(); });
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "clipboard");
 });
@@ -198,6 +199,7 @@ describe("daily log panel", () => {
   });
 
   it("opens a Plan row's details: link, project, why, related, history", async () => {
+    vi.setSystemTime(new Date(2026, 9, 19, 12));
     const detailed = { ...view, log: { ...view.log, details: { done: { Shipped: [] }, planned: [{ task: "t002", title: "Backfill old invoices", url: "https://jira.example.com/browse/PROJ-9", project: "billing", why: "Placed on the plan by score.", related: ["PROJ-9"], history: [{ at: "2026-10-18T09:00:00", event: "added by user" }] }] } } };
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify(detailed), { status: 200 }))));
     render(<DayLogPanel />);
