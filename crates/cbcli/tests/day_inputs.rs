@@ -411,6 +411,58 @@ fn previous_sent_text_and_todays_shown_folder_stop_before_writes() {
 }
 
 #[test]
+fn unrelated_names_leave_the_plain_home_answer_unchanged() {
+    common::strict_here(TODAY);
+    let mut errors = Vec::new();
+    for args in [
+        &["start", "--no-web", "--no-watch"][..],
+        &["start", "--no-refresh", "--no-web", "--no-watch"],
+        &["day", "next"],
+        &["day", "pm-grade"],
+        &["day", "watch", "once"],
+        &["work", "focus"],
+        &["day", "history"],
+    ] {
+        let code = |h: &Home| {
+            common::native_command(h, args)
+                .env("CAREERBREW_NATIVE_PYTHON", h.home.join("no-python"))
+                .output()
+                .unwrap()
+                .status
+                .code()
+        };
+        let plain = code(&home());
+        assert_eq!(plain, Some(0), "{args:?}");
+        for rel in [
+            "day/work-history.json.unreadable-20261201T100000",
+            "day/work-history.json.unreadable-20261201T100000-1",
+            "day/work-today.json",
+            "day/work-notes.md",
+            "day/log-notes.md",
+            "day/plan-old.json",
+            "day/plan-2026-12-02.md",
+            "day/pm-old.md",
+            "day/handoff-2026-12-02.md",
+            "day/2026-13-45.jsonl",
+            "day/handoff-old.json",
+            "ladders/.DS_Store",
+            "ladders/notes.md",
+            "ladders/old/x.yaml",
+            "plugins/.DS_Store",
+            "plugins/notes.txt",
+        ] {
+            let h = home();
+            put(&h, rel, "[1]");
+            let actual = code(&h);
+            if actual != plain {
+                errors.push(format!("{args:?} {rel}: {actual:?}, expected {plain:?}"));
+            }
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[test]
 fn start_accepts_every_sample_with_and_without_refresh() {
     let mut errors = Vec::new();
     common::strict_here(TODAY);
@@ -488,7 +540,16 @@ fn linked_inputs_keep_main_stops_before_any_write() {
     let sent = "day/pm-sent-2026-12-02.md";
     let receipt = "day/pm-sent-receipt-2026-12-02.json";
     let grade = ["day", "pm-grade"];
+    let end = ["day", "end"];
     for (args, rel, text, code) in [
+        (end, "day/handoff-2026-12-03.json", None, 64),
+        (end, "day/log-2026-12-03.md", None, 64),
+        (end, "day/plan-2026-12-02.json", None, 64),
+        (end, "day/pm-2026-12-03.md", None, 64),
+        (end, "day/work-2026-12-03.json", None, 64),
+        (end, "day/pm-edits.jsonl", None, 64),
+        (end, "day/pm-resets.json", None, 64),
+        (["day", "send"], "day/pm-sending-2026-12-03.json", None, 64),
         (["day", "next"], feed, Some("{}"), 64),
         (["work", "focus"], feed, Some("{}"), 64),
         (["day", "next"], feed, Some("[1]"), 64),
@@ -510,7 +571,7 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         let link = h.data.join(rel);
         fs::create_dir_all(link.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(&target, link).unwrap();
-        if args == ["day", "send"] {
+        if args == ["day", "send"] && rel == sent {
             put(&h, receipt, "{");
         }
         if args == grade && rel.starts_with("work/feed/") {
@@ -522,7 +583,7 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         assert_eq!(out.status.code(), Some(code), "{args:?} {rel} {out:?}");
         assert_eq!(common::data_tree(&h.data), before, "{args:?} {rel}");
         assert_eq!(fs::read_to_string(&target).ok().as_deref(), text);
-        if args == ["day", "send"] {
+        if args == ["day", "send"] && rel == sent {
             assert_eq!(String::from_utf8_lossy(&out.stdout).trim(),
                 "error: cannot read the previous workday's sent PM update; restore it from a good backup before sending (breaks US-59)");
         }
