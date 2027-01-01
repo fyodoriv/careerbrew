@@ -1,5 +1,5 @@
 ---
-description: Run the tracks for this machine and settings — corporate setup and work day, study during a job search, indie projects or project learning.
+description: careerbrew's one main command - it reads this machine and your settings and runs the right tracks - corporate setup and the plugin work day, a job-switch study session while you look for a job, your indie projects, or learning a project (careerbrew-work-day, careerbrew-indie, careerbrew-corporate-setup, careerbrew-study-plan, careerbrew-learn-project skills)
 allowed-tools: Bash(careerbrew:*), Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 scripts/checkup.sh:*), Bash(scripts/native.sh report:*), Bash(scripts/native.sh config), Bash(scripts/native.sh config set checkup_artifact_url:*), Bash(scripts/native.sh open:*), Bash(scripts/native.sh privacy scan:*), Bash(gh issue list:*), Bash(gh pr list:*), Bash(gh repo view:*)
 ---
 
@@ -7,7 +7,7 @@ allowed-tools: Bash(careerbrew:*), Bash(scripts/checkup.sh:*), Bash(NO_CACHE=1 s
 
 Only on request run `careerbrew day start --go-back` for “go back” or `careerbrew day start --take-next-version` for “take the next version”. Show the result, reread this file and track skills, then stop.
 
-Before work run `careerbrew day start --update-only --json --loaded-stamp e2734f7378f7f494:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
+Before work run `careerbrew day start --update-only --json --loaded-stamp 491e2743836860ad:KEY` as loaded. Use one random KEY per chat, never session text or account names. Append `:UNIX_SECONDS` only for a host-supplied chat start time. Pass `--force` for `/work --force`.
 If `--loaded-stamp` is unknown, run `careerbrew day start --update-only --force --json` once and retry the stamped call, then if still unknown say so, skip the brief and use the `Legacy` start below.
 Otherwise start nothing without `start_tasks: true`. If `start_tasks` is false, stop. For a restart prompt say only “close this chat, open a new one, type /work” and stop. Only after “go on” retry with `--go-on` and the same key. Show configuration errors and next steps. Report `hold`, `kept` parts on their last version, `warning`, `fault` and `next_step`. On `updated: true`, reread `commands/work.md` and track skills from `careerbrew where` in this chat. Stop on missing files. Continue at the brief without another refresh.
 
@@ -31,15 +31,15 @@ Read the plan's `growth` each run (US-133). `error`: say it. No `goal`: offer it
 - Never block steps or deadlines. If the person or calendar names a deadline within 2 hours, open the lane after that work. Otherwise open it now.
 - `moves` or `tasks` is empty: say there is none. `order` holds only the first five open tasks.
 
-Report each track's result in one line before starting the next.
+Report each result in one line before the next track.
 
-Record one result with `careerbrew work measure --record-start RESULT`. Use `opened` after a full work-day start opens the day, `failed` if it cannot open, and `other` for a plan or another track without a work-day start. A successful `day run --json` alone does not open the day.
+Run `careerbrew work measure --record-start RESULT` once. Use `opened` when work-day start opens the day, `failed` if it cannot, or `other` without work-day start. `day run --json` alone never opens the day.
 
 | Track | Runs when | Skills |
 |---|---|---|
 | `corporate-setup` | corporate machine, no working company plugin | `skills/careerbrew-corporate-setup/SKILL.md`, `skills/careerbrew-corporate-plugin/SKILL.md` |
 | `work-day` | corporate machine | `skills/careerbrew-work-day/SKILL.md`: one session per project, reused all day (`careerbrew work session open <project> --id <id>`) |
-| `job-switch` | personal machine, a job search is active | `skills/careerbrew-switch-strategy/SKILL.md`, `skills/careerbrew-study-plan/SKILL.md`, `skills/careerbrew-study-coach/SKILL.md` for one question with a forecast after the lesson, `skills/careerbrew-interview-drill/SKILL.md` for a full round |
+| `job-switch` | personal machine, a job search is active | `skills/careerbrew-switch-strategy/SKILL.md`, `skills/careerbrew-study-plan/SKILL.md`, `skills/careerbrew-study-coach/SKILL.md`, `skills/careerbrew-interview-drill/SKILL.md` |
 | `indie` | personal machine | `skills/careerbrew-indie/SKILL.md` |
 | `learn` | only when asked: `/work learn <topic>` | `skills/careerbrew-learn-project/SKILL.md` |
 | `plan` | personal machine with open issues in the configured plan or `/work plan <plan>` | `skills/careerbrew-work-plan/SKILL.md` |
