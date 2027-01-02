@@ -210,6 +210,24 @@ mod tests {
     }
 
     #[test]
+    fn plugin_refresh_moves_both_versions() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        std::fs::create_dir_all(root.join("plugins/sample")).unwrap();
+        let versions = || (files_version(root, CHANGE_DIRS), cache_version(root));
+        for file in ["plugins.lock.json", "plugins/sample/sources.yaml"] {
+            let path = root.join(file);
+            std::fs::write(&path, "{}").unwrap();
+            let before = versions();
+            std::fs::write(&path, "{}\n").unwrap();
+            let after = versions();
+            assert_ne!(before.0, after.0, "poll ignored {file}");
+            assert_ne!(before.1, after.1, "cache ignored {file}");
+            assert_eq!(after, versions());
+        }
+    }
+
+    #[test]
     fn new_day_results_move_both_versions() {
         let home = tempfile::tempdir().unwrap();
         let root = home.path();

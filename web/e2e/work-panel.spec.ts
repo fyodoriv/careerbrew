@@ -185,7 +185,7 @@ test("US-31: prep confirmation removes only the reviewed interview from Today", 
     // The first display name is the second company's ID. Confirmation must use the ID in the detail.
     const plugin = join(root, "plugins/sample");
     mkdirSync(plugin, { recursive: true });
-    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample" } } }));
+    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample", exec_allowed: false } } }));
     writeFileSync(join(plugin, "careerbrew-plugin.yaml"), "name: sample\nversion: 1.0.0\nprovides: {knowledge: [company-meadow.yaml, company-other.yaml]}\n");
     for (const [id, name] of [["meadow", "Summit & Field"], ["other", "Meadow"]]) {
       writeFileSync(join(plugin, `company-${id}.yaml`), `id: ${id}\nname: ${name}\n${id === "other" ? "aliases: [Acorn]\n" : ""}complete: true\nloop: [{step: recruiter-screen}]\n`);
