@@ -103,6 +103,18 @@ Watcher writes alone do not change the view version or reload a draft.
 The original browser check found zero warnings where it expected one.
 The [panel check](../web/e2e/work-panel.spec.ts) kept the worker visible and the draft intact through failure and recovery.
 
+#### Keep older change checks stable (US-30)
+
+**Hypothesis.** Including watcher state in every reply changes the answer for older clients on idle cycles. Letting the panel request the field should keep those replies stable and still show the warning.
+
+**Measurement.** Run the US-30 checks above and the full pull request gate. Compare signed-in replies with and without the panel header as the watcher fails and recovers.
+
+**Success.** Zero byte changes for older clients, zero changes to the three recorded replies and one panel warning until recovery.
+
+**Pivot.** If one older reply changes or the panel misses one failure, trace the request headers and response before changing the contract.
+
+**Anchor.** The [view version check](../crates/cbcli/tests/rows_map_2088_view_versions.rs) and the [recorded replies](../xtask/tests/support/web_answers.rs).
+
 #### An unreadable watcher result (US-30)
 
 **Hypothesis.** A failed read currently looks like a successful reload. A distinct unknown result should keep a confirmed warning visible without alarming a page that has no result yet.
