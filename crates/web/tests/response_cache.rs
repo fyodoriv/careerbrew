@@ -156,6 +156,24 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     assert_eq!(get("/api/overview").1, None);
     assert_eq!(get("/api/changes").1, None);
 
+    // US-30: a watcher failure changes one bit, never the view version or the draft.
+    let watch = data.join("day/watch.json");
+    let poll = || serde_json::from_str::<serde_json::Value>(&version()).unwrap();
+    fs::write(&watch, r#"{"state":"on","reloads":1}"#).unwrap();
+    let healthy = poll();
+    assert!(healthy.get("watch_reload_failed").is_none());
+    fs::write(&watch, r#"{"reload_error":"synthetic private reason"}"#).unwrap();
+    let mut failed = healthy.clone();
+    failed["watch_reload_failed"] = true.into();
+    assert_eq!(poll(), failed);
+    assert_eq!(poll(), failed);
+    for state in [r#"{"reload_error":null}"#, r#"{"reloads":2}"#, "{"] {
+        fs::write(&watch, state).unwrap();
+        assert_eq!(poll(), healthy);
+    }
+    fs::remove_file(watch).unwrap();
+    assert_eq!(poll(), healthy);
+
     // The events name the route and the cache use.
     let log = fs::read_to_string(data.join("logs/events.jsonl")).unwrap();
     let asks: Vec<bool> = log

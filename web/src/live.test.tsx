@@ -23,6 +23,36 @@ function Probe({ live }: { live: boolean }) {
 }
 
 describe("live refresh (issue #55)", () => {
+  it("US-30 reports a failed watcher update once without invalidating the views", async () => {
+    vi.useFakeTimers();
+    const changes = vi.fn();
+    window.addEventListener(CHANGED_EVENT, changes);
+    let failed = false;
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: true, status: 200, json: async () => ({ version: "same", ...(failed && { watch_reload_failed: true }) }),
+    })));
+    const live = renderHook(useLiveStatus);
+    const stop = startLiveRefresh(1000);
+    const tick = async (ms = 1000) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    try {
+      await tick(0);
+      expect(changes).toHaveBeenCalledTimes(1);
+      failed = true;
+      await tick();
+      const warning = live.result.current;
+      expect(warning).toMatchObject({ stale: false, watchReloadFailed: true });
+      await tick();
+      expect(live.result.current).toBe(warning);
+      failed = false;
+      await tick();
+      expect(live.result.current).toMatchObject({ stale: false, watchReloadFailed: false });
+      expect(changes).toHaveBeenCalledTimes(1);
+    } finally {
+      stop();
+      window.removeEventListener(CHANGED_EVENT, changes);
+    }
+  });
+
   it("refetches live views when the change version moves, and only them", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let version = "a";
