@@ -173,4 +173,53 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         assert_eq!(page["next"]["kind"], kind);
         assert_eq!(page["next"][key], want);
     }
+
+    // Use the same process as the other homes so their clock pins cannot race.
+    for (amount, at, expected) in [
+        (89.99, "2026-10-19", None),
+        (90.0, "2026-10-19", Some("near")),
+        (100.0, "2026-10-19", Some("reached")),
+        (102.0, "2026-10-14", None),
+        (65.0, "2026-10-19", Some("projected")),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let mut usage = vec![
+            json!({"at":format!("{at}T13:05:00+00:00"), "spent":amount,"limit":100,"currency":"CAD"}),
+        ];
+        if expected == Some("projected") {
+            usage.push(
+                json!({"at":"2026-10-17T13:05:00+00:00","spent":2,"limit":100,"currency":"CAD"}),
+            );
+        }
+        let budget = json!({"usage":usage}).to_string();
+        let expired = expected == Some("near");
+        let auth = json!({"reconnect":expired}).to_string();
+        let state = front(
+            home.path(),
+            "2026-10-19T17:16:00+00:00",
+            &[
+                ("settings.yaml", "timezone: Etc/UTC\n".to_owned()),
+                ("work/ai-budget.json", budget.clone()),
+                ("work/outlook-auth.json", auth.clone()),
+            ],
+        );
+        let page = get(&state, "/api/today");
+        assert_eq!(
+            page.get("outlook_reconnect"),
+            expired.then_some(&Value::Bool(true))
+        );
+        for answer in [page, get(&state, "/api/setup")] {
+            assert_eq!(
+                answer.get("budget_warning").and_then(Value::as_str),
+                expected
+            );
+            assert!(!answer.to_string().contains("CAD"));
+        }
+        for (path, want) in [("ai-budget.json", budget), ("outlook-auth.json", auth)] {
+            assert_eq!(
+                fs::read_to_string(home.path().join("data/work").join(path)).unwrap(),
+                want
+            );
+        }
+    }
 }

@@ -1,0 +1,45 @@
+import { expect, test } from "@playwright/test";
+import { TOKEN } from "../playwright.config";
+
+test.use({ viewport: { width: 360, height: 780 }, storageState: { cookies: [], origins: [] } });
+
+test("US-81 and US-139: one step per alert, including after opening the plan", async ({ page, context }) => {
+  const requests: string[] = [];
+  const reconnect = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
+  let expired = true;
+  page.on("request", req => { requests.push(new URL(req.url()).pathname); });
+  await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
+  await page.route("**/api/today", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (expired) {
+      data.outlook_reconnect = true;
+      data.budget_warning = "near";
+      data.plan.calendar_errors = [reconnect, "Other calendar note"];
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/api/setup", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), budget_warning: "near" } });
+  });
+  await page.goto("/?panel=" + "c".repeat(32) + "#/today&token=" + TOKEN);
+  const alerts = page.getByRole("complementary", { name: "Work reminders" });
+  await expect(alerts).toContainText("careerbrew connect outlook");
+  await expect(alerts).toContainText("monthly AI budget");
+  await expect(alerts.locator("input, textarea")).toHaveCount(0);
+  expect(requests).not.toContain("/api/setup");
+  expect(requests).not.toContain("/api/actions/day.budget");
+  await page.locator("summary").filter({ hasText: "Plan for today" }).click();
+  await expect(page.getByText(/Other calendar note/)).toBeVisible();
+  await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await alerts.getByRole("link").click();
+  await expect(page.getByText("careerbrew day budget", { exact: true })).toBeVisible();
+  expired = false;
+  const fresh = page.waitForResponse(/\/api\/today$/);
+  await page.getByRole("navigation", { name: "Views", exact: true }).getByRole("link", { name: "Today", exact: true }).click();
+  await fresh;
+  await expect(alerts).toHaveCount(0);
+  expect(context.pages()).toHaveLength(1);
+});
