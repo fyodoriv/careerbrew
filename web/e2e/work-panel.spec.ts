@@ -385,7 +385,7 @@ test("US-42: a failed second account keeps its date and one safe repair", async 
     const safe = list.getByRole("link", { name: "Check the failed connection in Setup" });
     await expect(safe).toBeVisible();
     const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
-    await asks.locator(":scope > summary").click();
+    // In the full page this section is already open.
     await expect(asks.getByText(/No work feed yet/)).toBeVisible();
     await expect(asks).not.toContainText("careerbrew connect slack");
     await safe.click();

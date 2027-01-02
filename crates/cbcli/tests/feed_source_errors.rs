@@ -481,9 +481,37 @@ fn partial_thread_reads_keep_the_date_without_replacing_other_accounts() {
     }
 }
 
+// Today can read the remaining calendar. Give it a successful answer
+// so a separate token error cannot masquerade as the saved failure.
+fn outlook_home(connection: &str) -> Home {
+    let home = home(connection);
+    let http = home.base.join("http");
+    for (host, name, text) in [
+        (
+            "graph.microsoft.com",
+            "v1.0_me_calendarView.json",
+            r#"{"value":[]}"#,
+        ),
+        (
+            "login.microsoftonline.com",
+            "organizations_oauth2_v2.0_token.json",
+            r#"{"access_token":"synthetic","expires_in":3600}"#,
+        ),
+    ] {
+        let dir = http.join(host);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), text).unwrap();
+    }
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", http);
+    home
+}
+
+const SURVIVOR: &str =
+    "{kind: outlook, auth: device, client_id: synthetic, token: 'env:CB_TEST_TOKEN'}";
+
 #[test]
 fn a_removed_outlook_account_needs_a_pull_before_another_sign_in() {
-    let home = home("{kind: outlook, auth: device, token: 'env:CB_TEST_TOKEN'}");
+    let home = outlook_home(SURVIVOR);
     let mut row = saved_entry("outlook");
     row["place"] = json!(2);
     row["of"] = json!(2);
@@ -505,7 +533,7 @@ fn a_removed_outlook_account_needs_a_pull_before_another_sign_in() {
 
 #[test]
 fn an_old_shared_flag_does_not_reconnect_the_surviving_outlook_account() {
-    let home = home("{kind: outlook, auth: device, token: 'env:CB_TEST_TOKEN'}");
+    let home = outlook_home(SURVIVOR);
     let mut row = saved_entry("outlook");
     row["place"] = json!(2);
     row["of"] = json!(2);
@@ -530,6 +558,8 @@ fn an_old_shared_flag_does_not_reconnect_the_surviving_outlook_account() {
                 .contains("careerbrew work feed pull"));
         }
     }
+    // Simulate an independent mailbox failure after the calendar refresh.
+    home.write("work/outlook-auth.json", r#"{"reconnect":true}"#);
     home.write(
         "mail.yaml",
         "accounts: [{kind: graph, auth: device, token: 'env:CB_OTHER_MAIL'}]\n",
@@ -541,7 +571,7 @@ fn an_old_shared_flag_does_not_reconnect_the_surviving_outlook_account() {
 
 #[test]
 fn a_manual_outlook_source_is_renewed_in_its_own_file() {
-    let home = home("{kind: jira}");
+    let home = outlook_home("{kind: jira}");
     home.write(
         "work/sources.yaml",
         "sources: [{kind: outlook, token: 'env:CB_TEST_TOKEN'}]\n",
@@ -549,7 +579,7 @@ fn a_manual_outlook_source_is_renewed_in_its_own_file() {
     let mut row = saved_entry("outlook");
     row["error"] = json!("HTTPError");
     home.write(STATE, &json!({"manual": row}).to_string());
-    for path in ["/api/today", "/api/setup", "/api/feed/health"] {
+    for path in ["/api/setup", "/api/feed/health", "/api/today"] {
         let text = answer(&home, NINE, path).to_string();
         assert!(!text.contains("careerbrew connect outlook"), "{path}");
         assert_eq!(text.matches("work feed settings").count(), 1, "{path}");
