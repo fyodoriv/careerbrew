@@ -360,9 +360,15 @@ describe("Orca worker identities in the current panel", () => {
         await check(handle);
         await handle({ op:"track", link:other });
         await check(handle);
+        const update = { ...link, parent:named, attention:"now" };
+        await handle({ op:"track", link:update });
+        await check(handle);
+        expect((await list(handle)).find(r => r.label === "Review")?.attention).toBe("now");
         const { links } = await handle({ op:"retire" }) as { links:Link[] };
         const replacement = panel(undefined, "", reads);
         for (const worker of links) await replacement({ op:"track", link:worker });
+        await check(replacement);
+        await replacement({ op:"track", link:{ ...update, attention:"working" } });
         await check(replacement);
         await replacement({ op:"end", id:taken });
         await check(replacement);
@@ -378,8 +384,12 @@ describe("Orca worker identities in the current panel", () => {
     for (const worker of [child, orca, codex]) await handle({ op:"track", link:worker });
     // The child found Orca before Codex arrived. A silent move would allow this cycle.
     await expect(handle({ op:"track", link:{ ...orca, parent:a } })).rejects.toThrow("Circular");
-    // Explicitly point the child at the now registered Codex parent. The
-    // saved order is still child, Orca, Codex when the new daemon starts.
+    // Resending the original status must not silently reparent the child.
+    await handle({ op:"track", link:child });
+    await expect(handle({ op:"track", link:{ ...orca, parent:a } })).rejects.toThrow("Circular");
+    // Detach first, then name Codex. The saved order stays child, Orca, Codex.
+    await handle({ op:"track", link });
+    expect((await list(handle)).find(r => r.label === "Review")?.parent).toBeUndefined();
     await handle({ op:"track", link:child });
     await handle({ op:"track", link:{ ...orca, parent:a } });
     const before = await list(handle);
