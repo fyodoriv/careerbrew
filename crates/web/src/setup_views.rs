@@ -13,7 +13,7 @@ use careerbrew_sources::connectors;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -114,7 +114,7 @@ impl Sources {
 
     // The connect command replaces all entries of this kind in one file.
     // It cannot fix an independent source or select one of several accounts.
-    fn separate_step(&self, index: usize) -> Option<String> {
+    fn separate_step(&self, index: usize, state: &Value) -> Option<String> {
         let source = &self.rows[index];
         let field = match connectors::setup_gap(source).map(|(_, name)| name) {
             Some("base_url") => "site address",
@@ -129,6 +129,24 @@ impl Sources {
             ));
         }
         if index >= self.managed.end {
+            if let Some(name) =
+                state["missing"]
+                    .as_array()?
+                    .iter()
+                    .find_map(|key| match key.as_str()? {
+                        "email" => Some("email address"),
+                        "user" => Some("username"),
+                        _ => None,
+                    })
+            {
+                return Some(format!("Keep your {name} in a private entry in work/connectors.yaml. Ask the maintainer to remove this per-person entry from the shared plugin, then refresh it."));
+            }
+            if state["secret_ok"] == false || connectors::setup_gap(source).is_none() {
+                return Some(
+                    "Check the local credential for this plugin connection and retry the pull."
+                        .into(),
+                );
+            }
             return Some(format!("Ask the plugin maintainer to check the {field} for this entry, then refresh the plugin."));
         }
         self.rows[self.managed.clone()]
@@ -337,21 +355,45 @@ pub(crate) fn today_setup(ctx: &Context, errors: &[String]) -> Option<(&'static 
     ))
 }
 
+/// Return tools whose saved connect command could replace a different
+/// account. Inspect the current files as well as the failed pull's count.
 pub(crate) fn reconcile_feed(
     ctx: &Context,
     unread: &mut [careerbrew_feed::unread::Unread],
-) -> bool {
-    if !unread
+) -> BTreeSet<String> {
+    let mut separate: BTreeSet<_> = unread
         .iter()
-        .any(|row| row.kind == "outlook" && row.repair() == Some("careerbrew connect outlook"))
-    {
-        return false;
+        .filter(|row| {
+            row.repair()
+                .is_some_and(|fix| fix.starts_with("careerbrew connect "))
+        })
+        .map(|row| row.kind.clone())
+        .collect();
+    if separate.is_empty() {
+        return separate;
     }
     let Some(configured) = sources(ctx, &careerbrew_vault::checkout::root()) else {
-        return true;
+        return separate;
     };
     reconcile_outlook(ctx, outlook_status(ctx), &configured.rows, unread);
-    configured.feed_settings
+    separate.retain(|kind| {
+        if kind == "outlook" {
+            return configured.feed_settings;
+        }
+        let mut entries = configured
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row["kind"] == kind.as_str());
+        !entries
+            .next()
+            .is_some_and(|(i, _)| configured.managed.contains(&i))
+            || entries.next().is_some()
+            || unread
+                .iter()
+                .any(|row| row.kind == *kind && (row.of != 1 || row.origin != "user"))
+    });
+    separate
 }
 
 fn reconcile_outlook(
@@ -496,7 +538,7 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                     && Some(row.of) == of
             });
             let separate = if state["ready"] == false || row.and_then(|r| r.repair()).is_some() {
-                configured.separate_step(index)
+                configured.separate_step(index, &state)
             } else {
                 None
             };

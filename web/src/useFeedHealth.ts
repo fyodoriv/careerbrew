@@ -6,12 +6,22 @@ import { useData } from "./useData";
 export const outlookCommand = " Run `careerbrew connect outlook`.";
 export const outlookSettings = " Renew the failed Outlook sign-in in your work feed settings.";
 export const warningShown = (data: FeedHealth) => data.status !== "healthy" || data.reason === "optional-gap";
-export const visibleSources = (sources: SourceHealth[]) => sources.slice(0, 4);
+export const checkInSetup = " Check this connection in Setup.";
+const needsOutlook = (source: SourceHealth) => source.name.startsWith("outlook connector")
+  && (source.note?.endsWith(outlookCommand) || source.note?.endsWith(outlookSettings));
+
+export function visibleSources(sources: SourceHealth[]) {
+  const first = sources.findIndex(needsOutlook);
+  return first < 4 ? sources.slice(0, 4) : [sources[first], ...sources.slice(0, 3)];
+}
 
 // Only an instruction that the person can see should defer another repair.
 export function hasOutlookSignIn(data: FeedHealth | null): boolean {
-  return data?.version === 1 && warningShown(data) && visibleSources(data.sources).some(source =>
-    source.name.startsWith("outlook connector") && (source.note?.endsWith(outlookCommand) || source.note?.endsWith(outlookSettings)));
+  return data?.version === 1 && warningShown(data) && data.sources.some(needsOutlook);
+}
+
+export function hasSetupStep(data: FeedHealth | null): boolean {
+  return data?.version === 1 && warningShown(data) && visibleSources(data.sources).some(source => source.note?.endsWith(checkInSetup));
 }
 
 export function useFeedHealth() {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isolatedServer } from "./pm-slack-fixture";
@@ -343,6 +343,46 @@ test("US-42: a separate source and a plugin never replace a working connector", 
     await expect(list).toContainText("local credential");
     await expect(list).not.toContainText("plugin maintainer");
     await expect(list).not.toContainText("careerbrew connect");
+  } finally {
+    await server.stop();
+  }
+});
+
+test("US-42: a failed second account keeps its date and one safe repair", async ({ page }) => {
+  let config = "";
+  const accounts = [
+    { kind: "slack", token: "env:SYNTHETIC_FIRST" },
+    { kind: "slack", token: "env:SYNTHETIC_DISABLED" },
+  ];
+  const server = await isolatedServer(NOW, env => {
+    const root = env.CAREERBREW_HOME;
+    env.SYNTHETIC_FIRST = "fixture-only";
+    mkdirSync(join(root, "work/feed"), { recursive: true });
+    writeFileSync(join(root, ".plaintext"), "");
+    writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
+    config = join(root, "work/connectors.yaml");
+    writeFileSync(config, JSON.stringify({ connectors: [{ kind: "jira" }, ...accounts] }));
+    writeFileSync(join(root, "work/feed/source-errors.json"), JSON.stringify({ second: {
+      kind: "slack", origin: "user", place: 2, of: 2, since: NOW.slice(0, 10) + "T09:00:00Z",
+      error: "MissingSecretError", fix: "careerbrew connect slack",
+    } }));
+  });
+  try {
+    await page.goto(`${server.origin}/#/today&token=${TOKEN}`);
+    const list = page.getByRole("region", { name: "Work source health" });
+    await expect(list).toContainText("slack connector 2");
+    await expect(list).toContainText("09:00 UTC");
+    await expect(page.getByRole("link", { name: "Finish Jira in Setup" })).toBeVisible();
+    await expect(list.getByRole("link")).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("careerbrew connect slack");
+    writeFileSync(config, JSON.stringify({ connectors: accounts }));
+    const safe = list.getByRole("link", { name: "Check the failed connection in Setup" });
+    await expect(safe).toBeVisible();
+    await safe.click();
+    const setup = page.getByRole("region", { name: "Connectors" });
+    await expect(setup).toContainText("work/connectors.yaml");
+    await expect(setup).not.toContainText("careerbrew connect slack");
+    expect(JSON.parse(readFileSync(config, "utf8")).connectors).toEqual(accounts);
   } finally {
     await server.stop();
   }

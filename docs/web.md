@@ -212,10 +212,15 @@ An Outlook sign-in step in the visible feed warnings also takes priority.
 
 In Setup, follow the instructions for the source that needs attention.
 For a separate user source, check its entry in `work/sources.yaml`.
-For a plugin source, request a correction from the maintainer and refresh
-the plugin. The open panel watches the plugin lock and installed files.
+Keep personal fields such as an email address or username in a private
+connector entry. Restore missing local credentials on this machine.
+For a shared configuration error, request a correction from the maintainer
+and refresh the plugin. The open panel watches the plugin lock and installed files.
 When several accounts share a tool in `work/connectors.yaml`, check that
 entry directly. The connect command would replace every account for that tool.
+Feed warnings keep the failure and date and point to Setup when the saved
+command could replace another account. Outlook sign-in stays visible even
+when more than four sources need attention.
 
 The reminder uses the connector guide without testing credentials. Only the tool
 label and the required field name enter the Today response and its server and

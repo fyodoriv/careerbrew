@@ -21,7 +21,7 @@ import { Unread } from "./search";
 import { cardKey, keepDates, withCode, withIds } from "./text";
 import { useData } from "./useData";
 import { FeedHealthNotice, SourceAge } from "./feedHealth";
-import { hasOutlookSignIn, useFeedHealth } from "./useFeedHealth";
+import { hasOutlookSignIn, hasSetupStep, useFeedHealth } from "./useFeedHealth";
 import type { Loadable } from "./useData";
 import { useDayLog } from "./useDayLog";
 import { friendlyDay, shortDay } from "./dates";
@@ -731,6 +731,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
   const signIn = outlook || hasOutlookSignIn(health.data);
   const connection = signIn ? undefined : q.data?.connection_setup;
   const connectionShown = signIn || !!connection;
+  const repairing = connectionShown || hasSetupStep(health.data);
   const sourceStatus = (
     <>
       {personal && <InterviewChanges />}
@@ -747,7 +748,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
   return (
     <div className="stack">
       {!panel && sourceStatus}
-      <OpenAsks compact={panel} connectionShown={connectionShown} />
+      <OpenAsks compact={panel} connectionShown={repairing} />
       <InboxBlock type="question" items={day.items} onDone={day.onDone} compact={panel} />
       <InboxBlock type="proposal" items={day.items} onDone={day.onDone} compact={panel} />
       {panel && <><WorkSessions />{sourceStatus}</>}
@@ -764,7 +765,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
           )}
         </State>
       </Section>
-      <FirstRun connectionShown={connectionShown} />
+      <FirstRun connectionShown={repairing} />
       <Disclosure id="plan" title="Plan for today" lists={["results"]}>
       {q.data?.lesson_error ? (
         <Section title="Today's lesson">

@@ -794,9 +794,16 @@ pub(crate) fn unread_sources(ctx: &Context) -> Vec<Unread> {
 
 /// Puts each unread connector source into the health list (#3332). With none,
 /// the answer is the same as without this step.
-fn name_unread(health: J, unread: &[Unread], feed_settings: bool) -> Option<J> {
+fn name_unread(
+    health: J,
+    unread: &[Unread],
+    manual: &std::collections::BTreeSet<String>,
+) -> Option<J> {
     let separate = |row: &Unread| {
-        feed_settings && row.kind == "outlook" && row.repair() == Some("careerbrew connect outlook")
+        manual.contains(&row.kind)
+            && row
+                .repair()
+                .is_some_and(|fix| fix.starts_with("careerbrew connect "))
     };
     if unread.is_empty() {
         return Some(health);
@@ -839,12 +846,14 @@ fn name_unread(health: J, unread: &[Unread], feed_settings: bool) -> Option<J> {
     // The page shows the first rows, so these go first. No other row changes.
     let added = unread.iter().map(|source| {
         let mut note = source.health_note();
-        if separate(source) {
-            note = note
-                .trim_end_matches(" Run `careerbrew connect outlook`.")
-                .to_owned();
+        if let Some(fix) = source.repair().filter(|_| separate(source)) {
+            note = note.trim_end_matches(&format!(" Run `{fix}`.")).to_owned();
             note.push(' ');
-            note.push_str(crate::setup_views::FEED_SIGN_IN);
+            note.push_str(if source.kind == "outlook" {
+                crate::setup_views::FEED_SIGN_IN
+            } else {
+                "Check this connection in Setup."
+            });
         }
         J::Obj(vec![
             ("name".into(), J::Str(source.name())),
@@ -865,8 +874,8 @@ fn name_unread(health: J, unread: &[Unread], feed_settings: bool) -> Option<J> {
 /// the last pull could not read.
 pub fn feed_health_get(ctx: &Context) -> Option<J> {
     let mut unread = unread_sources(ctx);
-    let feed_settings = crate::setup_views::reconcile_feed(ctx, &mut unread);
-    name_unread(source_health(ctx)?, &unread, feed_settings)
+    let manual = crate::setup_views::reconcile_feed(ctx, &mut unread);
+    name_unread(source_health(ctx)?, &unread, &manual)
 }
 
 /// rust-14, `health.snapshot` with no live source

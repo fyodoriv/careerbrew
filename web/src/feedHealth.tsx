@@ -1,6 +1,6 @@
 // Health belongs to this mounted browser view. The server owns acquisition age.
 import type { FeedHealth, ResultRow, SourceHealth, SourceHealthStatus } from "./api";
-import { outlookCommand as command, outlookSettings as settings, visibleSources, warningShown } from "./useFeedHealth";
+import { checkInSetup, hasOutlookSignIn, hasSetupStep, outlookCommand as command, outlookSettings as settings, visibleSources, warningShown } from "./useFeedHealth";
 import { BlockError } from "./views";
 
 const messages: Record<SourceHealthStatus, string> = {
@@ -41,11 +41,15 @@ function RepairRequest({ status, missingFile }: { status: SourceHealthStatus; mi
 
 // Keep each failure on screen. Share the command with the first visible
 // Outlook failure unless Today already shows the step above this notice.
-function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean | "feed") {
+function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean | "feed", connectionShown: boolean) {
   let shown = outlookStepShown === true;
   let feedShown = outlookStepShown === "feed";
   return visibleSources(sources).map(source => {
     let text = source.note ?? sourceDescription(source);
+    if (text.endsWith(checkInSetup)) text = text.slice(0, -checkInSetup.length);
+    if (connectionShown && !source.name.startsWith("outlook connector")) {
+      text = text.replace(/ Run `careerbrew connect [a-z]+`\.$/, "");
+    }
     if (source.name.startsWith("outlook connector") && text.endsWith(command)) {
       if (shown) text = text.slice(0, -command.length);
       shown = true;
@@ -70,15 +74,17 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry,
   // A missing/invalid response must not look like a successful source check.
   if (!valid) return <section className="callout callout-warn feed-health" aria-label="Work source health"><p><strong>Work source freshness is unknown.</strong></p><RepairRequest status="unknown" /></section>;
   const warning = warningShown(valid);
+  const showSetup = !connectionShown && !hasOutlookSignIn(valid) && hasSetupStep(valid);
   const missingFile = valid.status === "missing" && valid.reason === "required-gap";
   const status = missingFile ? `A required work source file ${error ? "was" : "is"} missing.` : (error ? lastCheck : messages)[valid.status];
   return <section className={`${warning ? "callout callout-warn" : "callout"} feed-health`} aria-label="Work source health">
     {failure}
     <p><strong>{error ? `Last known status: ${status}` : status}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
-    {warning && valid.sources.length > 0 && <ul>{sourceNotes(valid.sources, outlookStepShown)}</ul>}
+    {warning && valid.sources.length > 0 && <ul>{sourceNotes(valid.sources, outlookStepShown, connectionShown || showSetup)}</ul>}
+    {showSetup && <p><a href="#/setup">Check the failed connection in Setup</a></p>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
-    {warning && (!connectionShown || valid.status !== "missing" || missingFile) && <RepairRequest status={valid.status} missingFile={missingFile} />}
+    {warning && (!(connectionShown || showSetup) || valid.status !== "missing" || missingFile) && <RepairRequest status={valid.status} missingFile={missingFile} />}
     {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. In your work chat, ask for a review of the saved row facts before updating them. New activity does not review them.</p>}
   </section>;
 }
