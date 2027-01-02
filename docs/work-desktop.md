@@ -73,6 +73,8 @@ In these examples `panel` means `node "$(careerbrew where)/web/src/desktop/work.
 3. HOST names the window. Use `claude` and the original Desktop `local_` id, `codex` and the original thread UUID, or `orca` and the Orca session UUID. Never guess a host from a bare UUID. If there is no verified target, leave the project unlinked. In Orca, read only id, workspace and state from the host list. An older Orca can open the workspace but may need you to select the named chat. macOS can deliver a link without changing the selected chat. If Claude or Codex stays on its start screen, use its session list to select the existing chat. Never resume a copy to display it.
 4. Run `panel end ID` on worker closure or coordinator shutdown. This removes the display link only. Keep normal `work session` registration, handoff, archive and question checks. Repeated registration updates the same row. The panel reads `careerbrew work session list --json --all` and excludes ended and inactive old sessions.
 
+For an Orca chat registered with its own session ID, the panel accepts that ID with or without the `orca_session_id:` prefix. Either form updates or ends the same registration and finds the same parent. A new status replaces the previous one. The link still identifies the project if the Orca list is unavailable. The desktop daemon keeps these links for one data folder. Separate project IDs and links to other apps still use their exact IDs. If a bare ID also names another app, use the prefixed Orca ID for a parent or an end command. The exact ID takes priority there.
+
 ## Interview Vim
 
 Use this for **every coding exercise** in /work, including drills. Keep the problem in the chat and let the owner write the answer. Never open an outside terminal.

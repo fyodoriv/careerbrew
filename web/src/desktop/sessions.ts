@@ -49,18 +49,42 @@ export function destination(host: Host, raw: string) {
   return null;
 }
 
+// Only an Orca chat registered under its own session ID has a second spelling.
+// A project can have a UUID of its own. A different app can use that UUID too.
+function alternateChatId(row: Row) {
+  if (row.host !== "orca" || !row.target) return;
+  const full = "orca_session_id:" + row.target;
+  if (row.id === row.target) return full;
+  if (row.id === full) return row.target;
+}
+
+export function registeredId(entries: ReadonlyMap<string, Row>, id: string) {
+  if (entries.has(id)) return id;
+  const raw = id.replace(/^orca_session_id:/, "");
+  const other = entries.get(raw === id ? "orca_session_id:" + id : raw);
+  return other && alternateChatId(other) === id ? other.id : id;
+}
+
 export function track(links: Map<string, Link>, link: Link) {
   const { id, parent, host, label, attention } = link;
   if (!validId(id) || (parent && !validId(parent)) || !priorities.includes(attention)
       || !label || label.length > 80 || Array.from(label).some(c => c.charCodeAt(0) < 32)) {
     throw new Error("Invalid worker details.");
   }
-  const seen = new Set([id]);
-  for (let p = parent; p; p = links.get(p)?.parent) {
-    if (seen.has(p)) throw new Error("Circular worker relationship.");
-    seen.add(p);
+  const next = { ...link, target: targetId(host, link.target) };
+  const other = alternateChatId(next);
+  // Keep the original key for children and for an open panel during updates.
+  const peer = other && links.get(other);
+  if (peer && alternateChatId(peer) === id) next.id = peer.id;
+  const seen = new Set([next.id]);
+  if (other && !links.has(other)) seen.add(other);
+  for (let p = parent; p;) {
+    const key = registeredId(links, p);
+    if (seen.has(key)) throw new Error("Circular worker relationship.");
+    seen.add(key);
+    p = links.get(key)?.parent;
   }
-  links.set(id, { ...link, target: targetId(host, link.target) });
+  links.set(next.id, next);
 }
 
 function attention(state: string, fallback: Activity): Activity {
@@ -79,12 +103,13 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Pick
   for (const project of projects) {
     const { id, state } = project;
     if (active.has(id)) continue;
+    const registered = registeredId(links, id);
     if (!validId(id) || project.ended || state === "ended" ||
         (state !== "live" && project.activity?.status !== "running")) {
-      closed.add(id);
+      closed.add(registered);
       continue;
     }
-    const link = links.get(id);
+    const link = links.get(registered);
     const raw = id.replace(/^orca_session_id:/, "");
     const place = link && link.host !== "orca" ? undefined : local.get(link?.target ?? raw);
     const host = link?.host ?? (place ? "orca" :
@@ -123,6 +148,11 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Pick
     if (priorities.indexOf(row.attention) < priorities.indexOf(original.attention)) {
       original.attention = row.attention;
     }
+  }
+  // Resolve both parent spellings once. An exact row always wins.
+  for (const r of active.values()) {
+    const other = alternateChatId(r);
+    if (other && !active.has(other)) aliases.set(other, aliases.get(r.id) ?? r.id);
   }
   const result: Row[] = [];
   const seen = new Set<string>();
