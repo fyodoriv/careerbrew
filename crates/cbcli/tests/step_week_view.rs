@@ -715,6 +715,12 @@ fn check(case: &Case, paths: &[&str]) {
         // local calendar and a refused Outlook refresh. Check the new
         // fields, then compare every other byte with the recording.
         let mut recorded = legacy_study(case, body.clone());
+        if name == "outlook-expired" && *path == TODAY {
+            // US-81 adds one reminder to Today. Keep every recorded plan byte.
+            let today: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(today["outlook_reconnect"], true);
+            recorded = recorded.replacen(", \"outlook_reconnect\": true", "", 1);
+        }
         if name == "outlook-expired" && *path == "/api/week" {
             let week: Value = serde_json::from_str(&body).unwrap();
             // Intentional difference #3406: explain the missing task limits once.
