@@ -51,10 +51,14 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   await expect(page.getByText("careerbrew day budget", { exact: true })).toBeVisible();
   warning = null;
   await expect(page.getByText("careerbrew day budget", { exact: true })).toHaveCount(0, { timeout: 12000 });
-  await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(1);
+  // Folded settings also explain the command in the client ID help text.
+  const connectors = page.getByRole("region", { name: "Connectors" });
+  const instructions = page.getByText(/careerbrew connect outlook/).filter({ visible: true });
+  await expect(instructions).toHaveCount(1);
+  await expect(connectors).toContainText("careerbrew connect outlook");
   expired = false;
-  await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(0, { timeout: 12000 });
-  await expect(page.getByText("ready", { exact: true })).toBeVisible();
+  await expect(instructions).toHaveCount(0, { timeout: 12000 });
+  await expect(connectors.getByText("ready", { exact: true })).toBeVisible();
   const fresh = page.waitForResponse(/\/api\/today$/);
   await page.getByRole("navigation", { name: "Views", exact: true }).getByRole("link", { name: "Today", exact: true }).click();
   await fresh;
