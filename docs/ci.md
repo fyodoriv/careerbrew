@@ -183,6 +183,26 @@ gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
 - It is a report. It never fails the job (`continue-on-error`, 30 minutes of its own), and pushes and pull requests never start it.
 - Each share prints `e2e: N of M story file(s) pass without Python`, in the log and in the job summary. Add the two shares.
 
+#### Attribute blocked starts after the environment is cleared (#2246)
+
+Each report worker holds its story's file open on descriptor 198 while the story runs.
+The stand-in starts Bash with `-p` so caller startup files cannot run before it records the attempt.
+It follows up to 32 parents and checks the descriptor against a hard link for the worker's process ID in this run.
+Linux procfs can prove ownership even if a launcher closes its copy of the descriptor.
+Without procfs, including on macOS, the stand-in must inherit the matching descriptor.
+The story must belong to this share. Any inherited descriptor or story name must agree.
+The stand-in records only a count mark and returns 127. If it cannot verify the caller, the whole share counts as zero.
+
+- **Hypothesis** — The practice grader clears the story variable. A per-story file descriptor can identify the caller even then, so a blocked start costs only that story.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=xtask` before and after the fix. In `story_batches`, pair a clean story with one that ignores exit 127 in a nested process. Compare serial and parallel counts. Check the real shares with the command above.
+- **Success** — Both controls report 1 of 2 and exclude only the caller. Missing, conflicting or unknown identities give 0 of 2. Require zero false credits, zero unrelated failures and an intact `.venv` after every run.
+- **Pivot** — Stop after three attempts or one false credit. Keep blocking every start in this report, including learner Python.
+- **Anchor** — Hosted baseline run 53317554873 and the [practice guide for coding exercise checks](practice.md#coding-exercise-checks).
+
+The review added two cases to the same prediction and pivot.
+Isolating shell startup and checking an inherited descriptor without Linux procfs should each preserve the 1 of 2 result.
+Run both controls in the hosted `xtask` measurement above. Require 1 of 6 in the existing [macOS nightly](../.github/workflows/macos-nightly.yml) control and zero credit for unverified starts.
+
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.
