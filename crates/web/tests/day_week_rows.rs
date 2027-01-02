@@ -427,6 +427,25 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         assert!(answer.contains("work feed settings"), "{path}");
         assert!(!answer.contains("careerbrew connect outlook"));
     }
+    // Health checks metadata only. A split pair still has two entries,
+    // even if the first points at the default credential.
+    fs::write(
+        &sources,
+        "sources:\n- {kind: outlook, auth: device, token: 'keychain:careerbrew.outlook.refresh'}\n",
+    )
+    .unwrap();
+    fs::write(
+        &connection,
+        "connectors:\n- {kind: outlook, auth: device, token: 'env:CB_SYNTH_SECOND_STATUS'}\n",
+    )
+    .unwrap();
+    let mut split: Value = serde_json::from_str(&saved).unwrap();
+    split["one"]["of"] = json!(2);
+    fs::write(root.join("work/feed/source-errors.json"), split.to_string()).unwrap();
+    let health = get(&state, "/api/feed/health").to_string();
+    assert!(health.contains("work feed settings"));
+    assert!(!health.contains("careerbrew connect outlook"));
+    fs::write(&connection, "connectors: []\n").unwrap();
     fs::write(sources, "sources: []\n").unwrap();
     assert!(note().contains("careerbrew work feed pull"));
     assert!(!note().contains("careerbrew connect outlook"));
@@ -510,14 +529,41 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     .unwrap();
     fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
     std::env::set_var("CAREERBREW_HTTP_FIXTURES", &http);
-    fs::write(root.join("day/calendars.yaml"),
-        "calendars:\n- {kind: graph, auth: device, client_id: example, token: 'env:CB_SYNTH_SECOND_STATUS'}\n- {kind: graph, auth: device, client_id: example, tenant: success, token: 'env:CB_SYNTH_OUTLOOK_STATUS'}\n").unwrap();
-    let today = get(&state, "/api/today");
-    let last: Value = serde_json::from_str(&fs::read_to_string(&marker).unwrap()).unwrap();
-    assert_eq!(last["reconnect"], false);
-    assert!(today["plan"]["calendar_errors"]
-        .to_string()
-        .contains("Reconnect Outlook"));
-    assert_eq!(today["outlook_setup"], "calendar");
-    assert!(today.get("outlook_reconnect").is_none());
+    let first =
+        "- {kind: graph, auth: device, client_id: example, token: 'env:CB_SYNTH_SECOND_STATUS'}\n";
+    let second = "- {kind: graph, auth: device, client_id: example, tenant: success, token: 'env:CB_SYNTH_OUTLOOK_STATUS'}\n";
+    let confirm = |rows: String, failed: bool| {
+        fs::write(
+            root.join("day/calendars.yaml"),
+            format!("calendars:\n{rows}"),
+        )
+        .unwrap();
+        let today = get(&state, "/api/today");
+        let last: Value = serde_json::from_str(&fs::read_to_string(&marker).unwrap()).unwrap();
+        assert_eq!(last["reconnect"], failed);
+        assert_eq!(
+            today["plan"]["calendar_errors"]
+                .to_string()
+                .contains("Reconnect Outlook"),
+            failed
+        );
+        for answer in [today, get(&state, "/api/setup")] {
+            assert_eq!(
+                answer.get("outlook_setup").and_then(Value::as_str),
+                failed.then_some("calendar")
+            );
+            assert!(answer.get("outlook_reconnect").is_none());
+        }
+    };
+    confirm(format!("{first}{second}"), true);
+    confirm(format!("{second}{first}"), true);
+    fs::write(root.join("mail.yaml"), "accounts: [").unwrap();
+    confirm(first.into(), true);
+    fs::write(root.join("mail.yaml"), "accounts: []\n").unwrap();
+    fs::write(
+        login.join("organizations_oauth2_v2.0_token.json"),
+        r#"{"access_token":"fixture","expires_in":3600}"#,
+    )
+    .unwrap();
+    confirm(format!("{first}{second}"), false);
 }
