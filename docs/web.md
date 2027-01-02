@@ -115,6 +115,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Repeat the hosted checks above. Require the standalone US-81 browser case in the selected run. Check one separately configured work source, a feed failure alongside an expired mailbox, two feeds and a calendar failure with a later successful refresh. Expect zero ineffective or destructive default commands, one instruction per distinct repair and zero changes to saved errors. Stop at any mismatch. See [the connector writer](../crates/cbcli/src/steps/rust28c_policy.rs) and [the refresh path](../crates/sources/src/transport.rs).
 
+**Calendar refresh hypothesis.** One successful token refresh clears the shared failure even if a different calendar just failed. Keeping the failure through the whole calendar read should make Today and Setup agree. Counting feeds across all files and reading calendar and mailbox settings independently should prevent a damaged or split configuration from choosing the wrong repair.
+
+**Measurement and thresholds.** Repeat the hosted checks above and the synthetic Outlook replay. Check both calendar orders, a clean retry, invalid mailbox settings with a valid calendar, and feeds split between files. Require one safe repair on Today and Setup during failure, zero after a successful retry, and zero extra token requests. Stop on one mismatch. See [calendar acquisition](../crates/day/src/meetings.rs) and [the sign-in marker](../crates/setup/src/oauth.rs).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
