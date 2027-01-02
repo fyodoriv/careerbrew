@@ -197,9 +197,9 @@ The stand-in records only a count mark and returns 127. If it cannot verify the 
 - **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=xtask` before and after the fix. In `story_batches`, pair a clean story with one that ignores exit 127 in a nested process. Compare serial and parallel counts. Check the real shares with the command above.
 - **Success** — Both controls report 1 of 2 and exclude only the caller. Missing, conflicting or unknown identities give 0 of 2. Require zero false credits, zero unrelated failures and an intact `.venv` after every run.
 - **Pivot** — Stop after three attempts or one false credit. Keep blocking every start in this report, including learner Python.
-- **Anchor** — [Hosted baseline](https://github.com/fyodoriv/careerbrew/actions/runs/53317554873) and the [practice decision](https://github.com/fyodoriv/careerbrew/issues/2633).
+- **Anchor** — Hosted baseline run 53317554873 and the [practice guide for coding exercise checks](practice.md#coding-exercise-checks).
 
-The [#3529 review](https://github.com/fyodoriv/careerbrew/pull/3529) adds two cases to the same prediction and pivot.
+The review added two cases to the same prediction and pivot.
 Isolating shell startup and checking an inherited descriptor without Linux procfs should each preserve the 1 of 2 result.
 Run both controls in the hosted `xtask` measurement above. Require 1 of 6 in the existing [macOS nightly](../.github/workflows/macos-nightly.yml) control and zero credit for unverified starts.
 
