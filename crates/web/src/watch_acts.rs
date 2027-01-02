@@ -14,16 +14,23 @@ use std::time::{Duration, Instant};
 
 const STATE: &str = "day/watch.json";
 
-/// The change poll reports only a failed reload. Never send the stored message,
-/// follow a link or create a key on this read.
-pub(crate) fn reload_failed(ctx: &Context) -> bool {
-    let Ok(text) = ctx.store().read_text_nofollow(&ctx.root.join(STATE), false) else {
-        return false;
+/// An unreadable result cannot confirm recovery. Keep the message private.
+pub(crate) fn reload_failed(ctx: &Context) -> Option<bool> {
+    let text = ctx
+        .store()
+        .read_text_nofollow(&ctx.root.join(STATE), false)
+        .ok()?;
+    let Canon::Map(state) = careerbrew_vault::json_yaml::json_read(&text).ok()? else {
+        return None;
     };
-    let Ok(Canon::Map(state)) = careerbrew_vault::json_yaml::json_read(&text) else {
-        return false;
-    };
-    matches!(get(&state, "reload_error"), Some(Canon::Str(reason)) if !reason.trim().is_empty())
+    if let Some(version) = get(&state, "version") {
+        crate::token::to_i64(version)?;
+    }
+    match get(&state, "reload_error") {
+        Some(Canon::Str(reason)) => Some(!reason.trim().is_empty()),
+        None | Some(Canon::Null) => Some(false),
+        _ => None,
+    }
 }
 
 /// Read without creating the probe lock or a key.

@@ -1097,17 +1097,17 @@ impl State {
             "/api/checks" => checks_get(self.root()),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
-            "/api/changes" => {
-                let mut fields = vec![(
+            // Watcher heartbeats must not invalidate the open views (US-64).
+            "/api/changes" => Some(json::obj(vec![
+                (
                     "version",
                     json::s(version::files_version(self.root(), version::CHANGE_DIRS)),
-                )];
-                // A watcher heartbeat must not invalidate the open views (US-64).
-                if crate::watch_acts::reload_failed(&self.ctx) {
-                    fields.push(("watch_reload_failed", J::Bool(true)));
-                }
-                Some(json::obj(fields))
-            }
+                ),
+                (
+                    "watch_reload_failed",
+                    crate::watch_acts::reload_failed(&self.ctx).map_or(J::Null, J::Bool),
+                ),
+            ])),
             "/api/tab-key" => Some(json::obj(vec![(
                 "key",
                 if token::tab_cache_on(&self.ctx) {

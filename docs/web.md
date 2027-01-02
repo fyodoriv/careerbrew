@@ -92,7 +92,8 @@ Keep the CLI status and the existing updater intact.
 [US-64](../tests/e2e/us-64-fast-views.sh) and the crowded panel check in [US-124](../web/e2e/work-panel.spec.ts).
 
 The signed-in browser page checks for a watcher failure on the usual `/api/changes` poll.
-Only a recorded reload failure adds `watch_reload_failed: true`. The error text stays on the machine.
+The field `watch_reload_failed` is true after a failed reload, false after a healthy read and null for an absent or unreadable file.
+An unknown result leaves the last confirmed status in place. A new page starts quietly. The error text stays on the machine.
 Today shows one warning below Work sessions in the panel. Run `careerbrew day watch status` in a terminal for the reason.
 The page keeps the warning through a network outage and clears it on the next healthy result or at sign-out.
 Watcher writes alone do not change the view version or reload a draft.
