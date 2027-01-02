@@ -185,6 +185,12 @@ gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
 
 #### Attribute blocked starts after the environment is cleared (#2246)
 
+For the Linux report, each worker holds its story's file open on descriptor 198 while the story runs.
+The stand-in checks the worker's file against a hard link for its process ID in this run.
+It follows up to 32 parent processes so a launcher can close inherited descriptors.
+The story must belong to this share. Any inherited descriptor or story name must agree.
+The stand-in records only a count mark and returns 127. If it cannot verify the caller, the whole share counts as zero.
+
 - **Hypothesis** — The practice grader clears the story variable. A per-story file descriptor can identify the caller even then, so a blocked start costs only that story.
 - **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=xtask` before and after the fix. In `story_batches`, pair a clean story with one that ignores exit 127 in a nested process. Compare serial and parallel counts. Check the real shares with the command above.
 - **Success** — Both controls report 1 of 2 and exclude only the caller. Missing, conflicting or unknown identities give 0 of 2. Require zero false credits, zero unrelated failures and an intact `.venv` after every run.

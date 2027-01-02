@@ -586,26 +586,19 @@ fn the_run_without_python_counts_and_restores_the_venv() {
 // The caller swallows 127. A passing story alone cannot prove independence.
 fn blocked_start(serial: bool, launch: &str, outside: bool) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    for folder in ["scripts", "tests/e2e", ".venv/bin"] {
-        fs::create_dir_all(root.join(folder)).unwrap();
-    }
-    fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/e2e.sh"),
-        root.join("scripts/e2e.sh"),
-    )
-    .unwrap();
+    let s = Stories::new(false);
+    let root = s.root();
+    fs::create_dir_all(root.join(".venv/bin")).unwrap();
     fs::write(root.join(".venv/bin/python"), "original").unwrap();
-    fs::write(root.join("tests/e2e/us-01-clean.sh"), "true\n").unwrap();
+    s.story("us-01-clean.sh", "true");
     let mark = if serial { "# e2e: serial: control" } else { "" };
-    let call = format!("{launch} .venv/bin/python synthetic-argument\necho $? > status\n");
+    let call = format!("{launch} .venv/bin/python synthetic-argument || echo $? > status\n");
     let caller = if outside {
         // A worker outside both stories cannot claim a story by name.
-        let wrapper = root.join("scripts/xargs");
+        let wrapper = s.dir.path().join("bin/xargs");
         fs::write(
             &wrapper,
-            format!("#!/bin/sh\n{call}exec /usr/bin/xargs \"$@\"\n"),
+            format!("#!/bin/bash\n{call}exec /usr/bin/xargs \"$@\"\n"),
         )
         .unwrap();
         fs::set_permissions(wrapper, fs::Permissions::from_mode(0o755)).unwrap();
@@ -613,17 +606,11 @@ fn blocked_start(serial: bool, launch: &str, outside: bool) -> String {
     } else {
         call
     };
-    fs::write(
-        root.join("tests/e2e/us-02-caller.sh"),
-        format!("{mark}\n{caller}"),
-    )
-    .unwrap();
-    let out = Command::new("bash")
+    s.story("us-02-caller.sh", &format!("{mark}\n{caller}"));
+    let out = s
+        .command("bash")
         .arg("scripts/e2e.sh")
-        .current_dir(root)
-        .env_clear()
-        .env("PATH", format!("{}/scripts:/usr/bin:/bin", root.display()))
-        .env("TMPDIR", root)
+        .env("TMPDIR", s.dir.path())
         .env("CI", "true")
         .env("HEAVY_RUN_HELD", "1")
         .env("E2E_NO_PYTHON", "1")
@@ -646,8 +633,16 @@ fn blocked_start(serial: bool, launch: &str, outside: bool) -> String {
 
 #[test]
 fn cleared_environment_costs_only_the_calling_story() {
-    let reports = [true, false]
-        .map(|serial| blocked_start(serial, r#"env -i /bin/sh -c '"$@"' nested"#, false));
+    let reports = [
+        blocked_start(true, r#"env -i /bin/sh -c '"$@"' nested"#, false),
+        blocked_start(false, r#"env -i /bin/sh -c '"$@"' nested"#, false),
+        // A launcher may close nonstandard descriptors before spawning a child.
+        blocked_start(
+            false,
+            r#"env -i /bin/bash -c 'exec 198>&-; "$@"' nested"#,
+            false,
+        ),
+    ];
     for text in &reports {
         assert!(
             text.contains("e2e: 1 of 2 story file(s) pass without Python"),
@@ -666,6 +661,10 @@ fn an_unverified_start_invalidates_the_whole_share() {
         ("E2E_STORY=us-01-clean", false),
         ("E2E_STORY=us-99-unknown", false),
         ("E2E_STORY=../synthetic-label", false),
+        (
+            r#"env -i /bin/bash -c 'exec 198>/dev/null; "$@"' nested"#,
+            false,
+        ),
     ] {
         let text = blocked_start(false, launch, outside);
         assert!(text.contains("e2e: 0 of 2 story file(s) pass without Python"));
