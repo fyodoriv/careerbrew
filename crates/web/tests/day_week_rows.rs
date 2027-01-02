@@ -325,6 +325,27 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         saved
     );
 
+    // Calendar and mail refreshes can also clear the shared flag.
+    fs::create_dir_all(root.join("day")).unwrap();
+    for (file, key) in [
+        ("day/calendars.yaml", "calendars"),
+        ("mail.yaml", "accounts"),
+    ] {
+        let graph = |reference: &str| {
+            fs::write(
+                root.join(file),
+                format!("{key}:\n- {{kind: graph, auth: device, token: 'env:{reference}'}}\n"),
+            )
+            .unwrap();
+        };
+        graph("CB_SYNTH_SECOND_STATUS");
+        assert!(note().contains("careerbrew connect outlook"), "{file}");
+        assert!(steps().contains("careerbrew connect outlook"), "{file}");
+        graph("CB_SYNTH_OUTLOOK_STATUS");
+        assert!(note().contains("careerbrew work feed pull"), "{file}");
+        fs::write(root.join(file), format!("{key}: []\n")).unwrap();
+    }
+
     // A different device refreshed last. The root flag is clear, but
     // the failed first connection still needs its own concrete repair.
     fs::write(root.join("work/connectors.yaml"),
@@ -340,4 +361,38 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
             assert_eq!(get(&state, "/api/setup")["connectors"][1]["ready"], true);
         }
     }
+
+    fs::write(root.join("work/outlook-auth.json"), r#"{"reconnect":true}"#).unwrap();
+    for failed in [1usize, 2] {
+        let mut row: Value = serde_json::from_str(&saved).unwrap();
+        row["one"]["place"] = json!(failed);
+        row["one"]["of"] = json!(2);
+        let original = row.to_string();
+        fs::write(root.join("work/feed/source-errors.json"), &original).unwrap();
+        let setup = get(&state, "/api/setup");
+        assert_eq!(
+            setup["connectors"]
+                .to_string()
+                .matches("careerbrew connect outlook")
+                .count(),
+            1
+        );
+        assert_eq!(setup["connectors"][failed - 1]["ready"], false);
+        assert_eq!(setup["connectors"][2 - failed]["ready"], true);
+        assert_eq!(
+            fs::read_to_string(root.join("work/feed/source-errors.json")).unwrap(),
+            original
+        );
+    }
+    fs::write(root.join("work/feed/source-errors.json"), "{}").unwrap();
+    let setup = get(&state, "/api/setup");
+    assert_eq!(setup["outlook_reconnect"], true);
+    assert!(setup["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|c| c["ready"] == true));
+    assert!(!setup["connectors"]
+        .to_string()
+        .contains("careerbrew connect outlook"));
 }

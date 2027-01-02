@@ -7,12 +7,13 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   const requests: string[] = [];
   const reconnect = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
   let expired = true;
+  let shared = false;
   let warning: string | null = "near";
   await page.route("**/api/changes", async route => {
     const response = await route.fetch();
     const data = await response.json();
     const optedIn = route.request().headers()["x-careerbrew-budget"] === "1";
-    await route.fulfill({ response, json: { ...data, version: expired ? "unchanged" : "reconnected", budget_warning: optedIn ? warning : undefined } });
+    await route.fulfill({ response, json: { ...data, version: shared ? "unknown-source" : expired ? "unchanged" : "reconnected", budget_warning: optedIn ? warning : undefined } });
   });
   page.on("request", req => { requests.push(new URL(req.url()).pathname); });
   await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
@@ -37,8 +38,8 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   });
   await page.route("**/api/setup", async route => {
     const response = await route.fetch();
-    const outlook = { kind: "outlook", origin: "user", ready: !expired, steps: expired ? [reconnect] : [] };
-    await route.fulfill({ response, json: { ...await response.json(), connectors: [outlook], budget_warning: "near" } });
+    const outlook = { kind: "outlook", origin: "user", ready: !expired || shared, steps: expired && !shared ? [reconnect] : [] };
+    await route.fulfill({ response, json: { ...await response.json(), connectors: shared ? [outlook, outlook] : [outlook], outlook_reconnect: shared, budget_warning: "near" } });
   });
   await page.goto("/?panel=" + "c".repeat(32) + "#/today&token=" + TOKEN);
   const alerts = page.getByRole("complementary", { name: "Work reminders" });
@@ -66,6 +67,10 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   const instructions = page.getByText(/careerbrew connect outlook/).filter({ visible: true });
   await expect(instructions).toHaveCount(1);
   await expect(connectors).toContainText("careerbrew connect outlook");
+  shared = true;
+  await expect(connectors.getByText("ready", { exact: true })).toHaveCount(2, { timeout: 12000 });
+  await expect(instructions).toHaveCount(1);
+  shared = false;
   expired = false;
   await expect(instructions).toHaveCount(0, { timeout: 12000 });
   await expect(connectors.getByText("ready", { exact: true })).toBeVisible();
