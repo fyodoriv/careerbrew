@@ -99,6 +99,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Repeat the hosted commands above, including US-37. Check separate Graph calendar and mailbox references, two Outlook feeds with one failure, and a failure with no matching row. Expect one command per view, zero false failures on the healthy feed, and zero changes to the saved errors. Stop at the first mismatch. See [device refresh](../crates/sources/src/transport.rs) and the [calendar reader](../crates/day/src/meetings.rs).
 
+**Live scope hypothesis.** Setup can miss a standalone Graph sign-in when it checks only feeds. An open page can keep a stale instruction if only the mailbox configuration changes. Watch its metadata like the calendar configuration and show the shared instruction even with zero feed rows.
+
+**Measurement and thresholds.** Repeat the checks above. Require one sign-in instruction with no feed, one live version change after editing only the mailbox configuration and zero changes with the same files. Stop on one missing instruction or stale version. See the [live view inputs](../crates/web/src/version.rs).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
