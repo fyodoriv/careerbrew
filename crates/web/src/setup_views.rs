@@ -78,32 +78,56 @@ fn rows(ctx: &Context, path: &Path, key: &str, mine: bool) -> Option<Vec<Value>>
     }
 }
 
+const DEFAULT_OUTLOOK: &str = "keychain:careerbrew.outlook.refresh";
+pub(crate) const FEED_SIGN_IN: &str =
+    "Renew the failed Outlook sign-in in your work feed settings.";
+
+/// The terminal writer replaces every Outlook entry in connectors.yaml.
+/// Separate sources keep their own references. Choose a safe instruction
+/// for this response even if the failed source's position has changed.
+#[derive(Default)]
+struct Sources {
+    rows: Vec<Value>,
+    feed_settings: bool,
+}
+
+impl Sources {
+    fn append(&mut self, items: Vec<Value>, origin: &str, managed: bool) {
+        let mut outlook = 0;
+        for mut row in items {
+            if row["kind"] == "outlook" {
+                outlook += 1;
+                if managed {
+                    self.feed_settings |= outlook > 1;
+                } else {
+                    self.feed_settings |=
+                        row["auth"] == "device" && row["token"] != DEFAULT_OUTLOOK;
+                }
+            }
+            row["origin"] = json!(origin);
+            self.rows.push(row);
+        }
+    }
+}
+
 /// `evidence.sources_list()`: the owner's sources, then each plugin's.
-fn sources(ctx: &Context, repo: &Path) -> Option<Vec<Value>> {
-    let mine = |mut row: Value, origin: &str| {
-        row["origin"] = json!(origin);
-        row
-    };
-    let mut out = Vec::new();
+fn sources(ctx: &Context, repo: &Path) -> Option<Sources> {
+    let mut out = Sources::default();
     for (file, key) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
-        out.extend(
-            rows(ctx, &ctx.root.join(file), key, true)?
-                .into_iter()
-                .map(|row| mine(row, "user")),
+        out.append(
+            rows(ctx, &ctx.root.join(file), key, true)?,
+            "user",
+            key == "connectors",
         );
     }
     let files: Vec<(String, PathBuf)> =
         careerbrew_tutor::engine::resources(&ctx.root, repo, "evidence_sources").ok()?;
     for (origin, path) in files {
         for key in ["sources", "connectors"] {
-            out.extend(
-                rows(ctx, &path, key, false)?
-                    .into_iter()
-                    .map(|row| mine(row, &origin)),
-            );
+            out.append(rows(ctx, &path, key, false)?, &origin, false);
         }
     }
     Some(out)
@@ -181,55 +205,87 @@ fn single_outlook(ctx: &Context, configured: &[Value]) -> bool {
     graph_devices(ctx).is_some_and(|devices| devices.iter().all(|(_, token)| token == reference))
 }
 
-fn outlook_reminder(ctx: &Context, configured: &[Value]) -> Option<(&'static str, J)> {
+#[derive(Clone, Copy)]
+enum OutlookStep {
+    Default,
+    Feed,
+    Account(&'static str),
+}
+
+impl OutlookStep {
+    fn field(self) -> (&'static str, J) {
+        match self {
+            Self::Default => ("outlook_reconnect", J::Bool(true)),
+            Self::Feed => ("outlook_setup", json::s("feed")),
+            Self::Account(kind) => ("outlook_setup", json::s(kind)),
+        }
+    }
+}
+
+fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> {
     let feed = configured
+        .rows
         .iter()
         .any(|s| s["kind"] == "outlook" && s["auth"] == "device");
     let devices = graph_devices(ctx).unwrap_or_default();
+    if feed && configured.feed_settings {
+        return Some(if devices.is_empty() {
+            OutlookStep::Feed
+        } else {
+            OutlookStep::Account("connections")
+        });
+    }
     // The terminal command saves the default reference. A separate Graph
     // account keeps its original reference even after that command succeeds.
-    if let Some((kind, _)) = devices
-        .iter()
-        .find(|(_, token)| token != "keychain:careerbrew.outlook.refresh")
-    {
+    if let Some((kind, _)) = devices.iter().find(|(_, token)| token != DEFAULT_OUTLOOK) {
         let target = if feed || devices.iter().any(|(other, _)| other != kind) {
             "connections"
         } else {
             *kind
         };
-        return Some(("outlook_setup", json::s(target)));
+        return Some(OutlookStep::Account(target));
     }
-    (feed || !devices.is_empty()).then_some(("outlook_reconnect", J::Bool(true)))
+    (feed || !devices.is_empty()).then_some(OutlookStep::Default)
 }
 
-pub(crate) fn today_outlook(ctx: &Context) -> Option<(&'static str, J)> {
-    if outlook_status(ctx) != Some(true) {
+pub(crate) fn today_outlook(ctx: &Context, errors: &[String]) -> Option<(&'static str, J)> {
+    // A later successful refresh can clear the flag in the same plan.
+    let failed = errors
+        .iter()
+        .any(|e| e == careerbrew_day::meetings::RECONNECT);
+    if !failed && outlook_status(ctx) != Some(true) {
         return None;
     }
     let configured = sources(ctx, &careerbrew_vault::checkout::root()).unwrap_or_default();
-    outlook_reminder(ctx, &configured)
+    outlook_reminder(ctx, &configured).map(OutlookStep::field)
 }
 
-pub(crate) fn reconcile_outlook(
+pub(crate) fn reconcile_feed(
+    ctx: &Context,
+    unread: &mut [careerbrew_feed::unread::Unread],
+) -> bool {
+    if !unread
+        .iter()
+        .any(|row| row.kind == "outlook" && row.repair() == Some("careerbrew connect outlook"))
+    {
+        return false;
+    }
+    let Some(configured) = sources(ctx, &careerbrew_vault::checkout::root()) else {
+        return true;
+    };
+    reconcile_outlook(ctx, outlook_status(ctx), &configured.rows, unread);
+    configured.feed_settings
+}
+
+fn reconcile_outlook(
     ctx: &Context,
     status: Option<bool>,
-    configured: Option<&[Value]>,
+    configured: &[Value],
     unread: &mut [careerbrew_feed::unread::Unread],
 ) {
     if !unread.iter().any(|row| row.outlook_sign_in()) {
         return;
     }
-    let loaded;
-    let configured = match configured {
-        Some(rows) => rows,
-        None => {
-            let Some(rows) = sources(ctx, &careerbrew_vault::checkout::root()) else {
-                return;
-            };
-            loaded = rows;
-            &loaded
-        }
-    };
     let removed = !configured
         .iter()
         .any(|source| source["kind"] == "outlook" && source["origin"] == "user");
@@ -331,24 +387,24 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     };
     let mut unread = crate::views::unread_sources(ctx);
     let configured = sources(ctx, &repo)?;
-    reconcile_outlook(ctx, outlook, Some(&configured), &mut unread);
+    reconcile_outlook(ctx, outlook, &configured.rows, &mut unread);
     let slot = |source: &Value| format!("{}/{}", source["origin"], source["kind"]);
     let mut counts = BTreeMap::<String, usize>::new();
-    for source in &configured {
+    for source in &configured.rows {
         *counts.entry(slot(source)).or_default() += 1;
     }
     let mut places = BTreeMap::<String, usize>::new();
     let reminder = reconnect
         .then(|| outlook_reminder(ctx, &configured))
         .flatten();
-    let default_sign_in = matches!(reminder, Some(("outlook_reconnect", _)));
+    let feed_step = matches!(reminder, Some(OutlookStep::Default | OutlookStep::Feed));
     // A shared flag cannot mark an unrelated connector unready. Its own
     // saved pull or missing credential can still identify the failed row.
-    let specific = default_sign_in && single_outlook(ctx, &configured);
+    let specific = feed_step && single_outlook(ctx, &configured.rows);
     let mut instructed = false;
     let mut first_device = None;
     let mut states = Vec::new();
-    for source in configured {
+    for source in configured.rows {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
             let mut state = connectors::status_with(&source, &secrets, specific).ok()?;
             // The last pull could not read it, or not all of it (#3332).
@@ -368,16 +424,22 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
             {
                 if instructed {
                     state["steps"][0] = json!("Use the Outlook sign-in step above.");
+                } else if configured.feed_settings {
+                    state["steps"][0] = json!(FEED_SIGN_IN);
                 }
                 instructed = true;
             }
             if let Some((row, mut step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
                 // Keep the explanation and date even when the command already appears.
                 if row.kind == "outlook" && row.repair() == Some("careerbrew connect outlook") {
-                    if instructed {
+                    if instructed || configured.feed_settings {
                         step = step
                             .trim_end_matches(" Run: careerbrew connect outlook")
                             .to_owned();
+                        if !instructed {
+                            step.push(' ');
+                            step.push_str(FEED_SIGN_IN);
+                        }
                     }
                     instructed = true;
                 }
@@ -395,11 +457,14 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     }
     // Older panels render only connector steps. Give them the shared
     // instruction once without marking a particular connection as broken.
-    if default_sign_in && !instructed {
+    if feed_step && !instructed {
         if let Some(index) = first_device {
-            states[index]["steps"].as_array_mut()?.push(json!(
+            let step = if configured.feed_settings {
+                FEED_SIGN_IN
+            } else {
                 "One Outlook connection needs sign-in. Run `careerbrew connect outlook` in your terminal."
-            ));
+            };
+            states[index]["steps"].as_array_mut()?.push(json!(step));
             instructed = true;
         }
     }
@@ -424,8 +489,9 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         ("policy", json::keys_first(to_j(&policy)?, POLICY_KEYS)),
         ("connectors", J::List(states)),
     ];
-    if let Some(step) = reminder.filter(|_| !instructed) {
-        fields.push(step);
+    // A feed repair cannot renew a separate mailbox or calendar.
+    if let Some(step) = reminder.filter(|_| !instructed || !feed_step) {
+        fields.push(step.field());
     }
     if let Some(warning) = budget_warning(ctx) {
         fields.push(("budget_warning", json::s(warning)));

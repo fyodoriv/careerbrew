@@ -215,3 +215,16 @@ it("keeps both failed Outlook feeds and shows one repair across the view", () =>
   expect(screen.getAllByText(/could not be read since/)).toHaveLength(2);
   expect(screen.queryByText(/careerbrew connect outlook/)).toBeNull();
 });
+
+it("keeps the two feed failures with one safe settings instruction", () => {
+  const sources = ["outlook connector", "outlook connector 2"].map((name, index) => ({
+    ...current.sources[0], name, health: "error" as const,
+    note: "could not be read since day " + (index + 1) + ". Renew the failed Outlook sign-in in your work feed settings.",
+  }));
+  const data: FeedHealth = { ...current, status: "error", reason: "connector-gap", sources };
+  const { rerender } = render(<FeedHealthNotice data={data} />);
+  expect(screen.getAllByText(/work feed settings/)).toHaveLength(1);
+  rerender(<FeedHealthNotice data={data} outlookStepShown="feed" />);
+  expect(screen.getAllByText(/could not be read since/)).toHaveLength(2);
+  expect(screen.queryByText(/work feed settings/)).toBeNull();
+});

@@ -40,20 +40,26 @@ function RepairRequest({ status, missingFile }: { status: SourceHealthStatus; mi
 
 // Keep each failure on screen. Share the command with the first visible
 // Outlook failure unless Today already shows the step above this notice.
-function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean) {
+function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean | "feed") {
   const command = " Run `careerbrew connect outlook`.";
-  let shown = outlookStepShown;
+  const settings = " Renew the failed Outlook sign-in in your work feed settings.";
+  let shown = outlookStepShown === true;
+  let feedShown = outlookStepShown === "feed";
   return sources.slice(0, 4).map(source => {
     let text = source.note ?? sourceDescription(source);
     if (source.name.startsWith("outlook connector") && text.endsWith(command)) {
       if (shown) text = text.slice(0, -command.length);
       shown = true;
     }
+    if (source.name.startsWith("outlook connector") && text.endsWith(settings)) {
+      if (feedShown) text = text.slice(0, -settings.length);
+      feedShown = true;
+    }
     return <li key={source.name}>{source.name}: {text}</li>;
   });
 }
 
-export function FeedHealthNotice({ data, loading = false, error = null, onRetry, outlookStepShown = false }: { data: FeedHealth | null; outlookStepShown?: boolean; loading?: boolean; error?: string | null; onRetry?: () => void }) {
+export function FeedHealthNotice({ data, loading = false, error = null, onRetry, outlookStepShown = false }: { data: FeedHealth | null; outlookStepShown?: boolean | "feed"; loading?: boolean; error?: string | null; onRetry?: () => void }) {
   const valid = data && data.version === 1 ? data : null;
   const message = error?.startsWith("This view is not available here:") ? `${error}. Fix: check the machine role in Setup.` : error;
   const failure = message && <BlockError label="work source health" error={message.replace(".. Fix:", ". Fix:")}

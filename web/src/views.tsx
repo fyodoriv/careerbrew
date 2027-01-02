@@ -659,6 +659,9 @@ function usageNotice(warning?: BudgetWarning | null) {
 }
 
 function OutlookStep({ source }: { source?: Today["outlook_setup"] }) {
+  if (source === "feed") {
+    return <p>Renew the failed Outlook sign-in in your work feed settings.</p>;
+  }
   if (source === "connections") {
     return <p>Check which Outlook connection failed. Renew its sign-in in the settings for that mailbox, calendar or work feed. Then retry the read.</p>;
   }
@@ -724,7 +727,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
           Run <code>careerbrew day watch status</code> in the terminal to see why.
         </p>
       )}
-      <FeedHealthNotice outlookStepShown={outlook && !q.data?.outlook_setup} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
+      <FeedHealthNotice outlookStepShown={q.data?.outlook_setup === "feed" ? "feed" : outlook && !q.data?.outlook_setup} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
     </>
   );
   return (

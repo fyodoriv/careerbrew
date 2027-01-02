@@ -794,7 +794,10 @@ pub(crate) fn unread_sources(ctx: &Context) -> Vec<Unread> {
 
 /// Puts each unread connector source into the health list (#3332). With none,
 /// the answer is the same as without this step.
-fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
+fn name_unread(health: J, unread: &[Unread], feed_settings: bool) -> Option<J> {
+    let separate = |row: &Unread| {
+        feed_settings && row.kind == "outlook" && row.repair() == Some("careerbrew connect outlook")
+    };
     if unread.is_empty() {
         return Some(health);
     }
@@ -818,7 +821,11 @@ fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
     if unused || text(&fields, "status").as_deref() == Some("healthy") {
         set(&mut fields, "status", J::Str("error".into()));
         set(&mut fields, "reason", J::Str("connector-gap".into()));
-        let mut repairs: Vec<&str> = unread.iter().filter_map(Unread::repair).collect();
+        let mut repairs: Vec<&str> = unread
+            .iter()
+            .filter(|row| !separate(row))
+            .filter_map(Unread::repair)
+            .collect();
         if repairs.is_empty() {
             repairs.push("careerbrew work feed pull");
         }
@@ -831,6 +838,14 @@ fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
     };
     // The page shows the first rows, so these go first. No other row changes.
     let added = unread.iter().map(|source| {
+        let mut note = source.health_note();
+        if separate(source) {
+            note = note
+                .trim_end_matches(" Run `careerbrew connect outlook`.")
+                .to_owned();
+            note.push(' ');
+            note.push_str(crate::setup_views::FEED_SIGN_IN);
+        }
         J::Obj(vec![
             ("name".into(), J::Str(source.name())),
             ("required".into(), J::Bool(false)),
@@ -839,7 +854,7 @@ fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
             ("checked_at".into(), J::Null),
             ("age_seconds".into(), J::Null),
             ("max_age_minutes".into(), J::Int(0)),
-            ("note".into(), J::Str(source.health_note())),
+            ("note".into(), J::Str(note)),
         ])
     });
     rows.splice(0..0, added);
@@ -850,11 +865,8 @@ fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
 /// the last pull could not read.
 pub fn feed_health_get(ctx: &Context) -> Option<J> {
     let mut unread = unread_sources(ctx);
-    if unread.iter().any(Unread::outlook_sign_in) {
-        let outlook = crate::setup_views::outlook_status(ctx);
-        crate::setup_views::reconcile_outlook(ctx, outlook, None, &mut unread);
-    }
-    name_unread(source_health(ctx)?, &unread)
+    let feed_settings = crate::setup_views::reconcile_feed(ctx, &mut unread);
+    name_unread(source_health(ctx)?, &unread, feed_settings)
 }
 
 /// rust-14, `health.snapshot` with no live source
