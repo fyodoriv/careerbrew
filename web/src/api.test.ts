@@ -29,6 +29,12 @@ describe("sign-in across restarts (issue #141)", () => {
     await expect(api.changedInterviews()).resolves.toEqual([]);
   });
 
+  it("keeps only the company and link target", async () => {
+    const link = { name: "Meadow Labs", target: "meadow" };
+    vi.stubGlobal("fetch", reply(200, { changed: [{ ...link, reason: "Private" }], companies: [] }));
+    await expect(api.changedInterviews()).resolves.toEqual([link]);
+  });
+
   it("rejects malformed reminder data", async () => {
     for (const changed of ["not a list", [false], [{ name: "Synthetic", target: [] }]]) {
       vi.stubGlobal("fetch", reply(200, { changed }));

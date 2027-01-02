@@ -649,18 +649,17 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
 function InterviewChanges() {
   const { data, error } = useData(api.changedInterviews);
   if (error) return <p className="callout" role="status">Could not check interview changes. Reopen Today to try again.</p>;
-  const names = data?.changed;
-  if (!names?.length) return null;
-  const link = (name: string) => `#/interviews/${encodeURIComponent(name)}`;
+  if (!data?.length) return null;
+  const link = (target: string) => `#/interviews/${encodeURIComponent(target)}`;
   return (
     <aside aria-label="Interview changes" className="callout callout-warn wrap-anywhere">
-      {names.length === 1 ? (
-        <a href={link(names[0])}>Review the updated interview process for {names[0]}</a>
+      {data.length === 1 ? (
+        <a href={link(data[0].target)}>Review the updated interview process for {data[0].name}</a>
       ) : (
         <details>
-          <summary>Review interview changes at {names.length} companies</summary>
+          <summary>Review interview changes at {data.length} companies</summary>
           <ul className="list">
-            {names.map(name => <li key={name}><a href={link(name)}>{name}</a></li>)}
+            {data.map(({ name, target }) => <li key={target}><a href={link(target)}>{name}</a></li>)}
           </ul>
         </details>
       )}

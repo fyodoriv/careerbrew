@@ -333,7 +333,7 @@ fn changed_interviews(state: &State, data: &Path) {
         row["event"] == "web.api"
             && row["route"] == "interviews"
             && row["status"] == "error"
-            && row["error"] == "ValueError"
+            && row["error"] == "valueerror"
     }));
     assert!(!log.contains("Meadow Labs"));
 

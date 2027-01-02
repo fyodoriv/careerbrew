@@ -8,7 +8,7 @@ test("US-31: a loop whose process changed says so", async ({ page }) => {
 });
 
 test("US-31: one review link on a personal Today page", async ({ page }) => {
-  await page.route(/\/api\/interviews\?changed=1$/, route => route.fulfill({ json: { changed: ["Meadow Labs"] } }));
+  await page.route(/\/api\/interviews\?changed=1$/, route => route.fulfill({ json: { changed: [{ name: "Meadow Labs", target: "meadow" }] } }));
   await open(page, "today");
   await shot(page.getByRole("complementary", { name: "Interview changes" }), "review-interview");
 });
