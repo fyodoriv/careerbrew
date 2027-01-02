@@ -91,6 +91,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Repeat the two commands above. Include 18.09 of 20.10, 9.27 of 10.30 and a cent below each. Leave both views open through a change or expiry. Check a linked parent and a linked file. Require four correct decimal decisions, zero obsolete warnings after the first successful poll and zero reads through a link. Stop at one miss, one extra startup request or one escaped read. See the [freshness rule](../crates/workday/src/budget.rs) and [directory reads](../crates/reports/src/sink/file.rs).
 
+**Recovery hypothesis.** An old feed error can repeat the current Outlook step. The last pull can also predate a new sign-in. An unchanged file stamp can hide a change to a link. Matching the saved repair to the current Outlook state and distinguishing a linked path in the refresh version should keep the panel current.
+
+**Measurement and thresholds.** Use the same hosted commands. Leave Setup open after a simulated device sign-in with an unread Outlook source. Replace the budget record or its parent with a link to the same object. Require one reconnect instruction per view before recovery, zero after recovery and no budget warning at the next poll for either link. Stop on one duplicate, one missed current sign-in failure or one stale warning. Keep the last pull visible until a new pull succeeds. See [unread sources](../crates/feed/src/unread.rs) and the [refresh version](../crates/web/src/version.rs).
+
 ### A watcher update on Today (US-30)
 
 **Hypothesis.** A failed watcher update can leave the old code running without a warning on Today.
