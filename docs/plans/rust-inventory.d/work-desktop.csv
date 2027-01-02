@@ -15,3 +15,4 @@ web/src/disclosure.tsx,keep-ui,,Single work panel navigation and integration che
 web/src/nav.test.tsx,keep-ui,,Single work panel navigation and integration checks
 web/src/nav.tsx,keep-ui,,Single work panel navigation and integration checks
 web/visual/us-124-work-panel.spec.ts,keep-ui,,First desktop visit with a nested worker waiting for the owner
+web/visual/us-30-hot-reload.spec.ts,keep-ui,,Today shows one warning after a watcher update fails

@@ -645,7 +645,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
 }
 
 // Issue #146: decisions, the next step and workers, the plan, then the log (VIEW_BLOCKS in order.ts).
-export function TodayView({ liveStale = false }: { liveStale?: boolean } = {}) {
+export function TodayView({ liveStale = false, watchReloadFailed = false }: { liveStale?: boolean; watchReloadFailed?: boolean } = {}) {
   const [state] = useHashState();
   const focusUpdate = state.update === "draft";
   const health = useFeedHealth();
@@ -653,7 +653,17 @@ export function TodayView({ liveStale = false }: { liveStale?: boolean } = {}) {
   const day = useDayLog();
   // The desktop panel (US-124) folds the decisions to previews, so the workers show on its first screen.
   const panel = !!capturePanel();
-  const sourceStatus = <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />;
+  const sourceStatus = (
+    <>
+      {watchReloadFailed && (
+        <p className="callout callout-warn" role="status">
+          <strong>The day watcher could not update.</strong>{" "}
+          Run <code>careerbrew day watch status</code> in the terminal to see why.
+        </p>
+      )}
+      <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
+    </>
+  );
   return (
     <div className="stack">
       {!panel && sourceStatus}

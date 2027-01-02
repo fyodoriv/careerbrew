@@ -71,6 +71,63 @@ On Today, Copy update and the PM box share one day log. A first visit shows no r
 
 The Goals date picker starts at today in the configured time zone for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
+### A watcher update on Today (US-30)
+
+**Hypothesis.** A failed watcher update can leave the old code running without a warning on Today.
+The watcher records the failure in `day/watch.json`, which the live version correctly skips on idle cycles.
+Reporting just the failure on the existing change poll should show one warning without reloading the draft.
+
+**Measurement.** On the branch run `gh workflow run ci.yml --ref <branch> -f part=batch -f parts="checks native"`
+and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-30-hot-reload us-35-web-app"`.
+Exercise a failed reload, a repeated poll and recovery with a draft in the 360 by 780 panel.
+
+**Success.** One warning by the first successful poll after failure, zero after recovery,
+zero private error strings in the response, zero changed drafts and zero view refreshes due to idle watcher writes.
+The waiting worker remains visible with all three decision lists folded.
+
+**Pivot.** If any warning repeats, an edit changes, or one idle cycle refreshes the views, separate the notice from view invalidation.
+Keep the CLI status and the existing updater intact.
+
+**Anchor.** [US-30](user-stories.md#us-30-update-careerbrews-code-while-it-runs), the idle watcher check in
+[US-64](../tests/e2e/us-64-fast-views.sh) and the crowded panel check in [US-124](../web/e2e/work-panel.spec.ts).
+
+The signed-in browser page sends `X-Careerbrew-Watcher: 1` on the usual `/api/changes` poll.
+Older clients still get only the version. Their requests skip the watcher read.
+The field `watch_reload_failed` is true after a failed reload, false after a healthy read and null for an absent or unreadable file.
+The panel and `careerbrew day watch status` check the same state, process ID, reload count and last cycle.
+A damaged field such as a list in the reload count makes the result unknown. Optional fields from older watchers can be absent.
+An unknown result leaves the last confirmed status in place. A new page starts quietly. The error text stays on the machine.
+Today shows one warning below Work sessions in the panel. Run `careerbrew day watch status` in a terminal for the reason.
+The page keeps the warning through a network outage and clears it on the next healthy result or at sign-out.
+Watcher writes alone do not change the view version or reload a draft.
+
+The original browser check found zero warnings where it expected one.
+The [panel check](../web/e2e/work-panel.spec.ts) kept the worker visible and the draft intact through failure and recovery.
+
+#### Keep older change checks stable (US-30)
+
+**Hypothesis.** Including watcher state in every reply changes the answer for older clients on idle cycles. Letting the panel request the field should keep those replies stable and still show the warning.
+
+**Measurement.** Run the US-30 checks above and the full pull request gate. Compare signed-in replies with and without the panel header as the watcher fails and recovers.
+
+**Success.** Zero byte changes for older clients, zero changes to the three recorded replies and one panel warning until recovery.
+
+**Pivot.** If one older reply changes or the panel misses one failure, trace the request headers and response before changing the contract.
+
+**Anchor.** The [view version check](../crates/cbcli/tests/rows_map_2088_view_versions.rs) and the [recorded replies](../xtask/tests/support/web_answers.rs).
+
+#### An unreadable watcher result (US-30)
+
+**Hypothesis.** A failed read currently looks like a successful reload. A distinct unknown result should keep a confirmed warning visible without alarming a page that has no result yet.
+
+**Measurement.** Repeat the US-30 commands above. On a disposable panel fail a reload, damage the status file for one poll, then restore it. Check the authenticated poll through a real rejected update with a draft open.
+
+**Success.** One warning across a failed reload, an unreadable result and a network outage. Zero warnings on a new page without a known failure, after sign-out or after confirmed recovery. Zero lost drafts and zero raw reasons.
+
+**Pivot.** If a single unknown result clears a confirmed failure or opens a new warning, revise how the page tracks the last readable result.
+
+**Anchor.** The [change poll](../crates/web/src/server.rs) and the existing [watcher update story](../tests/e2e/us-30-hot-reload.sh).
+
 ### Today refresh regression (#1032)
 
 Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
@@ -266,6 +323,14 @@ The generated `day.start` repair form has a real-effect test in `web/e2e/mcp-rep
 `browser_story` also gives each story a Playwright compile cache of its own (`PWTEST_CACHE_DIR` in the story's temp folder). Playwright 1.59 writes each cache entry in place. Before this, a run that started beside another one on a cold cache (a fresh worktree, or a changed spec) could read an entry while it was still empty. That spec then listed 0 tests, with exit 0 and no error. A config read empty stopped the list with a `TypeError`. A story that counts its tests uses `pw_total <test dir> [args]` (`tests/e2e/lib.sh`). It fails and shows the list, stderr included, when the list leaves out any spec file in that folder. Playwright 1.62 fixed this upstream (microsoft/playwright#41739). After an upgrade, `test_a_spec_read_back_empty_from_the_compile_cache_fails_the_count_by_name` (`xtask/tests/story_controls.rs`) fails and says to remove the per-story cache.
 
 The PM draft reload story waits for the matching save response and a fresh Day log before checking the saved text. Its controlled delay proves the reload does not outrun that test save; it does not promise that arbitrary navigation waits for a save.
+
+**Today filter stability (US-72).** Signing in opens Today and can read the seeded inbox before a filter test supplies its rows. Clicking the current tab can keep that first answer.
+
+- **Hypothesis.** Supplying the 14 suggestions before sign-in should make the filter independent of the first request's timing.
+- **Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites=us-72-every-control` and the full pull request gate. Check the [project filter case](../web/e2e/inbox.spec.ts) in both.
+- **Success.** Both runs show all four options with counts 14, 6, 5 and 3. Zero timeouts and no retries or longer waits.
+- **Pivot.** On one miss, capture which inbox response arrived first and check the view cache before changing any assertion.
+- **Anchor.** The [sign-in route](../web/src/api.ts) opens Today by default.
 
 The gate runs the functional Playwright suite in the two US-72 stories.
 `tests/e2e/us-72-every-control.sh` and `tests/e2e/us-72-more-controls.sh`

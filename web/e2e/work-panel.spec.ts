@@ -1,3 +1,4 @@
+import { renameSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { NOW, TOKEN } from "../playwright.config";
 
@@ -61,6 +62,19 @@ test("US-117 jobs_tab_first: next actions and pipeline are on Jobs, the rest is 
 });
 
 test("US-124 work_page_needs_you_first: many decisions fold to previews and a waiting worker stays on the first screen", async ({ page }) => {
+  // US-30 also runs this case with its own live watcher and signed-in server.
+  // Its two staged replacements belong to the shell story's scratch folder.
+  const watcher = process.env.CAREERBREW_US30_BIN;
+  const port = process.env.CAREERBREW_US30_PORT;
+  let failed = false;
+  if (watcher || port) {
+    expect(watcher).toMatch(/\/careerbrew-e2e\.[a-zA-Z0-9]+\/bin\/careerbrew-native$/);
+    expect(port).toMatch(/^\d+$/);
+  } else {
+    await page.route("**/api/changes", route => route.fulfill({ json: {
+      version: "same", watch_reload_failed: failed,
+    } }));
+  }
   const sent: string[] = [];
   page.on("request", req => {
     const path = new URL(req.url()).pathname;
@@ -80,7 +94,15 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
     { key: project, label: "Plan release", attention: "working" },
     { key: worker, parent: project, label: "Check release", attention: "now", host: "orca" },
   ] } }));
-  await page.goto(`/?panel=${windowKey}#/today&token=${TOKEN}`);
+  const origin = port ? `http://127.0.0.1:${port}` : "";
+  const nextWatcherResult = async () => {
+    const response = await page.waitForResponse("**/api/changes");
+    expect(response.status()).toBe(200);
+    return (await response.json() as { watch_reload_failed?: boolean | null }).watch_reload_failed;
+  };
+  const initial = nextWatcherResult();
+  await page.goto(`${origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+  expect(await initial).toBe(false);
 
   const block = (title: string) => page.locator("details.decision").filter({ has: page.locator("summary", { hasText: title }) });
   const asked = block("Open asks (25)");
@@ -114,6 +136,31 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
   await page.keyboard.press("Space");
   await expect(answer).toBeHidden();
   await page.keyboard.press("Enter");
+  await expect(answer).toHaveValue("A synthetic draft");
+
+  // US-30: only the watcher status changes. Keep the open question and its edits.
+  const warning = page.getByRole("status").filter({ hasText: "The day watcher could not update" });
+  await expect(warning).toHaveCount(0);
+  const poll = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  if (watcher) renameSync(watcher + ".reject", watcher);
+  failed = true;
+  await poll();
+  await expect(warning).toHaveCount(1);
+  await expect(warning).toContainText("careerbrew day watch status");
+  await expect(answer).toHaveValue("A synthetic draft");
+  await summary.click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(sessions.getByRole("listitem").filter({ hasText: "Needs you" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const repeat = nextWatcherResult();
+  await poll();
+  expect(await repeat).toBe(true);
+  await expect(warning).toHaveCount(1);
+  if (watcher) renameSync(watcher + ".restore", watcher);
+  failed = false;
+  await poll();
+  await expect(warning).toHaveCount(0);
+  await summary.click();
   await expect(answer).toHaveValue("A synthetic draft");
 
   // A link to a page of a list opens its block.

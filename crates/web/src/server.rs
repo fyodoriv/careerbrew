@@ -1084,7 +1084,7 @@ impl State {
         }
     }
 
-    fn native_get(&self, path: &str) -> Option<J> {
+    fn native_get(&self, path: &str, req: Option<&Request>) -> Option<J> {
         match path {
             // Python's answer: the server is up and takes this token.
             "/api/ping" => Some(json::obj(vec![
@@ -1097,10 +1097,21 @@ impl State {
             "/api/checks" => checks_get(self.root()),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
-            "/api/changes" => Some(json::obj(vec![(
-                "version",
-                json::s(version::files_version(self.root(), version::CHANGE_DIRS)),
-            )])),
+            // Watcher heartbeats must not invalidate the open views (US-64).
+            "/api/changes" => {
+                let mut fields = vec![(
+                    "version",
+                    json::s(version::files_version(self.root(), version::CHANGE_DIRS)),
+                )];
+                // Existing clients compare the entire reply. Only the panel asks for this field.
+                if req.and_then(|r| r.header("X-Careerbrew-Watcher")) == Some("1") {
+                    fields.push((
+                        "watch_reload_failed",
+                        crate::watch_acts::reload_failed(&self.ctx).map_or(J::Null, J::Bool),
+                    ));
+                }
+                Some(json::obj(fields))
+            }
             "/api/tab-key" => Some(json::obj(vec![(
                 "key",
                 if token::tab_cache_on(&self.ctx) {
@@ -1149,7 +1160,7 @@ impl State {
             "/api/setup" => crate::setup_views::setup(&self.ctx)
                 .or_else(|| stopped(crate::setup_views::BAD_SETUP)),
             "/api/config" => self
-                .native_get(path)
+                .native_get(path, None)
                 .map(Ok)
                 .or_else(|| stopped(crate::views::BAD_SETTINGS)),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
@@ -1164,7 +1175,7 @@ impl State {
             "/api/review" => crate::tutor_views::repo(&self.dist)
                 .and_then(|repo| once(|| crate::review_view::read(&self.ctx, &repo)))
                 .or_else(|| stopped(crate::review_view::BAD_REVIEW)),
-            _ => self.native_get(path).map(Ok),
+            _ => self.native_get(path, None).map(Ok),
         }
     }
 
@@ -1429,7 +1440,9 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                             }
                         }
                     }
-                    Some(Native) => Some(self.native_get(&path).expect("native GET route")),
+                    Some(Native) => {
+                        Some(self.native_get(&path, Some(req)).expect("native GET route"))
+                    }
                     Some(Ported(step)) => {
                         if let Some(view) = crate::response_cache::View::from_path(&path) {
                             let target = req.target.split('#').next().unwrap_or(&req.target);

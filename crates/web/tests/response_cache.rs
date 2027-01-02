@@ -23,7 +23,16 @@ fn copy(from: &Path, to: &Path) {
 
 /// The status, the cache header and the body of one request.
 fn ask(state: &State, method: &str, target: &str) -> (u16, Option<String>, String) {
-    let request = Request {
+    ask_with_watch(state, method, target, false)
+}
+
+fn ask_with_watch(
+    state: &State,
+    method: &str,
+    target: &str,
+    watch: bool,
+) -> (u16, Option<String>, String) {
+    let mut request = Request {
         method: method.into(),
         target: target.into(),
         headers: vec![
@@ -32,6 +41,11 @@ fn ask(state: &State, method: &str, target: &str) -> (u16, Option<String>, Strin
         ],
         http09: false,
     };
+    if watch {
+        request
+            .headers
+            .push(("X-Careerbrew-Watcher".into(), "1".into()));
+    }
     let Outcome::Answer(answer) = state.handle(&request, b"") else {
         panic!("{method} {target} was forwarded");
     };
@@ -155,6 +169,59 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     assert_eq!((status, header), (400, None));
     assert_eq!(get("/api/overview").1, None);
     assert_eq!(get("/api/changes").1, None);
+
+    // US-30: a watcher failure changes one bit, never the view version or the draft.
+    let watch = data.join("day/watch.json");
+    let original = version();
+    let poll = || {
+        // Legacy callers compare the entire answer, even on idle cycles.
+        assert_eq!(version(), original);
+        let body = ask_with_watch(&state, "GET", "/api/changes", true).2;
+        let mut answer: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let flag = answer
+            .as_object_mut()
+            .unwrap()
+            .remove("watch_reload_failed")
+            .unwrap();
+        assert_eq!(
+            answer,
+            serde_json::from_str::<serde_json::Value>(&original).unwrap()
+        );
+        flag
+    };
+    fs::write(&watch, r#"{"state":"on","reloads":1}"#).unwrap();
+    assert_eq!(poll(), false);
+    fs::write(&watch, r#"{"reload_error":"synthetic private reason"}"#).unwrap();
+    assert_eq!(poll(), true);
+    assert_eq!(poll(), true);
+    let unknown = serde_json::Value::Null;
+    for state in [
+        "{",
+        "[]",
+        r#"{"version":"bad"}"#,
+        r#"{"reload_error":[]}"#,
+        r#"{"state":"paused","reloads":[],"reload_error":null}"#,
+        r#"{"reloads":-1}"#,
+        r#"{"pid":"unknown"}"#,
+        r#"{"state":"broken"}"#,
+        r#"{"last_cycle":[]}"#,
+        r#"{"last_cycle":{"at":"bad"}}"#,
+        r#"{"last_cycle":{"cpu_ms":[]}}"#,
+    ] {
+        fs::write(&watch, state).unwrap();
+        assert_eq!(poll(), unknown, "{state}");
+    }
+    for state in [
+        r#"{"reload_error":null}"#,
+        r#"{"reloads":2}"#,
+        r#"{"state":"paused","version":1}"#,
+        r#"{"state":"off","pid":null,"last_cycle":null}"#,
+    ] {
+        fs::write(&watch, state).unwrap();
+        assert_eq!(poll(), false, "{state}");
+    }
+    fs::remove_file(watch).unwrap();
+    assert_eq!(poll(), unknown);
 
     // The events name the route and the cache use.
     let log = fs::read_to_string(data.join("logs/events.jsonl")).unwrap();

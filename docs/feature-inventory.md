@@ -251,6 +251,7 @@ fetched notes in the project's memory or the nearest parent's memory.
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
 
 After a restart, choose **Resume** in Setup to start a paused watcher again. If no watcher is running, `careerbrew day watch resume` exits 1 and keeps the checkpoint. Run `careerbrew day watch on` to start it. A quiet cycle catches up a daily log that is older than its saved results.
+Today warns once if the watcher could not update. Run `careerbrew day watch status` for the reason. The warning clears after a successful reload.
 On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
 
 **Setup (3/5)** — Repositories or approved work sources and watcher setup.
@@ -259,7 +260,7 @@ If a linked day folder holds a sealed results log, restore the original
 key before reading it. Neither the results reader nor watcher status creates a key to read the log.
 A dated count of plaintext results works even when linked settings need a key.
 
-- **Panel** — Menu (work evidence); new results on Today
+- **Panel** — Menu (work evidence) and Today (new results and update warnings)
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 `work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
 `work proofs list --one-to-one` shows the manager-review predictions and their misses; off by default ([how](proofs.md#predict-a-one-to-one)).

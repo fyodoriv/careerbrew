@@ -557,16 +557,17 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 - **Host contract**: dual-host-shared-memory
 - **Mode**: platform
-- **Panel**: None (background update)
+- **Panel**: Today
 - **As** a user or an agent improving careerbrew, **I want** updates to take effect while the panel and watcher run, **so that** improvements land with nothing lost.
 - **Acceptance criteria**:
-  - Given an update while the panel is open, when the new code starts, then the same single panel reconnects, drafts stay unchanged, and a failed update shows once on Today. (**Not shipped** on Today: a failed watcher reload shows as a desktop notification and in `careerbrew day watch status`.)
+  - Given an update while the panel is open, when the new code starts, then the same single panel reconnects and drafts stay unchanged.
+  - Given a failed watcher reload, when the panel next checks for changes, then Today shows one warning with `careerbrew day watch status`. Repeated failures, a damaged status file and connection loss keep that warning. A confirmed recovery clears it. The open draft stays unchanged.
   - Given a running watcher, when an update replaces the executable, then between cycles it checks the new executable for watcher support, re-executes in place (same pid), and keeps its state, pause, lock, and results.
   - Given an update that fails the check, the previous watcher keeps collecting results and reports the failure in `careerbrew day watch status`.
   - Given `careerbrew day watch reload`, when the watcher reaches a safe point, then it loads the current code.
 - **Metric**: `watcher_cpu_ms` in `careerbrew review` (reloads must not raise the cost per cycle). **Target**: < 500.
 - **Skill**: `skills/careerbrew-day-watch`
-- **Web views**: none
+- **Web views**: Today
 
 | Case | Test | Log event |
 |---|---|---|
