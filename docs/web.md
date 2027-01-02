@@ -109,6 +109,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Run the same hosted checks and US-37. On both Today and Setup require zero reconnect steps after the last device is removed with a stale flag. For a separate calendar or mailbox, show one instruction for that account, zero default sign-in commands and zero reference names. Verify the instruction clears on a successful refresh. Keep the default instruction for the normal Outlook connection. Stop on any mismatch. See [Outlook sign-in](integrations.md) and [the CLI writer](../crates/cbcli/src/steps/rust28c_policy.rs).
 
+**Independent repair hypothesis.** A saved feed failure can hide a separate calendar or mailbox repair. One successful calendar refresh can clear a different calendar’s flag. The default command rewrites Outlook entries in the connector file and leaves separate sources unchanged. Selecting the instruction from the current read and the connection’s settings should preserve each necessary repair.
+
+**Measurement and thresholds.** Repeat the hosted checks above. Require the standalone US-81 browser case in the selected run. Check one separately configured work source, a feed failure alongside an expired mailbox, two feeds and a calendar failure with a later successful refresh. Expect zero ineffective or destructive default commands, one instruction per distinct repair and zero changes to saved errors. Stop at any mismatch. See [the connector writer](../crates/cbcli/src/steps/rust28c_policy.rs) and [the refresh path](../crates/sources/src/transport.rs).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
