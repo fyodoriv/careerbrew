@@ -349,6 +349,12 @@ test("US-42: a separate source and a plugin never replace a working connector", 
 });
 
 test("US-42: a failed second account keeps its date and one safe repair", async ({ page }) => {
+  await page.route("**/api/feed/health", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.sources.unshift(...Array.from({ length: 4 }, (_, i) => ({ name: `Source ${i}`, health: "error" })));
+    await route.fulfill({ response, json: data });
+  });
   let config = "";
   const accounts = [
     { kind: "slack", token: "env:SYNTHETIC_FIRST" },
@@ -378,6 +384,10 @@ test("US-42: a failed second account keeps its date and one safe repair", async 
     writeFileSync(config, JSON.stringify({ connectors: accounts }));
     const safe = list.getByRole("link", { name: "Check the failed connection in Setup" });
     await expect(safe).toBeVisible();
+    const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
+    await asks.locator(":scope > summary").click();
+    await expect(asks.getByText(/No work feed yet/)).toBeVisible();
+    await expect(asks).not.toContainText("careerbrew connect slack");
     await safe.click();
     const setup = page.getByRole("region", { name: "Connectors" });
     await expect(setup).toContainText("work/connectors.yaml");
@@ -390,6 +400,7 @@ test("US-42: a failed second account keeps its date and one safe repair", async 
 
 test("US-42: Outlook feed sign-in takes priority over a missing field", async ({ page }) => {
   let expired = true;
+  let missing = true;
   await page.route("**/api/feed/health", async route => {
     const response = await route.fetch();
     const data = await response.json();
@@ -399,13 +410,17 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
         ...Array.from({ length: 4 }, (_, i) => ({ name: `Source ${i}`, health: "error" })),
         { name: "outlook connector", health: "error", note: "Sign in. Run `careerbrew connect outlook`." },
       ];
+    } else {
+      data.status = "error";
+      data.sources = [{ name: "slack connector (plugin:sample)", health: "error", note: "Failed since 09:00 UTC. Run `careerbrew secret set synthetic.slack`." }];
     }
     await route.fulfill({ response, json: data });
   });
   await page.route("**/api/today", async route => {
     const response = await route.fetch();
     const data = await response.json();
-    data.connection_setup = { tool: "Jira", missing: "email" };
+    if (missing) data.connection_setup = { tool: "Jira", missing: "email" };
+    else delete data.connection_setup;
     await route.fulfill({ response, json: data });
   });
   await page.goto(`/#/today&token=${TOKEN}`);
@@ -416,6 +431,12 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
   await page.reload();
   await expect(repair).toBeVisible();
   await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(0);
+  const warning = page.getByRole("region", { name: "Work source health" });
+  await expect(warning).toContainText("09:00 UTC");
+  await expect(warning).not.toContainText("careerbrew secret set");
+  missing = false;
+  await page.reload();
+  await expect(warning).toContainText("careerbrew secret set synthetic.slack");
 });
 
 test("US-31: an ambiguous mark leaves the other interview link usable", async ({ page }) => {

@@ -451,6 +451,56 @@ fn an_expired_token_stops_the_thread_replies() {
     assert!(out.contains(note), "{out}");
 }
 
+#[test]
+fn partial_thread_reads_keep_the_date_without_replacing_other_accounts() {
+    let home = home(
+        "{kind: slack, token: 'env:CB_TEST_TOKEN'}\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}",
+    );
+    let slack = Slack::new();
+    slack.put("api_search.messages", &found(&["C1"]));
+    slack.put(
+        "api_conversations.replies@channel=C1",
+        &json!({"ok": false, "error": "token_expired"}),
+    );
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    for path in ["/api/today", "/api/feed/health", "/api/setup"] {
+        let text = answer(&home, NINE, path).to_string();
+        assert!(
+            text.contains("token_expired") && text.contains("2026-10-20 09:00 UTC"),
+            "{path}"
+        );
+        assert!(!text.contains("careerbrew connect slack"), "{path}");
+        assert!(
+            text.contains(if path == "/api/setup" {
+                "work/connectors.yaml"
+            } else {
+                "Setup"
+            }),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_removed_outlook_account_needs_a_pull_before_another_sign_in() {
+    let home = home("{kind: outlook, auth: device, token: 'env:CB_TEST_TOKEN'}");
+    let mut row = saved_entry("outlook");
+    row["place"] = json!(2);
+    row["of"] = json!(2);
+    row["error"] = json!("ReconnectNeeded");
+    home.write(STATE, &json!({"removed": row}).to_string());
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let text = health.to_string();
+        assert!(text.contains("2026-10-20 09:00 UTC"));
+        assert!(!text.contains("careerbrew connect outlook"));
+        assert!(health["sources"][0]["note"]
+            .as_str()
+            .unwrap()
+            .contains("careerbrew work feed pull"));
+    }
+    assert_eq!(setup(&home, NINE)["steps"], json!([]));
+}
+
 /// A complete entry of the saved list, as a pull writes it.
 fn saved_entry(kind: &str) -> Value {
     json!({"origin": "user", "kind": kind, "place": 1, "of": 1,

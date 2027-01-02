@@ -242,6 +242,13 @@ Put four other warnings above it. Check a second Slack account whose local
 credential is missing. Expect zero commands that replace multiple accounts
 in both Setup and feed health. A private username or credential must never
 be sent to a plugin maintainer.
+Repeat the four-warning case with Slack. In `feed_source_errors`, let
+thread replies fail after a successful search and remove a failed Outlook
+account before the next pull. A partial read can carry a command in its
+note. An old position can point at a different account after removal.
+Keep the failure date, offer a fresh pull for a stale position and check
+for zero replacement commands. Defer a plugin credential command while
+Today shows a field repair. Stop on one lost date or competing repair.
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.
