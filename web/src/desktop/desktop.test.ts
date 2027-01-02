@@ -309,6 +309,63 @@ describe("Orca worker identities in the current panel", () => {
     expect(links.get(c)?.parent).toBeUndefined();
   });
 
+  const codex = { ...link, id:c, target:c, label:"Codex parent" };
+  const orca = { ...parent, id:full };
+
+  it("restores a valid parent chain even when the exact parent arrives last", async () => {
+    const handle = panel(undefined, "", reads);
+    for (const worker of [{ ...link, parent:c }, orca, codex, { ...orca, parent:a }]) {
+      await handle({ op:"track", link:worker });
+    }
+    const before = await list(handle);
+    expect(before.map(r => r.label)).toEqual(["Codex parent", "Review", "Coordinator"]);
+    const { links } = await handle({ op:"retire" }) as { links:Link[] };
+    const replacement = panel(undefined, "", reads);
+    for (const worker of links) await replacement({ op:"track", link:worker });
+    const after = await list(replacement);
+    expect(after.map(r => r.label)).toEqual(before.map(r => r.label));
+    expect(after[1].parent).toBe(after[0].key);
+    expect(after[2].parent).toBe(after[1].key);
+  });
+
+  it("does not move the child of an ended project to a different app", () => {
+    const links = new Map<string, Link>();
+    for (const worker of [codex, orca, { ...link, parent:c }]) track(links, worker);
+    const ended = { ...project, id:c, state:"ended" };
+    for (const places of [[], [chat]]) {
+      const current = rows([ended], links, places);
+      expect(current.map(r => r.label)).toEqual(["Coordinator", "Review"]);
+      expect(current[1].parent).toBeUndefined();
+    }
+  });
+
+  it("keeps a closed parent separate after retries, updates and handover", async () => {
+    const handle = panel(undefined, "", reads);
+    for (const worker of [codex, orca, { ...link, parent:c }]) await handle({ op:"track", link:worker });
+    await handle({ op:"end", id:c });
+    const current = await list(handle);
+    await handle({ op:"end", id:c });
+    expect(await list(handle)).toEqual(current);
+    expect(current[1].parent).toBeUndefined();
+    await handle({ op:"track", link:{ ...orca, label:"Updated" } });
+    const { links } = await handle({ op:"retire" }) as { links:Link[] };
+    const replacement = panel(undefined, "", reads);
+    for (const worker of links) await replacement({ op:"track", link:worker });
+    await replacement({ op:"end", id:c });
+    const restored = await list(replacement);
+    expect(restored.map(r => r.label)).toEqual(["Updated", "Review"]);
+    expect(restored[1].parent).toBeUndefined();
+    await replacement({ op:"end", id:full });
+    expect(await list(replacement)).toEqual([restored[1]]);
+  });
+
+  it("rejects a new exact self-parent even if the other spelling exists", () => {
+    const links = new Map<string, Link>();
+    track(links, orca);
+    expect(() => track(links, { ...codex, parent:c })).toThrow("Circular");
+    expect([...links.keys()]).toEqual([full]);
+  });
+
   it("does not alias a Codex UUID or an independent project ID to an Orca target", async () => {
     for (const separate of [{ ...link, id:c, target:c }, { ...parent, target:b }]) {
       const handle = panel(undefined, "", reads);
