@@ -20,15 +20,11 @@ pub(crate) fn reload_failed(ctx: &Context) -> Option<bool> {
         .store()
         .read_text_nofollow(&ctx.root.join(STATE), false)
         .ok()?;
-    let Canon::Map(state) = careerbrew_vault::json_yaml::json_read(&text).ok()? else {
-        return None;
-    };
-    if let Some(version) = get(&state, "version") {
-        crate::token::to_i64(version)?;
-    }
-    match get(&state, "reload_error") {
-        Some(Canon::Str(reason)) => Some(!reason.trim().is_empty()),
-        None | Some(Canon::Null) => Some(false),
+    let state: serde_json::Value = serde_json::from_str(&text).ok()?;
+    careerbrew_day::watch::status(&state)?;
+    match state.get("reload_error") {
+        Some(serde_json::Value::String(reason)) => Some(!reason.is_empty()),
+        None | Some(serde_json::Value::Null) => Some(false),
         _ => None,
     }
 }

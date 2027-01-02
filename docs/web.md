@@ -93,6 +93,8 @@ Keep the CLI status and the existing updater intact.
 
 The signed-in browser page checks for a watcher failure on the usual `/api/changes` poll.
 The field `watch_reload_failed` is true after a failed reload, false after a healthy read and null for an absent or unreadable file.
+The panel and `careerbrew day watch status` check the same state, process ID, reload count and last cycle.
+A damaged field such as a list in the reload count makes the result unknown. Optional fields from older watchers can be absent.
 An unknown result leaves the last confirmed status in place. A new page starts quietly. The error text stays on the machine.
 Today shows one warning below Work sessions in the panel. Run `careerbrew day watch status` in a terminal for the reason.
 The page keeps the warning through a network outage and clears it on the next healthy result or at sign-out.
