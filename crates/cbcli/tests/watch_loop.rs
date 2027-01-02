@@ -2032,15 +2032,21 @@ fn day_watch_off_then_on_during_a_turn_keeps_the_watcher() {
         assert!(out.status.success(), "{action}: {out:?}");
     }
     fs::remove_file(home.dir.path().join("hold")).unwrap();
-    until("the next turn or the end", || {
-        home.python_starts().len() == 2 || watcher.0.try_wait().unwrap().is_some()
+    // The fixture logs its start before it rewrites watch.json. Wait
+    // for both writes to close before asking the watcher to stop again.
+    let done = home.dir.path().join("done.log");
+    until("the second turn finishes or the watcher exits", || {
+        fs::read_to_string(&done).is_ok_and(|lines| lines.lines().count() == 2)
+            || watcher.0.try_wait().unwrap().is_some()
     });
     assert!(
         watcher.0.try_wait().unwrap().is_none(),
         "no watcher is left"
     );
+    assert_eq!(home.python_starts().len(), 2);
     // A later `off` still ends it.
-    assert!(home.run(&["day", "watch", "off"]).status.success());
+    let out = home.run(&["day", "watch", "off"]);
+    assert!(out.status.success(), "final off: {out:?}");
     until("the watcher stops", || {
         watcher.0.try_wait().unwrap().is_some()
     });
