@@ -3,7 +3,7 @@ import type { Page, Request, TestInfo } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { isHealthRead } from "./comfort-health-boundary";
+import { isHealthRead, isReminderRead } from "./comfort-health-boundary";
 import { TOKEN } from "../playwright.config";
 
 function required(key: string): string {
@@ -68,11 +68,12 @@ export const test = base.extend<{ proof: Proof }>({
     await context.route("**/*", async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      const same = proof.ready && url.origin === `http://127.0.0.1:${proof.ready.port}`;
+      const origin = proof.ready ? `http://127.0.0.1:${proof.ready.port}` : null;
+      const same = url.origin === origin;
       const readPaths = new Set(["/api/session", "/api/config", "/api/overview", "/api/changes", "/api/daylog", "/api/today", "/api/checklist", "/api/inbox", "/api/priority", "/api/feed/asks"]);
       const staticRead = request.method() === "GET" && (url.pathname === "/" || url.pathname === "/favicon.ico" || url.pathname.startsWith("/assets/"));
-      const healthRead = proof.ready !== null && isHealthRead(request.method(), url, `http://127.0.0.1:${proof.ready.port}`);
-      const apiRead = request.method() === "GET" && (readPaths.has(url.pathname) || (url.pathname === "/api/tab-key" && url.search === "") || healthRead);
+      const panelRead = origin !== null && (isHealthRead(request.method(), url, origin) || isReminderRead(request.method(), url, origin));
+      const apiRead = request.method() === "GET" && (readPaths.has(url.pathname) || (url.pathname === "/api/tab-key" && url.search === "") || panelRead);
       const timingOpen = !proof.measured && request.method() === "POST" && url.pathname === "/api/timing"
         && request.postDataJSON()?.saves === "pm_update" && request.postDataJSON()?.step === "open";
       const sessionSetup = !proof.measured && request.method() === "POST" && url.pathname === "/api/session" && request.postData() === "{}";

@@ -589,6 +589,7 @@ dependencies = [
  "libc",
  "libyaml-safer",
  "num-bigint",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

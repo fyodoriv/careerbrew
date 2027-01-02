@@ -14,6 +14,21 @@ use std::time::{Duration, Instant};
 
 const STATE: &str = "day/watch.json";
 
+/// An unreadable result cannot confirm recovery. Keep the message private.
+pub(crate) fn reload_failed(ctx: &Context) -> Option<bool> {
+    let text = ctx
+        .store()
+        .read_text_nofollow(&ctx.root.join(STATE), false)
+        .ok()?;
+    let state: serde_json::Value = serde_json::from_str(&text).ok()?;
+    careerbrew_day::watch::status(&state)?;
+    match state.get("reload_error") {
+        Some(serde_json::Value::String(reason)) => Some(!reason.is_empty()),
+        None | Some(serde_json::Value::Null) => Some(false),
+        _ => None,
+    }
+}
+
 /// Read without creating the probe lock or a key.
 pub fn state_problem(ctx: &Context) -> Option<String> {
     let path = ctx.root.join(STATE);

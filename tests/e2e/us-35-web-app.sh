@@ -8,8 +8,8 @@ cd "$ROOT/web"
 # This one seeded server also runs the view tests that have no browser run in their own story (one server
 # start is ~11 s): Dashboard horizons (US-41), Library (US-44), the Notion jobs board (US-38), job suggestions
 # (US-48), Actions (US-53), the daily log and a Done row (US-52), voice practice (US-57), the standup report (US-65), and Reports (US-67).
-out="$(env -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line -g "every view opens|Today shows|company page|any company|fits its width|the panel: three tabs|US-124: one narrow|work_page_needs_you_first|Dashboard shows the best action|Library: pages are grouped|Notion jobs board|the owner chooses|every CLI action runs|keeps the daily log|click a Done row|practice by voice|a talking point first|Reports: the newest run page" 2>&1)" || { echo "$out"; fail "web views e2e"; }
-expect "$out" "21 passed" "all view tests passed, the fit check at 3 widths and the 3 desktop panel cases included"
+out="$(env -u CAREERBREW_PUBLIC_CARDS npx playwright test --reporter=line -g "every view opens|Today shows|company page|any company|fits its width|the panel: three tabs|US-31:|US-81 and US-139|US-81: standalone|US-124: one narrow|work_page_needs_you_first|Dashboard shows the best action|Library: pages are grouped|Notion jobs board|the owner chooses|every CLI action runs|keeps the daily log|click a Done row|practice by voice|a talking point first|Reports: the newest run page" 2>&1)" || { echo "$out"; fail "web views e2e"; }
+expect "$out" "26 passed" "all view tests passed, the fit check at 3 widths and the desktop, interview and reminder cases included"
 for v in today week job-hunt interviews work review setup; do [ -s "$CAREERBREW_E2E_OUT/view-$v.png" ] || fail "screenshot for $v"; done
 [ -s "$CAREERBREW_E2E_OUT/panel-menu.png" ] || fail "screenshot of the panel menu"
 for w in 375 768 1280; do [ -s "$CAREERBREW_E2E_OUT/fit-$w.png" ] || fail "screenshot at $w px"; done

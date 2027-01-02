@@ -1,3 +1,8 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isolatedServer } from "./pm-slack-fixture";
 import { expect, test } from "@playwright/test";
 import { NOW, TOKEN } from "../playwright.config";
 
@@ -61,6 +66,19 @@ test("US-117 jobs_tab_first: next actions and pipeline are on Jobs, the rest is 
 });
 
 test("US-124 work_page_needs_you_first: many decisions fold to previews and a waiting worker stays on the first screen", async ({ page }) => {
+  // US-30 also runs this case with its own live watcher and signed-in server.
+  // Its two staged replacements belong to the shell story's scratch folder.
+  const watcher = process.env.CAREERBREW_US30_BIN;
+  const port = process.env.CAREERBREW_US30_PORT;
+  let failed = false;
+  if (watcher || port) {
+    expect(watcher).toMatch(/\/careerbrew-e2e\.[a-zA-Z0-9]+\/bin\/careerbrew-native$/);
+    expect(port).toMatch(/^\d+$/);
+  } else {
+    await page.route("**/api/changes", route => route.fulfill({ json: {
+      version: "same", watch_reload_failed: failed,
+    } }));
+  }
   const sent: string[] = [];
   page.on("request", req => {
     const path = new URL(req.url()).pathname;
@@ -80,7 +98,15 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
     { key: project, label: "Plan release", attention: "working" },
     { key: worker, parent: project, label: "Check release", attention: "now", host: "orca" },
   ] } }));
-  await page.goto(`/?panel=${windowKey}#/today&token=${TOKEN}`);
+  const origin = port ? `http://127.0.0.1:${port}` : "";
+  const nextWatcherResult = async () => {
+    const response = await page.waitForResponse("**/api/changes");
+    expect(response.status()).toBe(200);
+    return (await response.json() as { watch_reload_failed?: boolean | null }).watch_reload_failed;
+  };
+  const initial = nextWatcherResult();
+  await page.goto(`${origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+  expect(await initial).toBe(false);
 
   const block = (title: string) => page.locator("details.decision").filter({ has: page.locator("summary", { hasText: title }) });
   const asked = block("Open asks (25)");
@@ -116,8 +142,128 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
   await page.keyboard.press("Enter");
   await expect(answer).toHaveValue("A synthetic draft");
 
+  // US-30: only the watcher status changes. Keep the open question and its edits.
+  const warning = page.getByRole("status").filter({ hasText: "The day watcher could not update" });
+  await expect(warning).toHaveCount(0);
+  const poll = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  if (watcher) renameSync(watcher + ".reject", watcher);
+  failed = true;
+  await poll();
+  await expect(warning).toHaveCount(1);
+  await expect(warning).toContainText("careerbrew day watch status");
+  await expect(answer).toHaveValue("A synthetic draft");
+  await summary.click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(sessions.getByRole("listitem").filter({ hasText: "Needs you" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const repeat = nextWatcherResult();
+  await poll();
+  expect(await repeat).toBe(true);
+  await expect(warning).toHaveCount(1);
+  if (watcher) renameSync(watcher + ".restore", watcher);
+  failed = false;
+  await poll();
+  await expect(warning).toHaveCount(0);
+  await summary.click();
+  await expect(answer).toHaveValue("A synthetic draft");
+
   // A link to a page of a list opens its block.
   await page.evaluate(() => { window.location.hash = "#/today?suggestions=2"; });
   await expect(suggestions).toHaveJSProperty("open", true);
   expect(sent).toEqual([]);
+});
+
+test("US-31: prep confirmation removes only the reviewed interview from Today", async ({ page }) => {
+  const seed = process.env.CAREERBREW_WEB_SEED_BIN;
+  const cli = join(seed ? dirname(seed) : fileURLToPath(new URL("../../target/debug", import.meta.url)), "careerbrew-native");
+  let confirm: (company: string) => void;
+  const server = await isolatedServer(NOW, env => {
+    const root = env.CAREERBREW_HOME;
+    mkdirSync(join(root, "prep"), { recursive: true });
+    writeFileSync(join(root, ".plaintext"), "");
+    writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
+    // The first display name is the second company's ID. Confirmation must use the ID in the detail.
+    const plugin = join(root, "plugins/sample");
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample" } } }));
+    writeFileSync(join(plugin, "careerbrew-plugin.yaml"), "name: sample\nversion: 1.0.0\nprovides: {knowledge: [company-meadow.yaml, company-other.yaml]}\n");
+    for (const [id, name] of [["meadow", "Summit & Field"], ["other", "Meadow"]]) {
+      writeFileSync(join(plugin, `company-${id}.yaml`), `id: ${id}\nname: ${name}\n${id === "other" ? "aliases: [Acorn]\n" : ""}complete: true\nloop: [{step: recruiter-screen}]\n`);
+    }
+    writeFileSync(join(root, "prep/stale.json"), JSON.stringify({
+      "meadow": { company: "Meadow", reason: "New technical round", at: NOW.slice(0, 10) },
+      "summit & field": { company: "Summit & Field", reason: "New first round", at: NOW.slice(0, 10) },
+    }));
+    confirm = company => {
+      execFileSync(cli, ["prep", "check", company, "--yes", "company:changed", "--json"], { env, stdio: "pipe" });
+    };
+  });
+  try {
+    const query = /\/api\/interviews\?changed=1$/;
+    await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
+    await page.route("**/api/inbox", route => route.fulfill({ json: { inbox: [
+      { id: "ask", type: "question", kind: "question", text: "What next?", status: "open" },
+    ] } }));
+    await page.goto(`${server.origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+    const notice = page.getByRole("complementary", { name: "Interview changes" });
+    await expect(notice).toHaveCount(1);
+    const questions = page.locator("details.decision").filter({ hasText: "Questions for you" });
+    await questions.locator("summary").first().click();
+    const draft = questions.getByRole("textbox", { name: /Answer: What next/ });
+    await draft.fill("An unsent draft");
+    await notice.locator("summary").click();
+    await expect(notice.getByRole("link")).toHaveText(["Meadow", "Summit & Field"]);
+    await expect(notice.getByRole("link").last()).toHaveAttribute("href", "#/interviews/meadow");
+    await expect(draft).toHaveValue("An unsent draft");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await notice.getByRole("link", { name: "Meadow" }).click();
+    await expect(page.getByRole("heading", { name: "Interview loop: Meadow" })).toBeVisible();
+    await expect(page.getByText(/Process changed on .*New technical round/)).toBeVisible();
+    const today = page.getByRole("navigation", { name: "Views", exact: true }).getByRole("link", { name: "Today" });
+    const prepId = page.locator("p.callout-error code");
+    await expect(prepId).toHaveText("other");
+    const firstId = await prepId.innerText();
+    await page.getByRole("link", { name: /All companies/ }).click();
+    await page.getByLabel("Any company").fill("Acorn");
+    await page.getByRole("button", { name: "Open loop" }).click();
+    await expect(page.getByRole("heading", { name: "Interview loop: Meadow" })).toBeVisible();
+    await expect(page.locator("p.callout-error")).toContainText("For the prep check, use Acorn.");
+    confirm!(firstId);
+    await today.click();
+    await expect(notice.getByRole("link")).toHaveAccessibleName(/Summit & Field/);
+    await notice.getByRole("link").click();
+    await expect(page.getByText(/Process changed on .*New first round/)).toBeVisible();
+    await expect(prepId).toHaveText("meadow");
+    confirm!(await prepId.innerText());
+    const cleared = page.waitForResponse(query);
+    await today.click();
+    expect(await (await cleared).json()).toEqual({ changed: [] });
+    await expect(questions).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(1);
+  } finally {
+    await server.stop();
+  }
+});
+
+test("US-31: an ambiguous mark leaves the other interview link usable", async ({ page }) => {
+  await page.route(/\/api\/interviews\?changed=1$/, route => route.fulfill({ json: {
+    changed: [{ name: "Synthetic", target: "other" }], incomplete: true,
+  } }));
+  await page.goto(`/#/today&token=${TOKEN}`);
+  const notice = page.getByRole("complementary", { name: "Interview changes" });
+  await expect(notice.getByRole("link")).toHaveAttribute("href", "#/interviews/other");
+  await expect(notice.getByRole("status")).toContainText("Check the remaining interview changes in Jobs");
+});
+
+test("US-31: an unknown machine role makes no interview request", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname.startsWith("/api/interviews")) requests.push(req.url());
+  });
+  await page.route("**/api/overview", route => route.fulfill({ json: {} }));
+  await page.goto(`/#/today&token=${TOKEN}`);
+  await expect(page.getByText(/Personal views are unavailable/)).toBeVisible();
+  await expect(page.locator('[data-block="next-step"]').first()).toBeVisible();
+  expect(requests).toEqual([]);
 });

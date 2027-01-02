@@ -85,21 +85,12 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let store = context.store();
     let state = careerbrew_day::watch::state(&ctx.root).ok()?;
-    let mode = match state.get("state") {
-        Some(value) => value.as_str()?,
-        None => "None",
-    };
-    if !matches!(mode, "on" | "paused" | "off" | "None") {
-        return None;
-    }
-    let pid = match state.get("pid") {
-        None | Some(serde_json::Value::Null) => "None".to_owned(),
-        Some(v) => v.as_u64()?.to_string(),
-    };
-    let reloads = match state.get("reloads") {
-        None => 0,
-        Some(v) => v.as_u64()?,
-    };
+    let status = careerbrew_day::watch::status(&state)?;
+    let mode = status.mode;
+    let pid = status
+        .pid
+        .map_or_else(|| "None".to_owned(), |n| n.to_string());
+    let reloads = status.reloads;
     // Only the watcher's own diagnostics are safe to repeat from disk.
     let reload_error = match state.get("reload_error") {
         value if !careerbrew_day::truthy(value) => None,
@@ -111,24 +102,14 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         },
         None => None,
     };
-    let last = &state["last_cycle"];
-    if !last.is_null() && !last.is_object() {
-        return None;
-    }
-    let number = |key: &str| match last.get(key) {
-        None => Some("-".to_owned()),
-        Some(n) if n.is_number() => Some(n.to_string()),
-        _ => None,
-    };
-    let at = match last.get("at") {
-        Some(v) => {
-            let text = v.as_str()?;
-            careerbrew_day::parse_iso(text)?;
-            text
-        }
-        None => "-",
-    };
-    let (added, cpu, rss) = (number("added")?, number("cpu_ms")?, number("rss_mb")?);
+    let at = status.at;
+    let number =
+        |v: Option<&serde_json::Number>| v.map_or_else(|| "-".to_owned(), ToString::to_string);
+    let (added, cpu, rss) = (
+        number(status.added),
+        number(status.cpu_ms),
+        number(status.rss_mb),
+    );
     store
         .read_json(&day.join("cursors.json"), Canon::Null, false)
         .ok()?;

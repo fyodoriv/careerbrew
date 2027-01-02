@@ -40,7 +40,7 @@ const views = [
   { name: "Setup", heading: "This machine", text: /Day watcher/ },
 ];
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
@@ -48,7 +48,8 @@ test.beforeEach(async ({ page }) => {
   page.on("response", (r) => r.status() >= 500 && errors.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`));
   (page as unknown as { __errors: string[] }).__errors = errors;
   await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
-  await page.goto(`/#token=${TOKEN}`);
+  // The corporate case installs its role and request guard before the first navigation.
+  if (!testInfo.tags.includes("@corporate-start")) await page.goto(`/#token=${TOKEN}`);
 });
 
 test.afterEach(async ({ page }) => {
@@ -210,7 +211,7 @@ test("Library: pages are grouped, filterable, and open", async ({ page }) => {
   await expect(page.locator(".reader .page")).toContainText("Start with requirements");
 });
 
-test("corporate machine: the Job search group never shows and its endpoints are never called (issue #65)", async ({ page }) => {
+test("corporate machine: the Job search group never shows and its endpoints are never called (issue #65)", { tag: "@corporate-start" }, async ({ page }) => {
   // The seeded server is personal. The page plays a corporate machine: /api/overview says so (held open to
   // check the sidebar while the role loads), and job-hunt endpoints answer 403 like the real server does.
   let release = () => {};
@@ -226,10 +227,11 @@ test("corporate machine: the Job search group never shows and its endpoints are 
     jobCalls.push(route.request().url());
     return route.fulfill({ status: 403, json: { error: "job-hunt views are personal-only; this is a corporate machine" } });
   });
-  await page.reload();
+  await page.goto(`/#token=${TOKEN}`);
   const nav = page.getByRole("navigation", { name: "Views" });
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Jobs", exact: true })).toHaveCount(0);  // role still loading
+  expect(jobCalls).toEqual([]);
   release();
   await expect(nav.getByRole("link", { name: "Today", exact: true })).toBeVisible();
   await page.getByRole("button", { name: MENU }).click();

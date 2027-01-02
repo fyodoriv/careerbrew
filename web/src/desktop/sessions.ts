@@ -6,7 +6,13 @@ export type Link = {
   id: string;
   host: Host;
   target: string;
+  // Once two registrations clash, a retry must never use the other ID.
+  // This flag lives with the Orca link, including across daemon handovers.
+  exactOnly?: true;
   parent?: string;
+  // The spelling used before resolving or moving this child's parent.
+  // Carry it with the link until the child detaches or changes parents.
+  parentAlias?: string;
   label: string;
   attention: Activity;
 };
@@ -49,18 +55,105 @@ export function destination(host: Host, raw: string) {
   return null;
 }
 
+// Only an Orca chat registered under its own session ID has a second spelling.
+// A project can have a UUID of its own. A different app can use that UUID too.
+function alternateChatId(row: Row) {
+  if (row.host !== "orca" || typeof row.target !== "string" || !row.target) return;
+  const full = "orca_session_id:" + row.target;
+  if (row.id === row.target) return full;
+  if (row.id === full) return row.target;
+}
+
+function orcaPeer(links: ReadonlyMap<string, Link>, id: string) {
+  const raw = id.replace(/^orca_session_id:/, "");
+  const other = links.get(raw === id ? "orca_session_id:" + id : raw);
+  return other && alternateChatId(other) === id ? other : undefined;
+}
+
+// An older daemon sends unmarked links in insertion order. A later exact
+// parent can disambiguate an earlier chain. Still validate each link in track.
+export function replayLinks(links: (Link | null)[]) {
+  const exact = new Set(links.flatMap(link => link && !alternateChatId(link) ? [link.id] : []));
+  return links.map(link => {
+    const other = link && alternateChatId(link);
+    return other && exact.has(other) ? { ...link, exactOnly: true } : link;
+  });
+}
+
+export function registeredId(links: ReadonlyMap<string, Link>, id: string) {
+  if (links.has(id)) return id;
+  const other = orcaPeer(links, id);
+  return other && !other.exactOnly ? other.id : id;
+}
+
 export function track(links: Map<string, Link>, link: Link) {
   const { id, parent, host, label, attention } = link;
   if (!validId(id) || (parent && !validId(parent)) || !priorities.includes(attention)
       || !label || label.length > 80 || Array.from(label).some(c => c.charCodeAt(0) < 32)) {
     throw new Error("Invalid worker details.");
   }
-  const seen = new Set([id]);
-  for (let p = parent; p; p = links.get(p)?.parent) {
-    if (seen.has(p)) throw new Error("Circular worker relationship.");
-    seen.add(p);
+  const next = { ...link, target: targetId(host, link.target) };
+  const old = links.get(id);
+  const alternate = alternateChatId(next);
+  const changes = new Map<string, Link>();
+  function moveChildren(from: string, to: string) {
+    for (const child of links.values()) {
+      if (child.parent === from) changes.set(child.id, { ...child, parent:to, parentAlias:from });
+    }
   }
-  links.set(id, { ...link, target: targetId(host, link.target) });
+  if (alternate) {
+    // Update the first registration, or use the free spelling if this ID
+    // already belongs to an independent project or another app.
+    if (orcaPeer(links, id)) next.id = alternate;
+    else if (old && !alternateChatId(old)) {
+      if (links.has(alternate)) throw new Error("Use a separate worker ID.");
+      next.id = alternate;
+    }
+    const other = next.id === id ? alternate : id;
+    if (links.has(other) || links.get(next.id)?.exactOnly) next.exactOnly = true;
+    // A waiting child can name this parent before either spelling is known.
+    // Bind it once so a later arrival cannot take the child by using that ID.
+    if (!next.exactOnly && !links.has(next.id)) moveChildren(other, next.id);
+  } else {
+    // An exact registration can arrive after Orca has used both spellings.
+    // Move the Orca link to the other key without losing its worker details.
+    const free = old && alternateChatId(old);
+    if (old && free) {
+      if (old.exactOnly || links.has(free)) throw new Error("Use a separate worker ID.");
+      changes.set(free, { ...old, id:free, exactOnly:true });
+      moveChildren(id, free);
+    } else {
+      const peer = orcaPeer(links, id);
+      if (peer) changes.set(peer.id, { ...peer, exactOnly:true });
+    }
+  }
+
+  // Check the proposed chain before publishing either key. A moved worker
+  // can be the new worker's parent.
+  changes.set(next.id, next);
+  const proposed = new Map(links);
+  for (const [key, value] of changes) proposed.set(key, value);
+  // A status refresh may repeat the original spelling after a collision.
+  // Only the same worker can carry its previous binding across a refresh.
+  if (parent) {
+    const prior = links.get(next.id);
+    if (prior?.host === host && prior.target === next.target && prior.parent &&
+        (parent === prior.parent || parent === prior.parentAlias)) {
+      next.parent = prior.parent;
+      next.parentAlias = prior.parentAlias;
+    } else {
+      next.parent = registeredId(proposed, parent);
+      if (next.parent !== parent) next.parentAlias = parent;
+    }
+  }
+  const seen = new Set([next.id]);
+  for (let p = next.parent; p;) {
+    const key = registeredId(proposed, p);
+    if (seen.has(key)) throw new Error("Circular worker relationship.");
+    seen.add(key);
+    p = proposed.get(key)?.parent;
+  }
+  for (const [key, value] of changes) links.set(key, value);
 }
 
 function attention(state: string, fallback: Activity): Activity {
@@ -79,14 +172,16 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Pick
   for (const project of projects) {
     const { id, state } = project;
     if (active.has(id)) continue;
+    const registered = registeredId(links, id);
     if (!validId(id) || project.ended || state === "ended" ||
         (state !== "live" && project.activity?.status !== "running")) {
-      closed.add(id);
+      closed.add(registered);
       continue;
     }
-    const link = links.get(id);
+    const link = links.get(registered);
     const raw = id.replace(/^orca_session_id:/, "");
-    const place = link && link.host !== "orca" ? undefined : local.get(link?.target ?? raw);
+    const separate = link ? link.host !== "orca" : orcaPeer(links, id)?.exactOnly;
+    const place = separate ? undefined : local.get(link?.target ?? raw);
     const host = link?.host ?? (place ? "orca" :
       id.startsWith("local_") && uuid.test(id.slice(6)) ? "claude" : undefined);
     // A restricted listing replaces the project with an eight-digit digest.
@@ -123,6 +218,12 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Pick
     if (priorities.indexOf(row.attention) < priorities.indexOf(original.attention)) {
       original.attention = row.attention;
     }
+  }
+  // Resolve both parent spellings once. An exact row always wins.
+  for (const r of active.values()) {
+    const other = alternateChatId(r);
+    if (!other || links.get(r.id)?.exactOnly || links.has(other) || active.has(other) || closed.has(other)) continue;
+    aliases.set(other, aliases.get(r.id) ?? r.id);
   }
   const result: Row[] = [];
   const seen = new Set<string>();
