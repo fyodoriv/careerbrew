@@ -463,6 +463,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "reads the profile for the profession page's own inputs",
     ),
     (
+        "crates/web/src/version.rs",
+        [0, 0, 0, 4, 0],
+        "watches plugin lock metadata in three places and writes a test fixture",
+    ),
+    (
         "crates/web/src/views.rs",
         [0, 0, 0, 2, 0],
         "refuses a home with plugins",
@@ -575,6 +580,9 @@ fn a_planted_reader_is_found() {
     let scaffold = "crates/cbcli/src/steps/rust28c_plugin.rs";
     assert!(second_reader(scaffold, by_constant).is_empty());
     assert_eq!(second_reader(scaffold, &by_constant.repeat(2)).len(), 1);
+    let watcher = "crates/web/src/version.rs";
+    assert!(second_reader(watcher, &by_constant.repeat(4)).is_empty());
+    assert_eq!(second_reader(watcher, &by_constant.repeat(5)).len(), 1);
     // A second use in a file that may name the input once.
     let once = "profile.get(\"sensitive\")";
     let allow = "crates/policy/src/allow.rs";
