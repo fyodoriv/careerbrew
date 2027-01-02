@@ -87,6 +87,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Anchor.** [Outlook](user-stories.md#us-81-sign-in-to-outlook-once-and-stay-connected-for-weeks), [monthly budget](user-stories.md#us-139-know-before-the-monthly-ai-budget-is-gone) and the [existing projection](../crates/workday/src/budget.rs).
 
+**Follow-up hypothesis.** A decimal product can round above the exact threshold. A file version alone cannot signal the end of a reading’s 72 hours. A path check followed by a second lookup can select a different folder. Allowing for product rounding, sending the current category with the existing live poll and reading relative to a pinned directory should correct these three cases.
+
+**Measurement and thresholds.** Repeat the two commands above. Include 18.09 of 20.10, 9.27 of 10.30 and a cent below each. Leave both views open through a change or expiry. Check a linked parent and a linked file. Require four correct decimal decisions, zero obsolete warnings after the first successful poll and zero reads through a link. Stop at one miss, one extra startup request or one escaped read. See the [freshness rule](../crates/workday/src/budget.rs) and [directory reads](../crates/reports/src/sink/file.rs).
+
 ### A watcher update on Today (US-30)
 
 **Hypothesis.** A failed watcher update can leave the old code running without a warning on Today.
