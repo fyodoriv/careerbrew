@@ -55,7 +55,7 @@ export function destination(host: Host, raw: string) {
 // Only an Orca chat registered under its own session ID has a second spelling.
 // A project can have a UUID of its own. A different app can use that UUID too.
 function alternateChatId(row: Row) {
-  if (row.host !== "orca" || !row.target) return;
+  if (row.host !== "orca" || typeof row.target !== "string" || !row.target) return;
   const full = "orca_session_id:" + row.target;
   if (row.id === row.target) return full;
   if (row.id === full) return row.target;
@@ -65,6 +65,16 @@ function orcaPeer(links: ReadonlyMap<string, Link>, id: string) {
   const raw = id.replace(/^orca_session_id:/, "");
   const other = links.get(raw === id ? "orca_session_id:" + id : raw);
   return other && alternateChatId(other) === id ? other : undefined;
+}
+
+// An older daemon sends unmarked links in insertion order. A later exact
+// parent can disambiguate an earlier chain. Still validate each link in track.
+export function replayLinks(links: (Link | null)[]) {
+  const exact = new Set(links.flatMap(link => link && !alternateChatId(link) ? [link.id] : []));
+  return links.map(link => {
+    const other = link && alternateChatId(link);
+    return other && exact.has(other) ? { ...link, exactOnly: true } : link;
+  });
 }
 
 export function registeredId(links: ReadonlyMap<string, Link>, id: string) {
