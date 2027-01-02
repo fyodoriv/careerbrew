@@ -432,6 +432,9 @@ fn owner_goal(
             Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),
         };
     }
+    let plan_error = || {
+        ok(format!("error: check goals.yaml and day/plan-{local_day}.json, then retry the goal change.\n"), 1)
+    };
     if command == "goals.remove" {
         return match careerbrew_web::goals_act::remove_owner_goal(
             vault,
@@ -441,11 +444,7 @@ fn owner_goal(
             Ok(Ok(line)) => ok(format!("{line}\n"), 0),
             Ok(Err(line)) => ok(format!("{line}\n"), 1),
             // The queue may already be saved. Do not repeat this edit.
-            Err(_) => ok(
-                "error: removing the goal did not finish. Check `careerbrew goals show` before you repeat it.\n"
-                    .to_owned(),
-                1,
-            ),
+            Err(_) => plan_error(),
         };
     }
     let raw = args.text("topics").unwrap_or_default();
@@ -481,6 +480,14 @@ fn owner_goal(
     }
     if let Some(date) = goal["date"].as_str() {
         if date < local_day.as_str() {
+            if let Some(result) = repo()
+                .and_then(|path| careerbrew_web::goals_act::resume_dated_goal(vault, &path, &goal))
+            {
+                return match result {
+                    Ok(line) => ok(format!("{line}\n"), 0),
+                    Err(_) => plan_error(),
+                };
+            }
             return ok(
                 format!("{date} is in the past. Your goals are unchanged. Use --date with today ({local_day}) or a later date.\n"),
                 1,
@@ -504,10 +511,7 @@ fn owner_goal(
     )? {
         Ok(line) => ok(format!("{line}\n"), 0),
         // The queue may already be saved. Do not repeat this edit.
-        Err(_) => ok(
-            "error: could not save the goal and today's plan\n".to_owned(),
-            1,
-        ),
+        Err(_) => plan_error(),
     }
 }
 
@@ -1566,7 +1570,7 @@ fn drill_answer(
         }
         return match grade(vault, &repo, item_id, &met, args.int("seconds"))? {
             Ok(lines) => ok(grade_feedback(&lines, terms), 0),
-            Err(()) => ok(super::say_text(UNFINISHED, terms), 1),
+            Err(message) => ok(super::say_text(message, terms), 1),
         };
     }
     let message = format!(
@@ -1605,7 +1609,10 @@ fn grade_ready(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
     if !plain_map(&raw) {
         return None;
     }
-    let snapshot = careerbrew_setup::value::from_canon(&raw);
+    let mut snapshot = careerbrew_setup::value::from_canon(&raw);
+    for card in snapshot.as_object_mut()?.values_mut() {
+        card.as_object_mut()?.remove(engine::PENDING_DRILL);
+    }
     if fsrs::states_json(&engine::cards_from_json(&snapshot).ok()?) != snapshot {
         return None;
     }
@@ -1625,7 +1632,7 @@ fn grade(
     item: &str,
     met: &[String],
     seconds: Option<i64>,
-) -> Option<Result<Vec<String>, ()>> {
+) -> Option<Result<Vec<String>, &'static str>> {
     use voice::{Practice, TutorPractice};
 
     grade_ready(vault)?;
@@ -1660,7 +1667,19 @@ fn grade(
     }));
     Some(match result {
         Ok(Ok(lines)) => Ok(lines),
-        _ => Err(()),
+        Ok(Err(e)) => Err(match e.message.as_str() {
+            "check tutor/cards.json" | "check tutor/cards.json for an unfinished grade" => {
+                "error: check tutor/cards.json and retry the original grade."
+            }
+            "check tutor/attempts.jsonl" => {
+                "error: check tutor/attempts.jsonl and retry the grade."
+            }
+            "check tutor/readiness.jsonl" => {
+                "error: check tutor/readiness.jsonl and retry the grade."
+            }
+            _ => UNFINISHED,
+        }),
+        Err(_) => Err(UNFINISHED),
     })
 }
 
@@ -2004,7 +2023,8 @@ fn drill_session(
         }
         match grade(vault, &repo, &id, &met, None) {
             Some(Ok(lines)) => show(&grade_feedback(&lines, terms)),
-            _ => return stopped(UNFINISHED, 1),
+            Some(Err(message)) => return stopped(message, 1),
+            None => return stopped(UNFINISHED, 1),
         }
         done += 1;
     }

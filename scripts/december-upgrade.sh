@@ -262,7 +262,7 @@ SH
     expect "sealed retry exit" 3 "$retry"
     matches "download approval advice" 'careerbrew.allowDownload true' "$HOME/retry.log"
     check "printed retry command" grep -Fx "CAREERBREW_HOME='$HOME/records' '$launcher' --version" "$HOME/retry.log" > "$HOME/retry.sh"
-    matches "local build advice" "then run '$checkout/scripts/build-native.sh'" "$HOME/retry.log"
+    matches "local build advice" 'run scripts/build-native.sh from the checkout.' "$HOME/retry.log"
     absent "download before approval" "$HOME/download-attempt"
     absent "binary before approval" target/release/careerbrew-native
     rm "$CAREERBREW_BIN_DIR/curl"

@@ -3044,3 +3044,109 @@ fn a_saved_private_plus_tree_keeps_its_plain_hash() {
     assert!(reveal_explanation(&h, TREES[1]).contains(TREES[1]));
     assert_eq!(reveal_explanation(&h, TREES[0]), "Original\n");
 }
+
+#[test]
+fn interrupted_grade_finishes_once_before_the_queue_or_retry() {
+    strict(NOW);
+    for retry in [false, true] {
+        let home = prepare_setup(&Setup {
+            id: "interrupted-grade",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let tutor = home.data.join("tutor");
+        std::fs::create_dir_all(&tutor).unwrap();
+        let lock = tutor.join(".card-reviews.jsonl.lock");
+        std::fs::create_dir(&lock).unwrap();
+        let grade = ["cards", "grade", PUBLIC_ID, "good"];
+        let failed = common::native_command(&home, &grade).output().unwrap();
+        assert_eq!(failed.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&failed.stdout).contains("card-reviews.jsonl"));
+        std::fs::remove_dir(lock).unwrap();
+        if retry {
+            assert!(common::native_command(&home, &grade)
+                .output()
+                .unwrap()
+                .status
+                .success());
+        }
+        for _ in 0..2 {
+            assert!(common::native_command(&home, &["cards", "next", "--json"])
+                .output()
+                .unwrap()
+                .status
+                .success());
+        }
+        let log = std::fs::read_to_string(tutor.join("card-reviews.jsonl")).unwrap();
+        assert_eq!(log.lines().count(), 1);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&log).unwrap()["first"],
+            true
+        );
+    }
+}
+
+#[test]
+fn linked_metadata_only_stops_a_suspension() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "linked-suspension",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let tutor = home.data.join("tutor");
+    std::fs::create_dir_all(&tutor).unwrap();
+    let target = home.home.join("metadata");
+    std::fs::write(&target, "{}").unwrap();
+    let meta = tutor.join("card-meta.json");
+    std::os::unix::fs::symlink(&target, &meta).unwrap();
+    let grade = |rating: &str| {
+        common::native_command(&home, &["cards", "grade", PUBLIC_ID, rating])
+            .output()
+            .unwrap()
+    };
+    assert!(grade("easy").status.success());
+    let log = tutor.join("card-reviews.jsonl");
+    let mut history = std::fs::read_to_string(&log).unwrap();
+    let lapse = serde_json::json!({"card": PUBLIC_ID, "lapse": true});
+    history.push_str(&format!("{lapse}\n").repeat(7));
+    std::fs::write(&log, &history).unwrap();
+    let state = tutor.join("card-state.json");
+    let before = std::fs::read(&state).unwrap();
+    let failed = grade("again");
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&failed.stdout).contains("card-meta.json"));
+    assert_eq!(std::fs::read(state).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(log).unwrap(), history);
+    assert!(meta.is_symlink());
+}
+
+#[test]
+fn linked_deck_folders_save_but_file_links_stay_intact() {
+    strict(NOW);
+    for name in ["tutor", "tutor/decks", "tutor/decks/mine.yaml"] {
+        let home = prepare_setup(&Setup {
+            id: "linked-deck",
+            cli: &[],
+            files: &[PLAIN],
+        });
+        let path = home.data.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let target = home.home.join("outside");
+        if name.ends_with(".yaml") {
+            std::fs::write(&target, "cards: []\n").unwrap();
+        } else {
+            std::fs::create_dir(&target).unwrap();
+        }
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        let got = common::native_command(&home, SEED[0]).output().unwrap();
+        assert!(path.is_symlink());
+        if target.is_dir() {
+            assert!(got.status.success());
+            assert!(home.data.join("tutor/decks/mine.yaml").is_file());
+        } else {
+            assert_eq!(got.status.code(), Some(1));
+            assert_eq!(std::fs::read_to_string(target).unwrap(), "cards: []\n");
+        }
+    }
+}

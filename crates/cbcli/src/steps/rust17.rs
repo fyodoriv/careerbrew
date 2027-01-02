@@ -1943,6 +1943,19 @@ mod learnw {
             return None;
         }
         let folder = root.join("learn").join(&slug);
+        for path in ["model.json", "srs/card-state.json"] {
+            if mode == "pretest" && path.starts_with("srs") {
+                continue;
+            }
+            if folder.join(path).is_symlink() {
+                return fail(
+                    ctx,
+                    "learn.answer",
+                    "oserror",
+                    &format!("check the link at {path}"),
+                );
+            }
+        }
         // A pretest writes the model: hold the project lock from the first
         // read to the last write (#3142). A graded answer takes it itself, in
         // `answer_with`. The first read makes no folder for a refused project.
@@ -2846,8 +2859,9 @@ mod learnw {
         context()?.store().prepare_write_key().ok()?;
         let slug = lp::slug(given.project);
         // The faithful scheduler, on this project's deck.
-        let review = |concept: &str, rating: &str, at, seconds| {
+        let review = |concept: &str, rating: &str, at, seconds, model: &mut serde_json::Value| {
             use careerbrew_learn::error;
+            use careerbrew_tutor::{cards, fsrs::CardState};
             let folder = careerbrew_learn::project::folder(root, given.project);
             let cards = careerbrew_learn::cards::all_cards(root, &folder)?;
             let card = cards
@@ -2865,8 +2879,63 @@ mod learnw {
                 reviews: &reviews,
                 meta: &meta,
             };
-            careerbrew_tutor::cards::review_in(root, &files, topic, concept, rating, at, seconds)
-                .map_err(|e| error(e.class, e.message))
+            let _deck = careerbrew_vault::lock::acquire_parent(&root.join(&state))
+                .map_err(|_| error("OSError", "check card-state.json"))?;
+            let history = careerbrew_learn::read_jsonl(root, &reviews)
+                .map_err(|_| error("OSError", "check card-reviews.jsonl"))?;
+            let pending = &mut model[lp::PENDING_ANSWER];
+            let invalid = || error("ValueError", "check the pending answer in model.json");
+            let (next, row) = if pending.get("review").is_some() {
+                let row = pending["review"].clone();
+                if row["card"] != concept || !row["leech"].is_boolean() {
+                    return Err(invalid());
+                }
+                let position = pending["reviews"].as_u64().ok_or_else(invalid)? as usize;
+                let schedule: serde_json::Value =
+                    serde_json::from_str(pending["schedule"].as_str().ok_or_else(invalid)?)
+                        .map_err(|_| invalid())?;
+                let next = CardState::from_json(&schedule["next"]).map_err(|_| invalid())?;
+                let damaged = || error("ValueError", "check card-state.json before retrying");
+                let states = careerbrew_learn::read_json(root, &state, serde_json::json!({}))
+                    .map_err(|_| damaged())?;
+                if history.len() != position {
+                    if history.get(position) != Some(&row) {
+                        return Err(error(
+                            "ValueError",
+                            "check card-reviews.jsonl before retrying",
+                        ));
+                    }
+                    if states[concept] != schedule["next"] {
+                        return Err(damaged());
+                    }
+                    return Ok(row);
+                }
+                if states[concept] != schedule["previous"] && states[concept] != schedule["next"] {
+                    return Err(damaged());
+                }
+                (next, row)
+            } else {
+                let (next, row, previous) =
+                    cards::prepare::<false>(root, &files, topic, concept, rating, at, seconds)
+                        .map_err(|e| error(e.class, e.message))?;
+                // The project model reader accepts integers but no floats.
+                pending["schedule"] =
+                    serde_json::json!({"previous":previous,"next":next.to_json()})
+                        .to_string()
+                        .into();
+                pending["review"] = row.clone();
+                pending["reviews"] = history.len().into();
+                (next, row)
+            };
+            if row["leech"] == true && root.join(&meta).is_symlink() {
+                return Err(error("ValueError", "check the link at card-meta.json"));
+            }
+            // Save the exact fuzz draw and both log positions before moving the card.
+            careerbrew_learn::write_json(root, &format!("learn/{slug}/model.json"), model)
+                .map_err(|_| error("OSError", "check model.json"))?;
+            cards::publish(root, &files, &next, &row, None)
+                .map_err(|_| error("OSError", "check card-state.json, card-meta.json and card-reviews.jsonl and retry the answer"))?;
+            Ok(row)
         };
         let row = pinned(root, || {
             careerbrew_learn::project::answer_with(
@@ -3100,6 +3169,15 @@ mod learnw {
                     format!("make them pass, then: careerbrew learn replay check {project} {pr}"),
                 ]),
                 0,
+            );
+        }
+        let history = folder.join("replay.jsonl");
+        if context()?.store().read_jsonl(&history, false).is_err() {
+            return fail(
+                ctx,
+                "learn.replay",
+                "oserror",
+                "check replay.jsonl before running the replay",
             );
         }
         // The PR's tests get the clock this command was started with.

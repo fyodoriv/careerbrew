@@ -85,8 +85,13 @@ Without that program it can read a plain role. A sealed or unclear machine file 
 Without a working native program, a fresh install stops before setting the machine role or creating the profile.
 Install the pinned toolchain or obtain approval and enable downloads as shown above. Then rerun the installation command in step 2.
 
-The first build can take up to 30 minutes and may need access to your crate registry.
-Daily refresh updates the native program and the web pages. If a refresh fails, keep using the previous working program and check `scripts/doctor.sh` or `careerbrew machine ready` for the repair step.
+Daily refresh rebuilds the native program and the web app's pages
+(`scripts/build-web.sh`) after a pull that changes them. The first build can
+take up to 30 minutes and may need access to your crate registry. Run the
+refresh in the background and go on when its top-level `ok` is true.
+If a refresh fails, keep using the previous working program and check
+`scripts/doctor.sh` or `careerbrew machine ready` for the repair step.
+The next refresh tries the build again.
 
 The installer writes a work-only `profile.yaml`, with no salary or job-search fields.
 Set `name` and `employer` with `careerbrew data set profile.yaml --name "<your name>" --employer "<your employer>"`, or use `careerbrew data edit profile.yaml` in a terminal. Replace the placeholders with your own values. Both become leak terms. Command arguments can appear in local process listings and shell history; do not use this action for secrets.

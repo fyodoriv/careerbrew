@@ -99,6 +99,10 @@ If a tooling checkout stays on its last version, `kept_details` gives the reason
 Invalid checkout settings stop the stamped start with a native explanation. If validation rejects the checkout list before the update starts, the JSON includes the repair command and zero elapsed seconds.
 
 The program, dependencies, launcher and web repairs run together.
+The launcher keeps using the installed program while its replacement builds.
+If compilation stops or the source changes, the previous program and build key stay together.
+The next update retries the build. If the installed program cannot start either,
+fix the reported problem and run `scripts/build-native.sh` from the checkout root.
 Plugin refresh waits for the native program and its environment. Agent sync follows plugin deployment.
 The JSON keeps the redacted checkout and repair details, names failed parts in `kept` and gives a next step.
 
@@ -473,6 +477,78 @@ Prediction recorded against 97555bc51, before the change.
 - **Success**. One row per active session, one panel per workspace, zero unrelated rows and zero new sessions on navigation. Zero lost edits and zero outside terminals. Where a host cannot open a chat, show where to find it.
 - **Pivot**. Stop automatic navigation on any wrong destination or duplicate launch. Keep the original work session running on a failed panel or terminal start.
 - **Anchor**. US-115 merges host and project rows by id in a day report. US-124 starts work from one command. The report alone has no route back to a live worker.
+
+### Open one Interview Vim terminal from chat and Practice (US-46, US-124)
+
+- **Hypothesis** — Two paths can each see an empty terminal list. Sharing
+  the launch lock should let the second request find the first terminal.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Use the desktop test with the local server, a command process and a
+  synthetic Orca workspace. Count terminal creations and switches, then
+  compare the existing answer before and after both requests.
+- **Success** — Two requests for one exercise create one terminal, select
+  it once and leave every byte of the draft intact.
+- **Pivot** — Stop on one duplicate, a missed return or a changed draft.
+  Inspect the workspace and exercise identity before changing the retry time.
+- **Anchor** — [Interview Vim](work-desktop.md#interview-vim) and the
+  repeat-start promise in [US-46](user-stories.md).
+
+### Keep unrelated Interview Vim launches independent (#3521)
+
+- **Hypothesis** — A single lock makes unrelated launches wait. Removing a
+  lock by its age alone can also remove a newer owner's claim. Using the
+  workspace and draft as the key and checking ownership on release should
+  keep separate launches independent and keep one editor for a shared draft.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Hold one simulated terminal lookup and count other lookups that can start
+  before it ends. Race two requests after an abandoned launch.
+- **Success** — Both unrelated lookups overlap. Two requests for the same
+  target after an interruption complete with one create and one switch.
+- **Pivot** — Stop on one blocked independent lookup, failed recovery, extra
+  creation or missed switch. Inspect the identity and lifetime of each claim.
+- **Anchor** — US-46 and the first review of #3521 on the initial repair.
+
+### Preserve one exercise across a desktop update (#3521)
+
+- **Hypothesis** — An earlier panel cannot see a newer terminal lock.
+  Letting its accepted requests finish before another automatic launch
+  should preserve one terminal across the update.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Start the prior desktop adapter from Git. Pause an empty lookup in that
+  process, then request the same draft from the updated command.
+- **Success** — One creation, one return to that terminal, no draft changes
+  and no leaked or repeated request when a launch cannot be confirmed.
+- **Pivot** — Stop on one duplicate or changed byte. If the old process
+  cannot be identified, hand the command back to the same app.
+- **Anchor** — US-124 and the second review of #3521 on b0567c556.
+
+### Hold the previous launch path during a new request (#3521)
+
+- **Hypothesis** — Sampling the previous lock misses a queued command.
+  Holding that path until all current lookups finish should exclude the
+  old command while unrelated new lookups continue together.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Pause a previous command at its first lock attempt and release it during
+  the new panel lookup. Also leave an older empty lock in place.
+- **Success** — One creation, one switch and no draft changes. No automatic
+  launch over an unverified older lock. All three independent pairs overlap.
+- **Pivot** — Stop on a duplicate, interference between different targets,
+  a changed byte or one removal of a previous command’s lock.
+- **Anchor** — US-46 and both reviews of #3521 on a3d2f17dd.
+
+### Recover an interrupted compatibility lock (#3521)
+
+- **Hypothesis** — A crash can leave a new empty directory that looks like
+  an older command’s lock. Publishing a distinct link in one operation
+  should prevent older directory removal and let the next request recover.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Interrupt a real command at publication or final release. Age its locks
+  and request the exercise again. Try removing the published path as an
+  older directory owner would.
+- **Success** — Two recoveries, zero successful removals by an older caller,
+  one terminal per draft and no changed answers.
+- **Pivot** — One stranded lock, duplicate creation or lost answer stops rollout.
+- **Anchor** — US-46 and both reviews of #3521 on 395480b5f.
 
 ### Recover a refused request inside the panel (#3460)
 

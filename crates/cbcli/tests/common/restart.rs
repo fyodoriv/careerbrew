@@ -6,6 +6,77 @@ const FILE_NAME: &str = "work/restarts.jsonl";
 #[path = "fixer.rs"]
 mod fixer;
 
+fn duplicate_log(h: &Home, age_seconds: u64, id: &str, mode: u32) {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1796234400);
+    let projects = h.home.join(".claude/projects");
+    fs::File::open(projects.join("sample/a.jsonl"))
+        .unwrap()
+        .set_modified(now - Duration::from_secs(12 * 60))
+        .unwrap();
+    let dir = projects.join("copy");
+    fs::create_dir(&dir).unwrap();
+    let copy = dir.join("a.jsonl");
+    fs::write(&copy, json!({"sessionId":id,"cwd":h.home}).to_string()).unwrap();
+    let file = fs::File::open(copy).unwrap();
+    file.set_modified(now - Duration::from_secs(age_seconds))
+        .unwrap();
+    file.set_permissions(fs::Permissions::from_mode(mode))
+        .unwrap();
+}
+
+#[test]
+fn restart_uses_older_readable_copy() {
+    let h = fixture("ready");
+    duplicate_log(&h, 11 * 60, "a", 0o000);
+    output(&mut turn(&h), 0);
+    assert!(h.home.join("launches").exists(), "{}", list(&h));
+}
+
+#[test]
+fn recent_unreadable_copy_blocks_restart() {
+    let h = returned();
+    duplicate_log(&h, 10, "a", 0o000);
+    output(&mut turn(&h), 0);
+    assert!(list(&h).contains("The old chat log changed recently."));
+    assert!(!h.home.join("launches").exists());
+}
+
+#[test]
+fn restart_skips_another_chats_folder() {
+    for case in ["ready", "folder"] {
+        let h = fixture(case);
+        duplicate_log(&h, 11 * 60, "other", 0o600);
+        output(&mut turn(&h), 0);
+        assert_eq!(h.home.join("launches").exists(), case == "ready");
+        if case == "folder" {
+            assert!(list(&h).contains("The old chat has no verified folder."));
+        }
+    }
+}
+
+#[test]
+fn newest_matching_folder_still_needs_the_right_project() {
+    let h = fixture("ready");
+    duplicate_log(&h, 11 * 60, "a", 0o600);
+    output(&mut turn(&h), 0);
+    assert!(list(&h).contains("The checkout does not match the project."));
+    assert!(!h.home.join("launches").exists());
+}
+
+#[test]
+fn confirmation_uses_older_copy_without_relaunching() {
+    let h = fixture("confirm");
+    output(&mut turn(&h), 0);
+    assert!(reserved(&h));
+    duplicate_log(&h, 11 * 60, "a", 0o000);
+    fs::write(h.home.join("working"), "").unwrap();
+    output(&mut turn(&h), 0);
+    assert!(!reserved(&h));
+    assert!(stored(&h, FILE_NAME).contains("Confirmed"));
+    let launches = fs::read_to_string(h.home.join("launches")).unwrap();
+    assert_eq!(launches.matches("launch\n").count(), 1);
+}
+
 #[test]
 fn one_launch_per_turn_uses_the_previous_host() {
     let h = fixture("ready");
