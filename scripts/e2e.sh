@@ -131,8 +131,44 @@ if [ "$no_python" = 1 ]; then
   [ "${CI:-}" = true ] || { echo "e2e: E2E_NO_PYTHON moves .venv away, so it runs on CI only" >&2; exit 2; }
   # The stand-in notes who tried to start Python, so a story that drops the exit status is still left out.
   mkdir "$E2E_LOGS/no-python"
+  printf '%s\n' "${tests[@]}" > "$E2E_LOGS/stories"
   stand_in="$E2E_LOGS/no-python/python3"
-  printf '#!/bin/sh\nprintf "%%s\\n" "$0" >> "%s/${E2E_STORY:-no-story}.python"\nexit 127\n' "$E2E_LOGS" > "$stand_in"
+  {
+    # Privileged mode skips caller startup files and imported shell functions.
+    printf '#!/bin/bash -p\nlogs=%q\n' "$(cd "$E2E_LOGS" && pwd -P)"
+    cat <<'BLOCK'
+# The grader clears the environment. Browser launchers can also close
+# descriptors, so find the live run_file worker up the process tree.
+pid=$PPID
+for ((depth=0; depth<32 && pid>1; depth++)); do
+  owner="$logs/owner-$pid"
+  if [[ -f $owner ]]; then
+    if [[ -d /proc/$$/fd ]]; then
+      [[ /proc/$pid/fd/198 -ef $owner ]] || break
+      [[ ! -L /proc/$$/fd/198 || /proc/$$/fd/198 -ef $owner ]] || break
+    else
+      # Without procfs the caller must still hold the worker's descriptor.
+      [[ /dev/fd/198 -ef $owner ]] || break
+    fi
+    while IFS= read -r file; do
+      story=${file##*/}
+      story=${story%.sh}
+      [[ $story =~ ^us-[a-z0-9-]+$ && $file == "tests/e2e/$story.sh" ]] || continue
+      [[ "$logs/$story.python" -ef $owner ]] || continue
+      [[ ! ${E2E_STORY+x} || $E2E_STORY == "$story" ]] || break
+      printf '1\n' >> "$owner" && exit 127
+      break
+    done < "$logs/stories"
+    break
+  fi
+  pid=$(/bin/ps -o ppid= -p "$pid" 2>/dev/null) || break
+  pid=${pid//[[:space:]]/}
+  [[ $pid =~ ^[0-9]+$ ]] || break
+done
+printf '1\n' >> "$logs/no-story.python"
+exit 127
+BLOCK
+  } > "$stand_in"
   chmod +x "$stand_in"
   for name in python uv uvx; do cp "$stand_in" "$E2E_LOGS/no-python/$name"; done
   export PATH="$E2E_LOGS/no-python:$PATH"
@@ -175,6 +211,13 @@ fi
 run_file() { # run_file <file>: run one story file; write <name>.log and <name>.result to $E2E_LOGS
   local log start r found
   log="$E2E_LOGS/$(basename "$1" .sh)"; start=$(date +%s)
+  # Only the report has stand-ins. Bind this worker's open descriptor to
+  # its story by inode. A supplied story name never selects a file.
+  if [[ -d $E2E_LOGS/no-python ]]; then
+    if ! exec 198>>"$log.python" || ! ln -f "$log.python" "$E2E_LOGS/owner-$$"; then
+      printf '1\n' >> "$E2E_LOGS/no-story.python"
+    fi
+  fi
   if E2E_STORY="$(basename "$1" .sh)" bash "$1" > "$log.log" 2>&1; then
     r=ok
   else
@@ -182,6 +225,7 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
     r=FAIL
     printf '%s\n' "$child_status" > "$log.status"
   fi
+  if [[ -d $E2E_LOGS/no-python ]]; then exec 198>&-; fi
   if [ "${CI:-}" = true ] && [ -s "$log.handovers" ] && found="$(unlisted "$(basename "$1" .sh)" "$log.handovers")" && [ -n "$found" ]; then
     r=FAIL
     printf 'FAIL: the native program handed over (exit 64) and tests/e2e/handovers.tsv does not hold:\n%s\n' "$found" >> "$log.log"
