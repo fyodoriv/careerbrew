@@ -23,6 +23,53 @@ function Probe({ live }: { live: boolean }) {
 }
 
 describe("live refresh (issue #55)", () => {
+  it("US-30 reports a failed watcher update once without invalidating the views", async () => {
+    vi.useFakeTimers();
+    const changes = vi.fn();
+    window.addEventListener(CHANGED_EVENT, changes);
+    let failed: boolean | null = null;
+    let offline = false;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (offline) throw new Error("server restarting");
+      return { ok: true, status: 200, json: async () => ({ version: "same", watch_reload_failed: failed }) };
+    }));
+    const live = renderHook(useLiveStatus);
+    const stop = startLiveRefresh(1000);
+    const tick = async (ms = 1000) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    try {
+      await tick(0);
+      expect(changes).toHaveBeenCalledTimes(1);
+      expect(live.result.current.watchReloadFailed).toBe(false);
+      failed = true;
+      await tick();
+      const warning = live.result.current;
+      expect(warning).toMatchObject({ stale: false, watchReloadFailed: true });
+      await tick();
+      expect(live.result.current).toBe(warning);
+      failed = null;
+      await tick();
+      expect(live.result.current).toBe(warning);
+      offline = true;
+      await tick(3000);
+      expect(live.result.current).toMatchObject({ stale: true, watchReloadFailed: true });
+      offline = false;
+      await tick();
+      expect(live.result.current).toMatchObject({ stale: false, watchReloadFailed: true });
+      failed = false;
+      await tick();
+      expect(live.result.current).toMatchObject({ stale: false, watchReloadFailed: false });
+      expect(changes).toHaveBeenCalledTimes(1);
+      failed = true;
+      await tick();
+      expect(live.result.current.watchReloadFailed).toBe(true);
+      act(() => stop());
+      expect(live.result.current.watchReloadFailed).toBe(false);
+    } finally {
+      act(() => stop());
+      window.removeEventListener(CHANGED_EVENT, changes);
+    }
+  });
+
   it("refetches live views when the change version moves, and only them", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let version = "a";

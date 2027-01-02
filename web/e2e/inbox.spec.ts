@@ -36,8 +36,12 @@ test.beforeEach(async ({ page }) => {
   page.on("console", (m) => m.type() === "error" && !/Failed to load resource/.test(m.text()) && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
   (page as unknown as { __errors: string[] }).__errors = errors;
-  await page.goto(`/#token=${TOKEN}`);
 });
+
+// Signing in opens Today. Install any inbox route before its first read.
+async function signIn(page: Page) {
+  await page.goto(`/#token=${TOKEN}`);
+}
 
 test.afterEach(async ({ page }) => {
   expect((page as unknown as { __errors: string[] }).__errors).toEqual([]);
@@ -54,6 +58,7 @@ async function explainsItself(row: Locator, accept = /^(Accept|Approve goal|Acce
 }
 
 test("Today: each suggestion shows its source, a link, and what Accept and Dismiss do; Accept all accepts a group at once", async ({ page }) => {
+  await signIn(page);
   const titles = ["Draft the synthetic onboarding page", "Record the synthetic onboarding demo", "Write the synthetic onboarding quiz"];
   for (const [i, title] of titles.entries()) expect((await agentTask(page, title, "the synthetic onboarding sprint needs them", `https://tickets.example.com/browse/SYN-4${i + 1}`)).output).toContain("proposed");
   await go(page, "Today");
@@ -95,6 +100,7 @@ test("Today: each suggestion shows its source, a link, and what Accept and Dismi
 });
 
 test("Today: Dismiss all asks first, Cancel changes nothing, and Yes dismisses each row of the group", async ({ page }) => {
+  await signIn(page);
   const titles = ["Tidy the synthetic fixtures A", "Tidy the synthetic fixtures B", "Tidy the synthetic fixtures C"];
   for (const [i, title] of titles.entries()) await agentTask(page, title, "the synthetic cleanup week", `https://tickets.example.com/browse/SYN-5${i + 1}`);
   await go(page, "Today");
@@ -113,6 +119,7 @@ test("Today: Dismiss all asks first, Cancel changes nothing, and Yes dismisses e
 });
 
 test("Today: an ask its source shows done moves to Done elsewhere, and Bring back returns it", async ({ page }) => {
+  await signIn(page);
   const title = "Review acme/shop#77 before the synthetic release";
   await agentTask(page, title, "a synthetic review request", "https://github.com/acme/shop/pull/77");
   // A review you gave on that PR, after the ask: data careerbrew already reads (the work feed). The watcher's next cycle
@@ -145,6 +152,7 @@ test("Today: filter suggestions by project and priority, sort them, and the URL 
   const row = (i: number, project: string, priority: number | null): InboxItem => ({ id: `synthetic-${i}`, type: "proposal", kind: i % 3 ? "agent-task" : "source", text: `Synthetic suggestion ${i}`, status: "open", project, priority, created_at: `2026-10-${String(i).padStart(2, "0")}T09:00:00Z` });
   const rows = Array.from({ length: 14 }, (_, n) => row(n + 1, n < 5 ? "syn-platform" : n < 8 ? "syn-billing" : "", n < 5 ? 1 : n < 8 ? 2 : null));
   await page.route("**/api/inbox", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ inbox: rows, groups: [], expired: [] }) }));
+  await signIn(page);
   await go(page, "Today");
   const block = suggests(page);
   const items = block.locator("li[data-inbox]");
@@ -171,6 +179,7 @@ test("Today: filter suggestions by project and priority, sort them, and the URL 
 });
 
 test("every view: each block says What is this?, and opens one or two sentences about it", async ({ page }) => {
+  await signIn(page);
   for (const v of VIEWS) {
     await page.goto(`/#/${v.id}`);
     await expect(page.getByRole("heading", { level: 1, name: v.label })).toBeVisible();
@@ -188,6 +197,7 @@ test("every view: each block says What is this?, and opens one or two sentences 
 });
 
 test("Today: Hide checklist keeps setup out of the way on both views", async ({ page }) => {
+  await signIn(page);
   await go(page, "Today");
   const first = page.locator('main [data-block="first-run"]');
   try {
@@ -202,6 +212,7 @@ test("Today: Hide checklist keeps setup out of the way on both views", async ({ 
 });
 
 test("Dashboard: Getting started ticks each step from data, links to where to do it, and Hide checklist hides it", async ({ page }) => {
+  await signIn(page);
   const c = await get<{ steps: { id: string; title: string; view: string; done: boolean }[]; done: number; total: number; show: boolean }>(page, "/api/checklist");
   expect(c.show, "the seed is a new user: not every step is done").toBe(true);
   await go(page, "Dashboard");

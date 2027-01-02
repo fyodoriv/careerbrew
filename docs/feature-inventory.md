@@ -95,6 +95,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 - **Panel** — Menu (settings)
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
+- Today shows one Outlook reconnect command above the plan. Setup keeps the connector steps.
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
 - `plugin list --json` reports Python use and scan coverage. Checkup also flags user LaunchAgents that need the launcher.
@@ -251,6 +252,7 @@ fetched notes in the project's memory or the nearest parent's memory.
 **Work · Rank 5.** `careerbrew work collect`, `careerbrew day watch`, `careerbrew day results`. [Workflow guide](integrations.md).
 
 After a restart, choose **Resume** in Setup to start a paused watcher again. If no watcher is running, `careerbrew day watch resume` exits 1 and keeps the checkpoint. Run `careerbrew day watch on` to start it. A quiet cycle catches up a daily log that is older than its saved results.
+Today warns once if the watcher could not update. Run `careerbrew day watch status` for the reason. The warning clears after a successful reload.
 On a permitted terminal, `day results --show` lists titles in chronological order with local times. Undated rows come first.
 
 **Setup (3/5)** — Repositories or approved work sources and watcher setup.
@@ -259,7 +261,7 @@ If a linked day folder holds a sealed results log, restore the original
 key before reading it. Neither the results reader nor watcher status creates a key to read the log.
 A dated count of plaintext results works even when linked settings need a key.
 
-- **Panel** — Menu (work evidence); new results on Today
+- **Panel** — Menu (work evidence) and Today (new results and update warnings)
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 `work proofs list --check <draft>` gives each claim of a draft a status and the manager's rating first ([rules](proofs.md#check-a-draft)).
 `work proofs list --one-to-one` shows the manager-review predictions and their misses; off by default ([how](proofs.md#predict-a-one-to-one)).
@@ -353,6 +355,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 
 - **Panel** — Today
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.question.due`, `day.loop`, `day.budget`
+- A monthly AI budget warning on Today links to Setup for the command to check amounts privately.
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Web views** — `workday`
 - **Questions** — `day question due --json` returns rechecked asks at 09:00 and 16:00. `day question add plan` accepts `--urgent leak` or `--urgent main-broken` (after an hour). `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
@@ -420,6 +423,8 @@ The Actions view shows the command’s exit code and any error message it gives 
 **Job search · Rank 22.** Interviews, `careerbrew interview`, `careerbrew interview-patterns`. [Workflow guide](integrations.md).
 
 **Setup (1/5)** — Company or role. Fresh research needs source access.
+
+Today on a personal machine links to changed companies in Interviews ([US-31](user-stories.md#us-31-pivot-when-the-company-or-its-promotion-process-changes)). Each company keeps one interview plan under Jobs.
 
 - **Panel** — Jobs; personal machine only
 - **Actions** — `interview`, `interview-patterns`, `research.page`, `research.stale`

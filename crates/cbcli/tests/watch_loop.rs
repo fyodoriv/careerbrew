@@ -2046,18 +2046,28 @@ fn day_watch_off_then_on_during_a_turn_keeps_the_watcher() {
         assert!(out.status.success(), "{action}: {out:?}");
     }
     fs::remove_file(home.dir.path().join("hold")).unwrap();
-    until("the next turn or the end", || {
-        collected(&home) >= 2 || watcher.0.try_wait().unwrap().is_some()
+    // Both the collector trace and day.cycle precede the write to watch.json.
+    // Each saved cycle appends one CPU sample alongside last_cycle.
+    until("the second turn finishes or the watcher exits", || {
+        home.state()["cpu_history"]
+            .as_array()
+            .is_some_and(|samples| samples.len() == 2)
+            || watcher.0.try_wait().unwrap().is_some()
     });
     assert!(
         watcher.0.try_wait().unwrap().is_none(),
         "no watcher is left"
     );
+    assert_eq!(collected(&home), 2);
     // A later `off` still ends it.
-    assert!(home.run(&["day", "watch", "off"]).status.success());
+    let out = home.run(&["day", "watch", "off"]);
+    assert!(out.status.success(), "final off: {out:?}");
     until("the watcher stops", || {
         watcher.0.try_wait().unwrap().is_some()
     });
+    assert!(watcher.0.wait().unwrap().success());
+    assert_eq!(home.state()["state"], "off");
+    assert!(home.python_starts().is_empty());
 }
 
 #[test]

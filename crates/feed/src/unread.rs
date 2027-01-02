@@ -205,6 +205,25 @@ impl Unread {
         self.error.as_ref().map(|(_, fix)| fix.as_str())
     }
 
+    /// Only the owner's device sign-in can supersede this saved repair.
+    pub fn outlook_sign_in(&self) -> bool {
+        self.origin == "user"
+            && self.kind == "outlook"
+            && self.error.as_ref().is_some_and(|(class, fix)| {
+                class == "ReconnectNeeded" && fix == "careerbrew connect outlook"
+            })
+    }
+
+    /// Keep the last failure on screen until a pull succeeds. Apply this
+    /// change to the view's copy only, after an explicit sign-in recovery.
+    pub fn after_outlook_sign_in(&mut self) {
+        if self.outlook_sign_in() {
+            if let Some((_, fix)) = &mut self.error {
+                "careerbrew work feed pull".clone_into(fix);
+            }
+        }
+    }
+
     fn since(&self) -> String {
         careerbrew_vault::clock::aware_at(&self.since).map_or_else(
             || "an unknown time".into(),

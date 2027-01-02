@@ -135,6 +135,66 @@ pub fn state(root: &Path) -> Result<Value> {
     Ok(state)
 }
 
+/// The status fields that both the CLI and a live panel must be able to read.
+/// Older watchers can omit the process, counter and last cycle.
+pub struct Status<'a> {
+    pub mode: &'a str,
+    pub pid: Option<u64>,
+    pub reloads: u64,
+    pub at: &'a str,
+    pub added: Option<&'a serde_json::Number>,
+    pub cpu_ms: Option<&'a serde_json::Number>,
+    pub rss_mb: Option<&'a serde_json::Number>,
+}
+
+pub fn status(state: &Value) -> Option<Status<'_>> {
+    let fields = state.as_object()?;
+    if let Some(version) = fields.get("version") {
+        old_version(version)?;
+    }
+    let mode = match fields.get("state") {
+        Some(value) => value.as_str()?,
+        None => "None",
+    };
+    if !matches!(mode, "on" | "paused" | "off" | "None") {
+        return None;
+    }
+    let pid = match fields.get("pid") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(value.as_u64()?),
+    };
+    let reloads = match fields.get("reloads") {
+        None => 0,
+        Some(value) => value.as_u64()?,
+    };
+    let last = &state["last_cycle"];
+    if !last.is_null() && !last.is_object() {
+        return None;
+    }
+    let at = match last.get("at") {
+        Some(value) => {
+            let text = value.as_str()?;
+            crate::parse_iso(text)?;
+            text
+        }
+        None => "-",
+    };
+    let number = |key: &str| match last.get(key) {
+        None => Some(None),
+        Some(Value::Number(n)) => Some(Some(n)),
+        _ => None,
+    };
+    Some(Status {
+        mode,
+        pid,
+        reloads,
+        at,
+        added: number("added")?,
+        cpu_ms: number("cpu_ms")?,
+        rss_mb: number("rss_mb")?,
+    })
+}
+
 /// Whether Python's `int(version)` selects the version 1 migration.
 fn old_version(value: &Value) -> Option<bool> {
     match value {

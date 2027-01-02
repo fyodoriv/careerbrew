@@ -38,7 +38,28 @@ function RepairRequest({ status, missingFile }: { status: SourceHealthStatus; mi
   return <p>Recent work may be missing from Today and Standup. In your work chat, ask “{request}”</p>;
 }
 
-export function FeedHealthNotice({ data, loading = false, error = null, onRetry }: { data: FeedHealth | null; loading?: boolean; error?: string | null; onRetry?: () => void }) {
+// Keep each failure on screen. Share the command with the first visible
+// Outlook failure unless Today already shows the step above this notice.
+function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean | "feed") {
+  const command = " Run `careerbrew connect outlook`.";
+  const settings = " Renew the failed Outlook sign-in in your work feed settings.";
+  let shown = outlookStepShown === true;
+  let feedShown = outlookStepShown === "feed";
+  return sources.slice(0, 4).map(source => {
+    let text = source.note ?? sourceDescription(source);
+    if (source.name.startsWith("outlook connector") && text.endsWith(command)) {
+      if (shown) text = text.slice(0, -command.length);
+      shown = true;
+    }
+    if (source.name.startsWith("outlook connector") && text.endsWith(settings)) {
+      if (feedShown) text = text.slice(0, -settings.length);
+      feedShown = true;
+    }
+    return <li key={source.name}>{source.name}: {text}</li>;
+  });
+}
+
+export function FeedHealthNotice({ data, loading = false, error = null, onRetry, outlookStepShown = false }: { data: FeedHealth | null; outlookStepShown?: boolean | "feed"; loading?: boolean; error?: string | null; onRetry?: () => void }) {
   const valid = data && data.version === 1 ? data : null;
   const message = error?.startsWith("This view is not available here:") ? `${error}. Fix: check the machine role in Setup.` : error;
   const failure = message && <BlockError label="work source health" error={message.replace(".. Fix:", ". Fix:")}
@@ -56,7 +77,7 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry 
     {failure}
     <p><strong>{error ? `Last known status: ${status}` : status}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
-    {warning && valid.sources.length > 0 && <ul>{valid.sources.slice(0, 4).map((source) => <li key={source.name}>{source.name}: {source.note ?? sourceDescription(source)}</li>)}</ul>}
+    {warning && valid.sources.length > 0 && <ul>{sourceNotes(valid.sources, outlookStepShown)}</ul>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
     {warning && <RepairRequest status={valid.status} missingFile={missingFile} />}
     {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. In your work chat, ask for a review of the saved row facts before updating them. New activity does not review them.</p>}

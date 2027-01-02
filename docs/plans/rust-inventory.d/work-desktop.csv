@@ -9,9 +9,13 @@ web/src/desktop/server.ts,keep-ui,,Desktop work panel and native editor integrat
 web/src/desktop/sessions.ts,keep-ui,,Desktop work panel and native editor integration
 web/src/desktop/work.ts,keep-ui,,Desktop work panel and native editor integration
 crates/web/src/desktop.rs,port,rust-25,Relay signed work session actions to the private desktop socket
+web/e2e/work-notices.spec.ts,keep-ui,,Check reconnect and budget reminders in the narrow Today panel
 web/e2e/work-panel.spec.ts,keep-ui,,Exercise a signed desktop panel with synthetic native actions
 web/e2e/open-view.ts,keep-ui,,Single work panel navigation and integration checks
 web/src/disclosure.tsx,keep-ui,,Single work panel navigation and integration checks
 web/src/nav.test.tsx,keep-ui,,Single work panel navigation and integration checks
 web/src/nav.tsx,keep-ui,,Single work panel navigation and integration checks
 web/visual/us-124-work-panel.spec.ts,keep-ui,,First desktop visit with a nested worker waiting for the owner
+web/visual/us-30-hot-reload.spec.ts,keep-ui,,Today shows one warning after a watcher update fails
+web/visual/us-81-outlook-sign-in.spec.ts,keep-ui,,Show the Outlook reconnect command once
+web/visual/us-139-ai-budget.spec.ts,keep-ui,,Monthly usage reminder on Today and details in Setup

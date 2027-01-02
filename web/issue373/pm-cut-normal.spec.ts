@@ -3,6 +3,7 @@ import type { Request } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isReminderRead } from "../e2e/comfort-health-boundary";
 import { NOW, TOKEN } from "../playwright.config";
 
 function snapshot(root: string) {
@@ -44,7 +45,8 @@ test("restoring a PM line clears its cut flag without a save", async ({ page, co
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const read = request.method() === "GET" && (reads.has(url.pathname) || url.pathname === "/" || url.pathname === "/favicon.ico" || url.pathname.startsWith("/assets/"));
+    const reminder = isReminderRead(request.method(), url, new URL(baseURL).origin);
+    const read = request.method() === "GET" && (reminder || reads.has(url.pathname) || url.pathname === "/" || url.pathname === "/favicon.ico" || url.pathname.startsWith("/assets/"));
     const setup = !settled && request.method() === "POST" && (
       (url.pathname === "/api/session" && request.postData() === "{}")
       || (url.pathname === "/api/timing" && request.postDataJSON()?.saves === "pm_update" && request.postDataJSON()?.step === "open")
