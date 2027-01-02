@@ -392,7 +392,7 @@ pub(crate) fn reconcile_feed(
         .filter(|row| row.connect_command().is_some())
         .map(|row| row.kind.clone())
         .collect();
-    if separate.is_empty() {
+    if separate.is_empty() && !unread.iter().any(outlook_failure) {
         return separate;
     }
     let Some(configured) = sources(ctx, &careerbrew_vault::checkout::root()) else {
@@ -419,10 +419,15 @@ pub(crate) fn reconcile_feed(
     separate
 }
 
+// A plugin can save a Keychain repair instead of a connect command.
+// Both describe the source group as it was at the last pull.
+fn outlook_failure(row: &careerbrew_feed::unread::Unread) -> bool {
+    row.kind == "outlook" && row.repair().is_some()
+}
+
 // Positions in a smaller group cannot identify a surviving account.
 fn removed_outlook(configured: &[Value], row: &careerbrew_feed::unread::Unread) -> bool {
-    row.kind == "outlook"
-        && row.connect_command().is_some()
+    outlook_failure(row)
         && configured
             .iter()
             .filter(|source| source["kind"] == "outlook" && source["origin"] == row.origin)
@@ -436,17 +441,12 @@ fn reconcile_outlook(
     configured: &[Value],
     unread: &mut [careerbrew_feed::unread::Unread],
 ) {
-    if !unread
-        .iter()
-        .any(|row| row.kind == "outlook" && row.connect_command().is_some())
-    {
-        return;
-    }
-    let refreshed = status == Some(false) && single_outlook(ctx, configured);
-    for row in unread
-        .iter_mut()
-        .filter(|row| row.kind == "outlook" && row.connect_command().is_some())
-    {
+    let refreshed = status == Some(false)
+        && unread
+            .iter()
+            .any(careerbrew_feed::unread::Unread::outlook_sign_in)
+        && single_outlook(ctx, configured);
+    for row in unread {
         if removed_outlook(configured, row) || (refreshed && row.of == 1 && row.outlook_sign_in()) {
             row.request_fresh_pull();
         }

@@ -222,6 +222,8 @@ Feed warnings keep the failure and date and point to Setup when the saved
 command could replace another account. This includes a partial read of
 Slack thread replies. If an Outlook account was removed, pull again before
 using an old sign-in reminder. Setup leaves the remaining account alone.
+The same rule retires a plugin’s saved credential command when its
+Outlook source disappears. A fresh pull replaces the saved record.
 A separate mailbox or calendar keeps its own reminder. Renew manual
 Outlook sources in their feed settings. The terminal command writes
 to the managed connector file. The first four warnings include Outlook

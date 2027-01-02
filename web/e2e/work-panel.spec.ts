@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isolatedServer } from "./pm-slack-fixture";
+import { finishVisit } from "./controls-route-owner";
 import { expect, test } from "@playwright/test";
 import { NOW, TOKEN } from "../playwright.config";
 
@@ -394,7 +395,11 @@ test("US-42: a failed second account keeps its date and one safe repair", async 
     await expect(setup).not.toContainText("careerbrew connect slack");
     expect(JSON.parse(readFileSync(config, "utf8")).connectors).toEqual(accounts);
   } finally {
-    await server.stop();
+    try {
+      await finishVisit(page);
+    } finally {
+      await server.stop();
+    }
   }
 });
 
@@ -423,20 +428,24 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
     else delete data.connection_setup;
     await route.fulfill({ response, json: data });
   });
-  await page.goto(`/#/today&token=${TOKEN}`);
-  const repair = page.getByRole("link", { name: "Finish Jira in Setup" });
-  await expect(page.getByText(/careerbrew connect outlook/)).toBeVisible();
-  await expect(repair).toHaveCount(0);
-  expired = false;
-  await page.reload();
-  await expect(repair).toBeVisible();
-  await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(0);
-  const warning = page.getByRole("region", { name: "Work source health" });
-  await expect(warning).toContainText("09:00 UTC");
-  await expect(warning).not.toContainText("careerbrew secret set");
-  missing = false;
-  await page.reload();
-  await expect(warning).toContainText("careerbrew secret set synthetic.slack");
+  try {
+    await page.goto(`/#/today&token=${TOKEN}`);
+    const repair = page.getByRole("link", { name: "Finish Jira in Setup" });
+    await expect(page.getByText(/careerbrew connect outlook/)).toBeVisible();
+    await expect(repair).toHaveCount(0);
+    expired = false;
+    await page.reload();
+    await expect(repair).toBeVisible();
+    await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(0);
+    const warning = page.getByRole("region", { name: "Work source health" });
+    await expect(warning).toContainText("09:00 UTC");
+    await expect(warning).not.toContainText("careerbrew secret set");
+    missing = false;
+    await page.reload();
+    await expect(warning).toContainText("careerbrew secret set synthetic.slack");
+  } finally {
+    await finishVisit(page);
+  }
 });
 
 test("US-31: an ambiguous mark leaves the other interview link usable", async ({ page }) => {
