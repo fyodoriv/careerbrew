@@ -12,7 +12,7 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
     const response = await route.fetch();
     const data = await response.json();
     const optedIn = route.request().headers()["x-careerbrew-budget"] === "1";
-    await route.fulfill({ response, json: { ...data, version: "unchanged", budget_warning: optedIn ? warning : undefined } });
+    await route.fulfill({ response, json: { ...data, version: expired ? "unchanged" : "reconnected", budget_warning: optedIn ? warning : undefined } });
   });
   page.on("request", req => { requests.push(new URL(req.url()).pathname); });
   await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
@@ -28,7 +28,8 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   });
   await page.route("**/api/setup", async route => {
     const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json(), budget_warning: "near" } });
+    const outlook = { kind: "outlook", origin: "user", ready: !expired, steps: expired ? [reconnect] : [] };
+    await route.fulfill({ response, json: { ...await response.json(), connectors: [outlook], budget_warning: "near" } });
   });
   await page.goto("/?panel=" + "c".repeat(32) + "#/today&token=" + TOKEN);
   const alerts = page.getByRole("complementary", { name: "Work reminders" });
@@ -50,7 +51,10 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   await expect(page.getByText("careerbrew day budget", { exact: true })).toBeVisible();
   warning = null;
   await expect(page.getByText("careerbrew day budget", { exact: true })).toHaveCount(0, { timeout: 12000 });
+  await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(1);
   expired = false;
+  await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(0, { timeout: 12000 });
+  await expect(page.getByText("ready", { exact: true })).toBeVisible();
   const fresh = page.waitForResponse(/\/api\/today$/);
   await page.getByRole("navigation", { name: "Views", exact: true }).getByRole("link", { name: "Today", exact: true }).click();
   await fresh;

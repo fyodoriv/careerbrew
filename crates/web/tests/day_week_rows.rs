@@ -268,15 +268,58 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     assert_eq!(recovered.get("budget_warning"), Some(&Value::Null));
     fs::write(&file, original).unwrap();
 
+    assert_eq!(get(&state, "/api/changes")["budget_warning"], "near");
+
     // A replacement folder and a linked file must not supply a reminder.
     let work = root.join("work");
     let saved = root.join("saved");
     fs::rename(&work, &saved).unwrap();
     std::os::unix::fs::symlink(&saved, &work).unwrap();
     assert!(get(&state, "/api/setup").get("budget_warning").is_none());
+    assert_eq!(
+        get(&state, "/api/changes").get("budget_warning"),
+        Some(&Value::Null)
+    );
     fs::remove_file(&work).unwrap();
-    fs::create_dir(&work).unwrap();
-    let file = "ai-budget.json";
-    std::os::unix::fs::symlink(saved.join(file), work.join(file)).unwrap();
+    fs::rename(&saved, &work).unwrap();
+    assert_eq!(get(&state, "/api/changes")["budget_warning"], "near");
+    let same = root.join("preserved.json");
+    fs::rename(&file, &same).unwrap();
+    std::os::unix::fs::symlink(&same, &file).unwrap();
     assert!(get(&state, "/api/setup").get("budget_warning").is_none());
+    assert_eq!(
+        get(&state, "/api/changes").get("budget_warning"),
+        Some(&Value::Null)
+    );
+
+    // A successful device sign-in does not rewrite the previous feed pull.
+    // Read Setup and health only. No remote calendars run in this case.
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    let saved = json!({"one":{"kind":"outlook","origin":"user","place":1,"of":1,
+        "since":"2026-10-19T16:15:00Z","error":"ReconnectNeeded","fix":"careerbrew connect outlook"}}).to_string();
+    std::env::set_var("CB_SYNTH_OUTLOOK_STATUS", "fixture");
+    let state = front(home.path(),"2026-10-19T17:16:00Z",&[
+        ("settings.yaml","timezone: Etc/UTC\n".to_owned()),
+        ("work/outlook-auth.json",json!({"reconnect":true}).to_string()),
+        ("work/connectors.yaml","connectors:\n- {kind: outlook, auth: device, token: 'env:CB_SYNTH_OUTLOOK_STATUS'}\n".into()),
+        ("work/feed/source-errors.json",saved.clone()),
+    ]);
+    let steps = || get(&state, "/api/setup")["connectors"][0]["steps"].to_string();
+    let note = || get(&state, "/api/feed/health")["sources"][0]["note"].to_string();
+    assert_eq!(steps().matches("careerbrew connect outlook").count(), 1);
+    assert!(!note().contains("careerbrew connect outlook"));
+    fs::write(
+        root.join("work/outlook-auth.json"),
+        r#"{"reconnect":false}"#,
+    )
+    .unwrap();
+    for message in [steps(), note()] {
+        assert!(!message.contains("careerbrew connect outlook"));
+        assert!(message.contains("careerbrew work feed pull"));
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("work/feed/source-errors.json")).unwrap(),
+        saved
+    );
 }
