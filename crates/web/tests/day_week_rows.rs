@@ -246,7 +246,10 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
             ),
         ],
     );
+    std::env::set_var("CAREERBREW_NOW", "2026-10-19T17:15:55Z");
     let before = get(&state, "/api/changes");
+    std::env::set_var("CAREERBREW_NOW", "2026-10-19T17:16:00Z");
+    assert_eq!(get(&state, "/api/changes"), before);
     assert_eq!(before["budget_warning"], "near");
     std::env::set_var("CAREERBREW_NOW", "2026-10-19T17:16:01Z");
     let after = get(&state, "/api/changes");
@@ -254,8 +257,18 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     assert_eq!(after.get("budget_warning"), Some(&Value::Null));
     assert!(!after.to_string().contains("CAD"));
 
-    // A replacement folder and a linked file must not supply a reminder.
+    // Recovery in the same minute must clear the category on the very next poll.
     std::env::set_var("CAREERBREW_NOW", "2026-10-19T17:15:59Z");
+    assert_eq!(get(&state, "/api/changes")["budget_warning"], "near");
+    let file = root.join("work/ai-budget.json");
+    let original = fs::read(&file).unwrap();
+    fs::write(&file, r#"{"usage":[]}"#).unwrap();
+    let recovered = get(&state, "/api/changes");
+    assert_ne!(before["version"], recovered["version"]);
+    assert_eq!(recovered.get("budget_warning"), Some(&Value::Null));
+    fs::write(&file, original).unwrap();
+
+    // A replacement folder and a linked file must not supply a reminder.
     let work = root.join("work");
     let saved = root.join("saved");
     fs::rename(&work, &saved).unwrap();

@@ -33,6 +33,16 @@ pub struct Point {
     pub currency: String,
 }
 
+impl Point {
+    /// A current reading stops applying at the next local month or just
+    /// after its age reaches the same cutoff used by outlook().
+    pub fn remaining<Z: TimeZone>(&self, now: &DateTime<Z>) -> std::time::Duration {
+        let expiry = self.at + TimeDelta::days(OLD_AFTER_DAYS) + TimeDelta::nanoseconds(1);
+        let end = month_end(now).map_or(expiry, |month| month.min(expiry));
+        (end - now.fixed_offset()).to_std().unwrap_or_default()
+    }
+}
+
 /// Where the month stands.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outlook {

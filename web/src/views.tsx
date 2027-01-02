@@ -648,7 +648,9 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
 // when Today has already shown the same step above it.
 const outlookNote = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
 
-function usageNotice(warning?: BudgetWarning) {
+type BudgetStatus = { budgetWarning?: BudgetWarning | null };
+
+function usageNotice(warning?: BudgetWarning | null) {
   switch (warning) {
     case "near": return "You’ve used at least 90% of your monthly AI budget.";
     case "projected": return "At this rate, you’ll exceed your monthly AI budget.";
@@ -656,9 +658,9 @@ function usageNotice(warning?: BudgetWarning) {
   }
 }
 
-function WorkReminders({ today }: { today: Today }) {
+function WorkReminders({ today, budgetWarning = today.budget_warning }: { today: Today } & BudgetStatus) {
   const outlook = today.outlook_reconnect === true || today.plan.calendar_errors.includes(outlookNote);
-  const budget = usageNotice(today.budget_warning);
+  const budget = usageNotice(budgetWarning);
   if (!outlook && !budget) return null;
   return (
     <aside aria-label="Work reminders" className="callout callout-warn wrap-anywhere">
@@ -669,7 +671,7 @@ function WorkReminders({ today }: { today: Today }) {
 }
 
 // Issue #146: decisions, the next step and workers, the plan, then the log (VIEW_BLOCKS in order.ts).
-export function TodayView({ liveStale = false, watchReloadFailed = false }: { liveStale?: boolean; watchReloadFailed?: boolean } = {}) {
+export function TodayView({ liveStale = false, watchReloadFailed = false, budgetWarning }: { liveStale?: boolean; watchReloadFailed?: boolean } & BudgetStatus = {}) {
   const [state] = useHashState();
   const focusUpdate = state.update === "draft";
   const health = useFeedHealth();
@@ -679,7 +681,7 @@ export function TodayView({ liveStale = false, watchReloadFailed = false }: { li
   const panel = !!capturePanel();
   const sourceStatus = (
     <>
-      {q.data && <WorkReminders today={q.data} />}
+      {q.data && <WorkReminders today={q.data} budgetWarning={budgetWarning} />}
       {watchReloadFailed && (
         <p className="callout callout-warn" role="status">
           <strong>The day watcher could not update.</strong>{" "}
@@ -1297,8 +1299,9 @@ const WATCH_ACTIONS: Record<string, { action: "on" | "off" | "pause" | "resume";
   off: [{ action: "on", label: "Turn on" }],
 };
 
-export function SetupView() {
+export function SetupView({ budgetWarning }: BudgetStatus = {}) {
   const q = useData(api.setup);
+  const budget = usageNotice(budgetWarning === undefined ? q.data?.budget_warning : budgetWarning);
   const d = q.data;
   const ov = useData(api.overview);
   const act = useAct();
@@ -1308,9 +1311,9 @@ export function SetupView() {
   return (
     <div className="grid">
       {/* Issue #146: what you act on first: the watcher, connectors that need setup, settings; then the facts. */}
-      {usageNotice(d?.budget_warning) && (
+      {budget && (
         <aside aria-label="Monthly AI budget" className="callout callout-warn wrap-anywhere">
-          <strong>{usageNotice(d?.budget_warning)}</strong>
+          <strong>{budget}</strong>
           <p>Run <code>careerbrew day budget</code> in your terminal to see the last reading and month-end estimate.</p>
           <p>Use fewer workers or choose a smaller model for routine tasks.</p>
         </aside>

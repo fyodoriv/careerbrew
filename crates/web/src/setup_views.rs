@@ -15,6 +15,7 @@ use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 pub fn setup(ctx: &Context) -> Option<Answer> {
     let (body, missing) = view(ctx)?;
@@ -128,15 +129,7 @@ fn plugin_row(plugin: &plugins::Installed) -> Option<Value> {
 // Only read existing records in this data root. A missing or unreadable
 // optional record must not prevent a work session from opening.
 fn work_record(ctx: &Context, name: &str) -> Option<Value> {
-    let path = ctx.root.join(name);
-    let parent = path.parent()?.canonicalize().ok()?;
-    if !parent.starts_with(ctx.root.canonicalize().ok()?) {
-        return None;
-    }
-    let text = ctx
-        .store()
-        .read_text_nofollow(&parent.join(path.file_name()?), false)
-        .ok()?;
+    let text = ctx.store().read_text_beneath(Path::new(name)).ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -148,22 +141,64 @@ pub(crate) fn outlook_reconnect(ctx: &Context) -> bool {
 /// Same local month, expiry and projection as day budget. Only a fixed
 /// category reaches the browser and its response cache.
 pub(crate) fn budget_warning(ctx: &Context) -> Option<&'static str> {
+    warning_with_lifetime(ctx).map(|(category, _)| category)
+}
+
+fn warning_with_lifetime(ctx: &Context) -> Option<(&'static str, Duration)> {
     use careerbrew_workday::budget::{self, Outlook};
     let data = work_record(ctx, budget::FILE)?;
-    let now = careerbrew_teacher::now_local(&ctx.root)
-        .with_timezone(&careerbrew_tutor::local_zone(&ctx.root));
+    let now =
+        crate::focus_views::clock(ctx)?.with_timezone(&careerbrew_tutor::local_zone(&ctx.root));
     let outlook = budget::saved_outlook(&data, now)?;
     let Outlook::Known { point, .. } = &outlook else {
         return None;
     };
-    if point.spent >= point.limit {
-        Some("reached")
+    let category = if point.spent >= point.limit {
+        "reached"
     } else if outlook.over() {
-        Some("projected")
-    } else if point.spent >= 0.9 * point.limit {
-        Some("near")
+        "projected"
+    } else if 0.9 * point.limit - point.spent <= f64::EPSILON * point.limit {
+        // A decimal amount at exactly 90% can be one rounding step below the product.
+        "near"
     } else {
-        None
+        return None;
+    };
+    Some((category, point.remaining(&now)))
+}
+
+/// One server instance keeps only the category between visible-page polls.
+/// A new data version or the end of the reading's lifetime forces a fresh read.
+#[derive(Default)]
+pub(crate) struct BudgetPoll {
+    version: String,
+    cached: Option<(SystemTime, Duration, Option<&'static str>)>,
+}
+
+impl BudgetPoll {
+    pub(crate) fn read(&mut self, ctx: &Context, version: &str) -> Option<&'static str> {
+        let start = match careerbrew_vault::clock::text() {
+            None => SystemTime::now(),
+            Some(pin) => {
+                // A wall time without an offset needs the settings zone.
+                let Some(at) = careerbrew_vault::clock::aware_at(&pin) else {
+                    return budget_warning(ctx);
+                };
+                SystemTime::from(at)
+            }
+        };
+        if let Some((at, ttl, category)) = self.cached {
+            if self.version == version && start.duration_since(at).is_ok_and(|age| age < ttl) {
+                return category;
+            }
+        }
+        let retry = Duration::from_secs(60);
+        let (category, ttl) = warning_with_lifetime(ctx)
+            .map_or((None, retry), |(category, left)| {
+                (Some(category), left.min(retry))
+            });
+        version.clone_into(&mut self.version);
+        self.cached = Some((start, ttl, category));
+        category
     }
 }
 
@@ -182,12 +217,7 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         ),
         _ => return None,
     };
-    let reconnect = {
-        let path = ctx.root.join("work/outlook-auth.json");
-        careerbrew_setup::value::from_canon(&ctx.store().read_json(&path, Canon::Null, false).ok()?)
-            ["reconnect"]
-            == json!(true)
-    };
+    let reconnect = outlook_reconnect(ctx);
     let unresolved = std::cell::RefCell::new(Vec::new());
     let missing = |kind: &str| unresolved.borrow_mut().push(kind.to_owned());
     let secrets = connectors::MachineSecrets {
