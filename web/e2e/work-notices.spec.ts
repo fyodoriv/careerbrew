@@ -80,3 +80,34 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   await expect(alerts).toHaveCount(0);
   expect(context.pages()).toHaveLength(1);
 });
+
+test("US-81: standalone sign-ins point to their own settings and clear on removal", async ({ page }) => {
+  let connected = true;
+  await page.route("**/api/changes", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), version: connected ? "configured" : "removed" } });
+  });
+  await page.route("**/api/today", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.outlook_setup = "calendar";
+    data.plan.calendar_errors = ["Reconnect Outlook: run `careerbrew connect outlook` in your terminal"];
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/api/setup", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), connectors: [], outlook_setup: connected ? "mail" : undefined } });
+  });
+  const defaultStep = page.getByText(/careerbrew connect outlook/).filter({ visible: true });
+  await page.goto("/#/today&token=" + TOKEN);
+  await expect(page.getByRole("complementary", { name: "Work reminders" })).toContainText("Outlook calendar");
+  await page.locator("summary").filter({ hasText: "Plan for today" }).click();
+  await expect(defaultStep).toHaveCount(0);
+  await page.goto("/#/setup");
+  const connectors = page.getByRole("region", { name: "Connectors" });
+  await expect(connectors).toContainText("Outlook mailbox");
+  await expect(defaultStep).toHaveCount(0);
+  connected = false;
+  await expect(connectors).toContainText("None connected.", { timeout: 12000 });
+  await expect(connectors).not.toContainText("Outlook mailbox");
+});

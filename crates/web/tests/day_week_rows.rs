@@ -209,11 +209,10 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
             ],
         );
         let page = get(&state, "/api/today");
-        assert_eq!(
-            page.get("outlook_reconnect"),
-            expired.then_some(&Value::Bool(true))
-        );
         for answer in [page, get(&state, "/api/setup")] {
+            // A stale reconnect marker alone is never a connection.
+            assert!(answer.get("outlook_reconnect").is_none());
+            assert!(answer.get("outlook_setup").is_none());
             assert_eq!(
                 answer.get("budget_warning").and_then(Value::as_str),
                 expected
@@ -293,7 +292,7 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     );
 
     // A successful device sign-in does not rewrite the previous feed pull.
-    // Read Setup and health only. No remote calendars run in this case.
+    // Only read Today without a configured calendar or work feed.
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("data");
     let saved = json!({"one":{"kind":"outlook","origin":"user","place":1,"of":1,
@@ -407,21 +406,59 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         1
     );
 
-    fs::write(root.join("work/connectors.yaml"), "connectors: []\n").unwrap();
-    for (file, key) in [
-        ("day/calendars.yaml", "calendars"),
-        ("mail.yaml", "accounts"),
+    let marker = root.join("work/outlook-auth.json");
+    let connection = root.join("work/connectors.yaml");
+    fs::write(&connection, "connectors: []\n").unwrap();
+    fs::write(root.join("work/feed/source-errors.json"), &saved).unwrap();
+    assert!(note().contains("careerbrew work feed pull"));
+    assert!(!note().contains("careerbrew connect outlook"));
+    fs::write(root.join("work/feed/source-errors.json"), "{}").unwrap();
+    let quiet = || {
+        for path in ["/api/setup", "/api/today"] {
+            let view = get(&state, path);
+            assert!(view.get("outlook_reconnect").is_none(), "{path}");
+            assert!(view.get("outlook_setup").is_none(), "{path}");
+        }
+    };
+    for (file, key, target) in [
+        ("day/calendars.yaml", "calendars", "calendar"),
+        ("mail.yaml", "accounts", "mail"),
     ] {
+        let graph = |reference: &str| {
+            fs::write(
+                root.join(file),
+                format!("{key}:\n- {{kind: graph, auth: device, token: '{reference}'}}\n"),
+            )
+            .unwrap();
+        };
+        // Setup compares the default reference without accessing the Keychain.
+        graph("keychain:careerbrew.outlook.refresh");
+        assert_eq!(get(&state, "/api/setup")["outlook_reconnect"], true);
+        graph("env:CB_SYNTH_SECOND_STATUS");
+        let setup = get(&state, "/api/setup");
+        assert_eq!(setup["connectors"], json!([]));
+        assert_eq!(setup["outlook_setup"], target);
+        assert!(setup.get("outlook_reconnect").is_none());
+        assert!(!setup.to_string().contains("CB_SYNTH_SECOND_STATUS"));
+        if target == "mail" {
+            assert_eq!(get(&state, "/api/today")["outlook_setup"], target);
+        }
         fs::write(
-            root.join(file),
-            format!(
-                "{key}:\n- {{kind: graph, auth: device, token: 'env:CB_SYNTH_SECOND_STATUS'}}\n"
-            ),
+            &connection,
+            "connectors:\n- {kind: outlook, auth: device, token: 'env:CB_SYNTH_OUTLOOK_STATUS'}\n",
         )
         .unwrap();
-        let setup = get(&state, "/api/setup");
-        assert_eq!(setup["outlook_reconnect"], true);
-        assert_eq!(setup["connectors"], json!([]));
+        let mixed = get(&state, "/api/setup");
+        assert_eq!(mixed["outlook_setup"], "connections");
+        assert!(!mixed.to_string().contains("careerbrew connect outlook"));
+        assert_eq!(mixed["connectors"][0]["ready"], true);
+        fs::write(&connection, "connectors: []\n").unwrap();
+        fs::write(&marker, r#"{"reconnect":false}"#).unwrap();
+        let renewed = get(&state, "/api/setup");
+        assert!(renewed.get("outlook_reconnect").is_none());
+        assert!(renewed.get("outlook_setup").is_none());
+        fs::write(&marker, r#"{"reconnect":true}"#).unwrap();
         fs::write(root.join(file), format!("{key}: []\n")).unwrap();
+        quiet();
     }
 }
