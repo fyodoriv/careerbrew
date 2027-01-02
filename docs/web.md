@@ -71,6 +71,18 @@ On Today, Copy update and the PM box share one day log. A first visit shows no r
 
 The Goals date picker starts at today in the configured time zone for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
+### Review changed interviews from Today (US-31)
+
+**Hypothesis.** A changed interview process is easy to miss because the warning is inside the company detail. A single reminder on a personal Today panel should take the owner to that detail without a second copy of the interview plan.
+
+**Measurement.** Run the hosted native checks and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-31-changes us-35-web-app"`. In an isolated panel, open Today with zero, one and two changed companies. Check the company link, clear the marks and reopen Today. Trace personal requests with a corporate or unknown role.
+
+**Success.** One reminder for one or more changes. One link per affected company. Zero reminders for current prep, zero lost drafts and zero interview requests until the machine is known to be personal.
+
+**Pivot.** Stop on one corporate request, one wrong company or one duplicate reminder. Recheck the role guard and the saved prep record before changing any display threshold.
+
+**Anchor.** [US-31](user-stories.md#us-31-pivot-when-the-company-or-its-promotion-process-changes) and the [interview detail](../crates/web/src/jobs_views.rs).
+
 ### A watcher update on Today (US-30)
 
 **Hypothesis.** A failed watcher update can leave the old code running without a warning on Today.
