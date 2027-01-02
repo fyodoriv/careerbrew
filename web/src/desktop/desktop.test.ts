@@ -228,6 +228,74 @@ it("refuses another root, and a code from another server", async () => {
   expect(await handle({ op:"pair", tab, port:8737, root:"one" })).toEqual({ approved:true });
 });
 
+describe("Orca worker identities in the current panel", () => {
+  const full = "orca_session_id:" + c;
+  const parent: Link = { ...link, host:"orca", id:c, target:c, label:"Coordinator" };
+  const reads = { projects:async () => [], places:async () => [chat] };
+  const list = async (handle: ReturnType<typeof panel>) =>
+    (await handle({ op:"list" }) as { rows:{ key:string; parent?:string; label:string; attention:string }[] }).rows;
+
+  it("keeps the parent when the worker names its Orca chat the other way", async () => {
+    for (const [stored, other] of [[full, c], [c, full]]) {
+      const handle = panel(undefined, "", reads);
+      await handle({ op:"track", link:{ ...link, parent:other } });
+      await handle({ op:"track", link:{ ...parent, id:stored } });
+      const shown = await list(handle);
+      expect(shown.map(r => r.label)).toEqual(["Coordinator", "Review"]);
+      expect(shown[1].parent).toBe(shown[0].key);
+    }
+  });
+
+  it("updates one Orca registration through a handover without keeping an old question", async () => {
+    const handle = panel(undefined, "", reads);
+    await handle({ op:"track", link:{ ...parent, attention:"now" } });
+    await handle({ op:"track", link:{ ...link, parent:c } });
+    const before = await list(handle);
+    await handle({ op:"track", link:{ ...parent, id:full, label:"Updated" } });
+    const current = await list(handle);
+    expect(current).toEqual([{ ...before[0], label:"Updated", attention:"working" }, before[1]]);
+    const { links } = await handle({ op:"retire" }) as { links:Link[] };
+    expect(links).toHaveLength(2);
+    const next = panel(undefined, "", reads);
+    for (const item of links) await next({ op:"track", link:item });
+    const restored = await list(next);
+    expect(restored.map(r => r.label)).toEqual(["Updated", "Review"]);
+    expect(restored[1].parent).toBe(restored[0].key);
+    await next({ op:"end", id:full });
+    expect(await list(next)).toEqual([{ ...restored[1], parent:undefined }]);
+  });
+
+  it("ends an Orca chat with either spelling and keeps unrelated workers", async () => {
+    for (const [stored, other] of [[full, c], [c, full]]) {
+      const handle = panel(undefined, "", reads);
+      await handle({ op:"track", link:{ ...parent, id:stored } });
+      await handle({ op:"track", link });
+      const before = await list(handle);
+      await handle({ op:"end", id:other });
+      expect(await list(handle)).toEqual([before[1]]);
+      await expect(handle({ op:"focus", key:before[0].key })).rejects.toThrow("Unknown row.");
+    }
+  });
+
+  it("does not alias a Codex UUID or an independent project ID to an Orca target", async () => {
+    for (const separate of [{ ...link, id:c, target:c }, { ...parent, target:b }]) {
+      const handle = panel(undefined, "", reads);
+      await handle({ op:"track", link:separate });
+      await handle({ op:"track", link:{ ...link, parent:full } });
+      const before = await list(handle);
+      expect(before).toHaveLength(2);
+      expect(before[1].parent).toBeUndefined();
+      await handle({ op:"track", link:{ ...parent, id:full } });
+      const current = await list(handle);
+      expect(current).toHaveLength(3);
+      expect(current[0]).toEqual(before[0]);
+      expect(current[2].parent).toBe(current[1].key);
+      await handle({ op:"end", id:full });
+      expect(await list(handle)).toEqual(before);
+    }
+  });
+});
+
 it("asks Orca only after an Orca window or worker registered", async () => {
   let asked = 0;
   const handle = panel(undefined, "", { projects: async () => [project], places: async () => { asked++; return []; } });
