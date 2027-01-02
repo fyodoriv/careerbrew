@@ -312,6 +312,37 @@ describe("Orca worker identities in the current panel", () => {
   const codex = { ...link, id:c, target:c, label:"Codex parent" };
   const orca = { ...parent, id:full };
 
+  it("keeps both registrations whichever app first claims the same key", async () => {
+    for (const [first, second] of [[c, full], [full, c]]) {
+      for (const otherFirst of [false, true]) {
+        const handle = panel(undefined, "", reads);
+        const other = { ...codex, id:first };
+        const original = { ...parent, id:first, parent:a };
+        const updated = { ...original, id:second, label:"Updated", attention:"now" };
+        await handle({ op:"track", link });
+        const sequence = otherFirst ? [other, original, updated] : [original, updated, other];
+        for (const worker of sequence) await handle({ op:"track", link:worker });
+        const check = async (service: ReturnType<typeof panel>) => {
+          const current = await list(service);
+          expect(current.map(r => r.label).sort()).toEqual(["Codex parent", "Review", "Updated"]);
+          expect(current.find(r => r.label === "Updated")).toMatchObject({
+            parent:current.find(r => r.label === "Review")!.key, attention:"now",
+          });
+        };
+        await check(handle);
+        const { links } = await handle({ op:"retire" }) as { links:Link[] };
+        const replacement = panel(undefined, "", reads);
+        for (const worker of links) await replacement({ op:"track", link:worker });
+        await check(replacement);
+        await replacement({ op:"end", id:first });
+        await replacement({ op:"end", id:first });
+        expect((await list(replacement)).map(r => r.label)).toEqual(["Review", "Updated"]);
+        await replacement({ op:"end", id:second });
+        expect((await list(replacement)).map(r => r.label)).toEqual(["Review"]);
+      }
+    }
+  });
+
   it("restores a valid parent chain even when the exact parent arrives last", async () => {
     const handle = panel(undefined, "", reads);
     for (const worker of [{ ...link, parent:c }, orca, codex, { ...orca, parent:a }]) {
