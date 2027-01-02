@@ -583,3 +583,21 @@ Prediction recorded against 97555bc51, before the change.
 - **Success** — Zero refusals for successful concurrent creation, zero files or broken links accepted as directories, and HTTP 200 from Today and Week with no interpreter.
 - **Pivot** — One failure with valid input requires a separate trace. Do not retry failed HTTP responses to hide them.
 - **Anchor** — US-124 opens Today on first launch. The background day log and the foreground panel can both prepare the same workspace.
+
+### Keep an Orca chat with its workers (US-124)
+
+- **Hypothesis** — The current panel accepts both spellings of an Orca
+  session ID, but looks up a parent and removes a link by exact spelling.
+  Matching both spellings for the same Orca chat should prevent a detached
+  worker and a stale row after the chat ends.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=checks`.
+  Register a parent and child, change the spelling on the next report,
+  then end the chat. Check both directions, including after a handover.
+  Compare the parent keys, labels, attention and remaining rows.
+- **Success** — One row per chat, one correct parent, zero stale links
+  after closure and zero unrelated changes in each case.
+- **Pivot** — Stop if even one unrelated session changes, a child moves to
+  the wrong parent or a finished row returns. Check the host and the target
+  of each link before accepting an alternate spelling.
+- **Anchor** — [Register locations](work-desktop.md#register-locations)
+  and the worker handoff in [US-124](user-stories.md).
