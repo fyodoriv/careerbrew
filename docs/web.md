@@ -198,6 +198,25 @@ The [panel check](../web/e2e/work-panel.spec.ts) kept the worker visible and the
 
 **Anchor.** The [change poll](../crates/web/src/server.rs) and the existing [watcher update story](../tests/e2e/us-30-hot-reload.sh).
 
+### Incomplete work connections on Today (US-42)
+
+**Hypothesis.** A saved connection with a missing field can look complete after the
+getting started step goes away. One link to Setup should make the next repair visible.
+
+**Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-42-connect us-35-web-app"`
+and the hosted native checks. In a narrow panel start with two incomplete connections.
+Complete one, then the other, with Today open. Inspect the response for private values.
+Check the worker list, the existing Outlook reminder and the full list in Setup.
+
+**Success.** One repair link while a required field or token reference is missing,
+zero once both configurations are complete and zero extra credential lookups by the reminder.
+
+**Pivot.** Stop after one duplicate instruction, lost worker, exposed value or false alert
+on a complete configuration. Never guess that a saved credential has expired.
+
+**Anchor.** [US-42](user-stories.md#us-42-connect-a-work-tool-by-following-only-what-careerbrew-prints)
+and [the Setup checklist](../crates/sources/src/connectors.rs).
+
 ### Today refresh regression (#1032)
 
 Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
