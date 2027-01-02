@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { TOKEN } from "../playwright.config";
+import { NOW, TOKEN } from "../playwright.config";
 
 test.use({ viewport: { width: 360, height: 780 }, storageState: { cookies: [], origins: [] } });
 
@@ -22,7 +22,7 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
     const data = await response.json();
     if (expired) {
       data.status = "error";
-      data.sources = [{ name: "outlook connector", health: "error", note: "could not be read since 2026-10-19 16:15 UTC (ReconnectNeeded). Run `careerbrew connect outlook`." }];
+      data.sources = [{ name: "outlook connector", health: "error", note: "could not be read since " + NOW.slice(0, 10) + " 16:15 UTC (ReconnectNeeded). Run `careerbrew connect outlook`." }];
     }
     await route.fulfill({ response, json: data });
   });
