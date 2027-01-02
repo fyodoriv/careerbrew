@@ -1,7 +1,6 @@
 //! What the planner reads from a data folder: the clock, the planner's
-//! `settings.yaml` keys, the calendar, prep gates, study blocks and tasks, as
-//! `day/planner.py` loads them. Each loader answers None for an input this
-//! port does not serve, so the caller hands over to Python before it writes.
+//! `settings.yaml` keys, the calendar, prep gates, study blocks and tasks.
+//! Each loader returns None for unsupported input before the caller writes.
 
 use crate::meetings;
 use crate::planner::{self as plan, DAY_US};

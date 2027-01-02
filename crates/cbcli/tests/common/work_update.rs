@@ -272,11 +272,17 @@ fn damaged_update_records_are_preserved_and_an_unwritable_folder_is_actionable()
 #[test]
 fn stamped_updates_keep_the_legacy_keys_and_failure_detail() {
     strict(NOW);
-    for (id, mode, uv) in [
-        ("update-refused", "detached", "0"),
-        ("update-detail", "current", "1"),
+    for (id, mode, fail_build) in [
+        ("update-refused", "detached", false),
+        ("update-detail", "current", true),
     ] {
-        let h = update_home(id, &[ZONE, PLAIN], mode, uv, false);
+        let mut h = update_home(id, &[ZONE, PLAIN], mode, "0", false);
+        if fail_build {
+            fake_tools(
+                &mut h,
+                &[("bash", r#"[ "$1" != scripts/native-program.sh ] || exit 1"#)],
+            );
+        }
         restore(&h);
         let plain = native_command(&h, &["day", "start", "--update-only", "--json"])
             .output()
@@ -288,7 +294,8 @@ fn stamped_updates_keep_the_legacy_keys_and_failure_detail() {
             assert!(result.get(key).is_some(), "missing {key} in {result}");
         }
         assert_eq!(original["refresh"], result["refresh"]);
-        if uv == "1" {
+        if fail_build {
+            assert_eq!(original["repairs"][0]["check"], "native program");
             assert!(original["repairs"][0]["detail"].is_string());
             assert_eq!(
                 result["repairs"][0]["detail"],
@@ -305,26 +312,23 @@ fn plugins_wait_for_native_publication() {
     let mut h = update_home("work-update-order", &[ZONE, PLAIN], "current", "0", false);
     fake_tools(
         &mut h,
-        &[
-            (
-                "bash",
-                r#"if [ "$1" = scripts/native-program.sh ] && [ "$2" != --check ]; then
+        &[(
+            "bash",
+            r#"if [ "$1" = scripts/native-program.sh ] && [ "$2" != --check ]; then
 /bin/sleep 1
+if /usr/bin/grep -q plugin.refresh "$CAREERBREW_HOME/logs/events.jsonl" 2>/dev/null; then
+  : > "$HOME/early"
+fi
 : > "$HOME/published"
 fi"#,
-            ),
-            (
-                "uv",
-                r#"if [ "$1" = run ]; then
-[ -f "$HOME/published" ] || exit 7
-: > "$HOME/plugin"
-fi"#,
-            ),
-        ],
+        )],
     );
     restore(&h);
     let reply = update(&h, STAMP, false);
-    assert!(h.home.join("plugin").exists(), "{reply}");
+    assert!(h.home.join("published").exists(), "{reply}");
+    assert!(!h.home.join("early").exists(), "{reply}");
+    let events = std::fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+    assert!(events.contains("plugin.refresh"), "{reply}");
 }
 
 #[test]
@@ -539,10 +543,7 @@ esac
         "{reply}"
     );
     assert_eq!(h.home.join("fetched").exists(), mode != "tracked");
-    assert_eq!(
-        std::fs::read_to_string(h.home.join("repairs")).unwrap(),
-        "sync\nrun\n"
-    );
+    assert!(!h.home.join("repairs").exists(), "{reply}");
     let rows = reply["repairs"].as_array().unwrap();
     for name in ["native program", "launcher", "plugins", "agent commands"] {
         assert!(

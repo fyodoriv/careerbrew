@@ -594,7 +594,7 @@ fn regenerate(
 }
 
 /// The kept work records a watcher turn serves: each one absent, or in the
-/// shape Python writes. `watch_loop::read_as_python` checks them; a caller of
+/// shape Python writes. `watch_loop::check_turn_inputs` checks them; a caller of
 /// `plan_work` without that check hands over with `keeps_work_records`.
 pub(super) const WORK_RECORDS: [&str; 7] = [
     WATCH_SUGGESTIONS,
@@ -825,7 +825,11 @@ fn records(projects: &serde_json::Value) -> Option<Vec<(String, Canon)>> {
 /// retained own Slack originals. None for a record Python cannot read, or
 /// reads another way: it then words the error.
 fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<Vec<String>> {
+    use crate::steps::rust15::linked_input;
     use careerbrew_day::pm_learn;
+    if root.join("work/feed/originals.jsonl").is_symlink() {
+        return linked_input();
+    }
     let mut days = pm_learn::retained_sent_days(root).ok()?;
     days.insert(day.pred_opt()?.to_string());
     days.insert(day.to_string());
@@ -842,8 +846,23 @@ fn sent_days(store: &Store<'_>, root: &Path, day: chrono::NaiveDate) -> Option<V
     for d in &days {
         let sent = root.join(pm_learn::sent_relative(d));
         let shown = root.join(pm_learn::shown_relative(d));
+        if sent.is_symlink() || target && shown.is_symlink() {
+            return linked_input();
+        }
         if absent(&sent) && (!target || absent(&shown)) {
             continue;
+        }
+        if [
+            pm_learn::receipt_relative(d),
+            pm_learn::outcome_relative(d),
+            pm_learn::shown_relative(d),
+            pm_learn::HISTORY.into(),
+            pm_learn::RESETS.into(),
+        ]
+        .iter()
+        .any(|rel| root.join(rel).is_symlink())
+        {
+            return linked_input();
         }
         read = true;
         store.read_text(&sent, None, false).ok()?;

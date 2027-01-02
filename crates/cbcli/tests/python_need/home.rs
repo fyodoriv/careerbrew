@@ -534,8 +534,16 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         return "python-exec";
     }
     if replay {
-        assert_eq!(status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&output).contains("no Python to run the tests with"));
+        assert_eq!(
+            status.code(),
+            Some(2),
+            "expected missing replay interpreter"
+        );
+        assert!(std::str::from_utf8(&output)
+            .unwrap()
+            .contains("no Python to run the tests with: pass --python PATH"));
+        assert!(!h.data.join("learn/alpha/replay/7").exists());
+        assert!(!h.data.join("learn/alpha/replay/7.json").exists());
     }
     if catalog {
         assert_eq!(

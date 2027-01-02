@@ -1264,11 +1264,56 @@ fn script(path: &Path, body: &str) {
 }
 
 #[test]
-fn the_pinned_release_starts_with_uvx() {
+fn an_existing_uvx_install_keeps_the_pinned_server() {
     let home = Home::new();
     let bin = home.path("bin");
     std::fs::create_dir(&bin).unwrap();
-    script(&bin.join("uvx"), "exec /bin/sh \"$FAKE_SCRIPT\" \"$@\"");
+    script(&bin.join("uvx"), r#"exec /bin/sh "$FAKE_SCRIPT" "$@""#);
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let upstream = home.path("upstream.sh");
+    let env = [
+        ("CAREERBREW_LINKEDIN_UPSTREAM", ""),
+        ("PATH", path.as_str()),
+        ("FAKE_SCRIPT", upstream.to_str().unwrap()),
+    ];
+    for mode in ["login", "status"] {
+        let out = home.command(mode, &env).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+    let out = home.serve(&[request(1, "ping"), call(2, "search_jobs")], &env);
+    assert!(out.status.success(), "{out:?}");
+    let answers = replies(&out);
+    assert_eq!(by_id(&answers, 1)["result"], json!({}));
+    assert_eq!(by_id(&answers, 2)["result"], json!({"done":true}));
+    let log = home.read("fake.log");
+    let calls: Vec<_> = log
+        .lines()
+        .filter(|line| line.starts_with("argv "))
+        .collect();
+    assert_eq!(calls.len(), 3, "{log}");
+    for (call, mode) in calls
+        .iter()
+        .zip(["--login", "--status", "--transport stdio"])
+    {
+        assert!(
+            call.starts_with(
+                "argv mcp-server-linkedin@4.31.0 --no-auto-import --no-daemon --user-data-dir "
+            ),
+            "{call}"
+        );
+        assert!(call.contains(mode), "{call}");
+    }
+}
+
+#[test]
+fn the_installed_server_starts_directly() {
+    let home = Home::new();
+    let bin = home.path("bin");
+    std::fs::create_dir(&bin).unwrap();
+    script(
+        &bin.join("mcp-server-linkedin"),
+        "exec /bin/sh \"$FAKE_SCRIPT\" \"$@\"",
+    );
     let path = format!("{}:/usr/bin:/bin", bin.display());
     let upstream = home.path("upstream.sh");
     let env = [
@@ -1278,6 +1323,37 @@ fn the_pinned_release_starts_with_uvx() {
         ("LINKEDIN_MCP_REMOTE_TOOLS", "on"),
         ("LINKEDIN_MCP_CHECK_FOR_UPDATES", "on"),
     ];
+    let info = home.path("lib/python3.12/site-packages/mcp_server_linkedin-4.31.0.dist-info");
+    std::fs::create_dir_all(&info).unwrap();
+    let metadata = info.join("METADATA");
+    for version in ["4.31.01", "4.31.0rc1", "4.30.0"] {
+        std::fs::write(
+            &metadata,
+            format!("Name: mcp-server-linkedin\nVersion: {version}\n"),
+        )
+        .unwrap();
+        let discovery = home.serve(&[request(1, "tools/list"), call(2, "search_jobs")], &env);
+        let answers = replies(&discovery);
+        assert!(by_id(&answers, 1)["result"]["tools"].is_array());
+        refusal(
+            by_id(&answers, 2),
+            -32603,
+            "pipx install --force mcp-server-linkedin==4.31.0",
+        );
+        assert!(!home.path("fake.log").exists());
+        for mode in ["login", "status"] {
+            let out = home.command(mode, &env).output().unwrap();
+            assert_eq!(out.status.code(), Some(2), "{out:?}");
+            let said = String::from_utf8(out.stderr).unwrap();
+            assert_eq!(said.lines().count(), 1);
+            assert!(
+                said.contains("pipx install --force mcp-server-linkedin==4.31.0"),
+                "{said}"
+            );
+            assert!(!home.path("fake.log").exists());
+        }
+    }
+    std::fs::write(metadata, "Name: mcp-server-linkedin\nVersion: 4.31.0\n").unwrap();
     for mode in ["login", "status"] {
         let output = home.command(mode, &env).output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{output:?}");
@@ -1287,7 +1363,7 @@ fn the_pinned_release_starts_with_uvx() {
     assert_eq!(by_id(&replies(&output), 1)["result"], json!({"done":true}));
     let log = home.read("fake.log");
     let prefix = format!(
-        "argv mcp-server-linkedin@4.31.0 --no-auto-import --no-daemon --user-data-dir {} ",
+        "argv --no-auto-import --no-daemon --user-data-dir {} ",
         home.path("xdg/careerbrew/linkedin-browser/profile")
             .display()
     );
@@ -1304,6 +1380,22 @@ fn the_pinned_release_starts_with_uvx() {
     assert!(started[2].starts_with("--transport stdio"), "{log}");
     assert!(!log.contains(" --auto-import") && !log.contains(" --import-from-browser"));
     assert_eq!(optouts, ["env import=unset remote=off updates=off"; 3]);
+}
+
+#[test]
+fn missing_installed_server_names_the_pinned_install() {
+    let home = Home::new();
+    let env = [
+        ("CAREERBREW_LINKEDIN_UPSTREAM", ""),
+        ("PATH", "/nonexistent"),
+    ];
+    let out = home.command("status", &env).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .contains("pipx install --force mcp-server-linkedin==4.31.0"),
+        "{out:?}"
+    );
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! `careerbrew-sponsors-count` (#2245): the number a sponsors bet's measure
-//! command prints, as `careerbrew.indie.sponsors_count_command` does it.
+//! command prints.
 use careerbrew_cli::events;
 use std::io::Read;
 use std::process::{Command, Stdio};

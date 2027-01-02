@@ -436,9 +436,16 @@ pub fn pm_sent_text(root: &Path, day: &str) -> Result<Option<String>> {
 
 /// Read the source and receipt pair while the caller holds the sent-day lock.
 pub fn pm_sent_text_locked(root: &Path, day: &str) -> Result<Option<String>> {
+    sent_text(root, day, false)
+}
+
+/// The workday walk must not log a bad receipt before checking older links.
+pub(crate) fn sent_text(root: &Path, day: &str, silent: bool) -> Result<Option<String>> {
     let saved = store_read_text(root, &sent_relative(day))?.unwrap_or_default();
     let identity = if saved.is_empty() {
         String::new()
+    } else if silent {
+        valid_receipt(root, &receipt_relative(day)).unwrap_or_default()
     } else {
         receipt_id(root, day)?
     };
@@ -497,7 +504,7 @@ pub fn damaged_input(root: &Path, day: &str) -> Option<String> {
     for rel in ["work/feed/originals.jsonl", "work/feed/events.jsonl"] {
         let path = root.join(rel);
         if path.is_symlink() {
-            return None;
+            return Some(rel.into());
         }
         if !store
             .read_jsonl(&path, false)

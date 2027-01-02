@@ -509,11 +509,12 @@ fn setup_works_without_python_and_tells_mac_users_how_to_install_node() {
     let (out, calls) = run_script(root, "scripts/setup.sh", &[("SETUP_SKIP_RELEASE", "1")], 0);
     assert!(calls.contains("npm ci --no-audit --no-fund"), "{calls}");
     assert!(calls.contains("npm run build"), "{calls}");
-    assert!(out.contains("Ready."), "{out}");
+    assert!(!out.contains("Ready."), "{out}");
+    assert_eq!(out.lines().last(), Some("The careerbrew command is not installed yet. Run scripts/native-program.sh then scripts/install-launcher.sh."));
 }
 
 #[test]
-fn setup_repairs_legacy_launchers_after_a_move() {
+fn setup_leaves_an_unrelated_environment_alone() {
     let dir = installed();
     let root = dir.path();
     fs::remove_file(root.join("Cargo.toml")).unwrap();
@@ -525,15 +526,12 @@ fn setup_repairs_legacy_launchers_after_a_move() {
     let launcher = bin.join("careerbrew");
     fs::write(&launcher, "#!/nonexistent/old-checkout/.venv/bin/python\n").unwrap();
     let (out, calls) = run_script(root, "scripts/setup.sh", &[], 0);
-    assert!(
-        out.contains("venv scripts point at an old folder: reinstalling"),
-        "{out}"
+    assert!(out.contains("Ready."), "{out}");
+    assert!(calls.is_empty(), "{calls}");
+    assert_eq!(
+        fs::read_to_string(launcher).unwrap(),
+        "#!/nonexistent/old-checkout/.venv/bin/python\n"
     );
-    assert_eq!(calls, "uv sync\nuv sync --reinstall\n");
-
-    fs::write(launcher, format!("#!{}\n", bin.join("python").display())).unwrap();
-    let (_, calls) = run_script(root, "scripts/setup.sh", &[], 0);
-    assert_eq!(calls, "uv sync\n");
 }
 
 #[test]

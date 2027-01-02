@@ -18,9 +18,6 @@ if [ -x "$native" ] && [ -f "$native.release" ]; then downloaded=1; fi
 old_env() { # <what> <fix>
   if [ ! -x "$native" ] || grep -qsx 'mode=python' "$(command -v careerbrew 2>/dev/null)"; then
     fail "$1" "$2"
-  elif [ -n "$(find src/careerbrew -name '*.py' 2>/dev/null)" ]; then
-    # The day watcher still runs its turns with .venv/bin/python in such a checkout.
-    echo "note  $1: the program answers without it, but the day watcher can still need it -> fix: $2"
   else
     echo "note  $1: the program does not use it, so the .venv folder can go"
   fi
@@ -160,7 +157,10 @@ if [ -f .env.example ]; then
   done
 fi
 # Commands and skills call `careerbrew` and read `$(careerbrew where)` (issue #304). A note in a linked worktree.
-if command -v careerbrew >/dev/null 2>&1 && root="$(careerbrew where 2>/dev/null)" && [ -d "$root/skills" ]; then
+if [ "${1:-}" = --contributor ] && [ -f Cargo.toml ] && [ ! -x "$native" ] &&
+  { [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; }; then
+  echo "note  setup skipped the native build and launcher installation"
+elif command -v careerbrew >/dev/null 2>&1 && root="$(careerbrew where 2>/dev/null)" && [ -d "$root/skills" ]; then
   # The launcher answers "where" itself. Only --version starts the program.
   if [ ! -x "$native" ] && { [ "${SETUP_SKIP_RELEASE:-0}" = 1 ] || [ "${SETUP_SKIP_DEPS:-0}" = 1 ]; }; then
     echo "note  careerbrew command on PATH ($root); setup skipped the build"
@@ -174,10 +174,7 @@ else fail "careerbrew command missing (commands and skills need it)" "scripts/in
 [ -d private ] && ok "private/ exists (ignored by git)" || fail "private/ missing" "scripts/install.sh"
 [ -f config/models.yaml ] && ok "config/models.yaml present" || fail "config/models.yaml missing" "restore it from git"
 if [ -f .venv/bin/careerbrew ]; then
-  shebang="$(head -1 .venv/bin/careerbrew | sed 's/^#!//')"
-  # Compare physical paths: /var and /private/var (or any symlinked folder) are the same place.
-  bin_dir="$(cd "$(dirname "$shebang")" 2>/dev/null && pwd -P || true)"
-  if [ "$bin_dir" = "$(cd .venv/bin && pwd -P)" ]; then ok "venv scripts point at this repo"; else old_env "venv scripts point at another folder ($shebang): the repo moved" "uv sync --reinstall"; fi
+  echo "note  The old Python launcher is unused. Run scripts/install-launcher.sh and leave the old environment."
 fi
 if [ -x .venv/bin/python ]; then
   hw="$(if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then echo arm64; else uname -m; fi)"

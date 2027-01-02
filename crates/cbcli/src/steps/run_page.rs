@@ -1,4 +1,4 @@
-//! `report.finish` (`src/careerbrew/report.py`) for a command that ends with
+//! `Pages::finish` for a command that ends with
 //! a run page: the page, its content-free summary, pruning, and the two lines
 //! it prints.
 //!

@@ -615,14 +615,11 @@ pub fn checkup_fixture(h: &mut Home) {
         "echo 0"
     };
     common::fake_tools(h, &[("sysctl", probe)]);
-    let cpu = match std::env::consts::ARCH {
-        "aarch64" if cfg!(target_os = "macos") => "arm64",
-        arch => arch,
-    };
-    h.aliases.push((
-        format!("venv architecture {cpu} on {cpu} hardware"),
-        "venv architecture on matching hardware",
-    ));
+    let (native, recorded) = common::checkup_architecture();
+    for label in [native, recorded] {
+        h.aliases
+            .push((label, "venv architecture on matching hardware"));
+    }
 }
 
 /// A clock pin without an offset takes the machine's zone. The answers
@@ -873,6 +870,7 @@ pub fn setup_in(setup: &Setup, dir: tempfile::TempDir) -> Home {
         .push((home.home.display().to_string(), "<home>"));
     home.aliases
         .push((home._dir.path().display().to_string(), "<root>"));
+    home.aliases.extend(common::day_start_rows());
     home
 }
 

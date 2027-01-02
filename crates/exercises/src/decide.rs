@@ -1,5 +1,5 @@
 //! Limits, scaling sizes, the growth slope, the complexity decision and the
-//! grade, as `careerbrew.tutor.exercises` defines them.
+//! grade for a learner's solution.
 
 use crate::py;
 use serde_json::{json, Map, Value};

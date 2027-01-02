@@ -81,7 +81,9 @@ pub fn sentences(name: &str, reason: &str) -> Vec<&'static str> {
         .filter(|(commands, _)| commands.split(';').any(|pattern| names(pattern, name)))
         .map(|(_, sentence)| sentence.as_str())
         .filter(|sentence| {
-            !sentence.contains(TESTED) && !sentence.starts_with("Manual turn stopped. ")
+            !sentence.contains(TESTED)
+                && !sentence.starts_with("A day input is a symbolic link.")
+                && !sentence.starts_with("Manual turn stopped. ")
         })
         .collect()
 }
@@ -101,8 +103,8 @@ pub fn named(name: &str, part: &str) -> Option<&'static str> {
         .find(|sentence| sentence.contains(part))
 }
 
-/// The standard-error lines before the machine-read line. Empty when the
-/// ledger has no sentence. A refusal site that names its row (`row`) gets
+/// The standard-error lines before the machine-read line. Use a general repair
+/// when the ledger has no sentence. A refusal site that names its row (`row`) gets
 /// that sentence alone. Else the causes are only possible ones: a command
 /// can also refuse an input that no row names.
 pub fn lines(name: &str, reason: &str, row: Option<&str>) -> String {
@@ -111,7 +113,7 @@ pub fn lines(name: &str, reason: &str, row: Option<&str>) -> String {
     }
     let sentences = sentences(name, reason);
     if sentences.is_empty() {
-        return String::new();
+        return format!("refused: could not understand the input for {name}. Check the arguments with `careerbrew --help` and retry. Nothing was changed.\n");
     }
     sentences.iter().fold(
         "refused: this input is not supported.\n\

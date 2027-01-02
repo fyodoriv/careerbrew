@@ -8,8 +8,8 @@
 
 use super::watch_loop::daily_record;
 use super::{
-    begin, crash, opening_steps, publish, refresh, served_extra, stamp, watch_loop::read_as_python,
-    web_step, Ctx, Item, Outcome, Ready, Run,
+    begin, crash, opening_steps, publish, refresh, served_extra, stamp,
+    watch_loop::check_turn_inputs, web_step, Ctx, Item, Outcome, Ready, Run,
 };
 use crate::args::Parsed;
 use careerbrew_day::inbox;
@@ -139,7 +139,7 @@ pub(super) fn start(
         // As the watcher's turn: a saved record Python reads another way
         // hands over before any write.
         // Unlike a turn, start needs a day log to build its own page.
-        if read_as_python(ctx, &store)? {
+        if check_turn_inputs(ctx, &store)? {
             return None;
         }
         // The start page reads the notices too.

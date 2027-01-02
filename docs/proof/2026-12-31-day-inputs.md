@@ -66,7 +66,7 @@ A lock or output written without reading its contents does not count.
 | `day/D.jsonl` | – | R³ | R³ | R | R | R | R | – | – | – | – | – | – |
 | `out/reports/job-switch-*` | R | R | R | R | R | R | R | – | – | – | – | – | – |
 
-¹ Commands ignore links at records they do not read. The marked cases exit 64. No link refusal changes a record. Some stops with exit 2 in `day send` and `day end` add only the final `cli.run` event, as on main.
+¹ The table describes reads. The fixed link checks below cover a narrower set. The marked cases exit 64 without changing records. Some stops with exit 2 in `day send` and `day end` add only the final `cli.run` event, as on main.
 ² Send keeps exit 2 and its existing message for a linked previous sent update, even with a malformed receipt.
 ³ Next and focus name today’s unreadable log and exit 1. A link or folder keeps exit 64.
 
@@ -74,17 +74,27 @@ The agent wildcard excludes the events file listed above it.
 A watcher turn also rebuilds the inbox from suggestions and signal resets.
 It ranks open questions after dismissals and checks the PM edit and reset paths even before a sent update exists.
 The manual turn also checks the board path for links and folders without reading board rows.
+It reads the team file before collection. It checks the log timestamp first and opens the log only for a rebuild.
+The plugin fixture has an empty lock so the uninstalled plugin's README does not simulate an interrupted install.
+The plan pins the local clock before the run and check walkers select dated records.
 Workday plans validate loops, sessions, agent events and project promises.
 The PM commands check the dated work files for carried questions. Focus skips that window.
 Log and end rank saved questions with signal resets. They do not regenerate suggestions.
-History reads the saved history after building its plan.
+History reads the saved history after building its plan. Malformed JSON counts as empty history.
+Startup without refresh reads the latest nonempty earlier handoff and saves a log.
+A refresh also learns sent messages and rebuilds a stale inbox. Bad suggestions fail that rebuild without stopping startup.
+Log readers open originals for matching meeting notes. PM recovery and refresh can also open originals.
+PM recovery uses the native workday walk from #56. It looks back at most 14 calendar days, stopping at the first sent update.
+A link at a candidate text, receipt or shown record stops that walk before writing. Older links have no effect.
+Send previews skip sending marks. The separate sources view keeps its own recent-message lookup.
+The link matrix in `day_inputs` specifies the expected refusals by command. Its negative control flips one expectation.
 Render checks work/update-chat.json for stale output. It tolerates damaged JSON and skips links (exit 0).
 Only start reads work/update-success.json.
 The startup test checks 38 fixed names and 20 samples in both modes without Python (116 cases).
 The stray file test compares 17 names across 7 commands with a clean home (119 cases).
 Run 53097923624 matched 108 of 112. Both startup modes stopped on an undated handoff and history stopped on two loose plugin files.
 Two log replays compare the answer with Python beside unknown files. One watcher case checks that a folder at today's dated work file stops the turn and names the file.
-The link test checks the exit code, data folder and target for 20 refusals. The two current handoff and work links make `day end` exit 2 and name the unreadable file.
+The focused refusal test checks the exit code, data folder and target. Dangling current handoff and work links make `day end` exit 2 and name the unreadable file. Links to existing records in the matrix give the day input refusal (64).
 Python stops at `day/handoff-old.json` with “Invalid isoformat string”. Native commands ignore it because it has no valid date.
 `day handoff done` still names a dated copy and skips names without a valid date silently.
 Native commands ignore `ladders/.yaml` because it has no ladder name. Python stops if that file is damaged.
@@ -94,8 +104,10 @@ Next and focus can read feed events to suggest an ask in a free window (day/plan
 Check, history, render and run can recover a sent update from the shown draft and both feed files (day/pm_learn.py:223–242).
 Without a saved update, this lookup needs pm_slack and a shown draft to search the feed.
 A saved update with an exact receipt can also select an event.
-See config/handover-ledger.csv rows 110, 134 and 142 for refusals on damaged ladder weights, history and PM state.
+The sent-day walk checks links silently. After the input checks, grading and sending log a `day.source.error` for a malformed receipt on the selected update. Building the draft can log it again, as on main.
+The recorded input-link refusal stays in config/handover-ledger.csv at row 1198.
 Personal job search inputs do not apply on a corporate machine.
+The `search-text` replay uses a job-search goal and a version 1 job-switch plan so focus and PM grading check the damaged `jobs/search.json`.
 
 ## Reader keys under src/careerbrew
 
@@ -129,3 +141,28 @@ Measurement: Run the hosted day_inputs suite on Linux with the clock fixed. Comp
 Success: All 13 commands exit 0 for `every: 1w`. Next and focus exit 0 for damaged `every: weekly`. The watcher ignores 4 stray work samples and keeps both suggestion diagnostics.
 Pivot: Stop if more than 6 of the 82 repairs would be lost.
 Anchor: #3494 and #3489 (2026).
+
+## Older links (#2767)
+
+The day walkers check links in today's log and handoff, the plans for today and yesterday, work records for today plus 14 preceding dates, the newest study report and the named single files above.
+The PM walk and the startup handoff lookup have their own stopping points.
+The plan loader can go back over workdays, history can use a longer range and study can continue past empty weeks.
+Those loaders treat older links as regular files.
+
+Each native program ran once per case in fresh synthetic homes on the same machine.
+The clock was Monday 2026-12-07 at 10:00 UTC. All three refusals on main are known differences.
+Exit 64 is the native answer before any launcher fallback.
+
+| Command and linked record | main `469dcab2a` | #3474 `6a3e6df6a` |
+|---|---|---|
+| `day plan`, Friday's plan dated 2026-12-04 | 64, refused | 0, carried task t1 forward |
+| `day history --days 30`, work record dated 2026-11-17 | 64, refused | 0, history from 2026-11-08 to 2026-12-07, 0 days and 0 steps |
+| `day plan`, job-search goal and report dated 2026-12-03 behind empty weeks on 2026-12-04 | 64, refused | 0, scheduled an exercise from 10:00 to 10:40 |
+
+## Link prediction (#2767)
+
+Hypothesis: Restricting link checks to the inputs each command opens will remove false refusals without writing through links.
+Measurement: Run the hosted day_inputs matrix and compare the refusal sentence, home and link target before and after a refused command.
+Success: 0 unexpected link refusals, 0 writes on exit 64 and 0 missed planted errors.
+Pivot: Revisit the reader at the first mismatch or 1 write before refusal.
+Anchor: #3494 reader matrix and the 2027 rehearsal of #3474 (174 linked cells and 6 damaged cells).

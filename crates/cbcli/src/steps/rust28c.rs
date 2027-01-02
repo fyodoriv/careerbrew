@@ -292,60 +292,65 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     day_plan.remote_calendars = name == "work.focus";
     day_plan.refresh_outlook = day_plan.remote_calendars;
     let day = day_plan.day;
+    let mut receipt_day = None;
     if grading || sender {
         // Looking up a sent day can log an invalid receipt. Refuse links first.
-        use careerbrew_day::pm_learn;
         let previous = match cfg.inputs.previous_workdays(day.0).next() {
             Some(date) => Day(date),
             None if grading => day.plus(-1),
             None => return None,
         }
         .to_string();
-        if ctx
-            .root
-            .join(pm_learn::sent_relative(&previous))
-            .is_symlink()
-        {
-            if grading {
-                return None;
-            }
-            args.accept(&["again"]);
-            let mut stop = super::rust16::fail(
-                "cannot read the previous workday's sent PM update; restore it from a good backup before sending",
-                "US-59",
-            );
-            stop.emit_event = false;
-            return super::said(stop, &terms, super::Said::One);
-        }
-        // Leave refusals to the normal sender checks and home walk. In
-        // particular, a linked draft has a different exit code on send.
         let reader = if grading {
             DayReader::Grade
         } else {
             DayReader::Send
         };
-        let prior = if walk(
+        let checked = walk(
             &ctx.root,
             &ctx.root,
             &mut Vec::new(),
             false,
             false,
             false,
-            Some(reader),
+            Some((reader, day)),
         )
-        .is_some()
-        {
-            careerbrew_day::promises::view::sent_day(&ctx.root, today.parse().ok()?, &|date| {
-                daylog::is_workday(&cfg.inputs.days, date)
-            })
-            .to_string()
-        } else {
+        .is_some();
+        let prior = if !checked {
+            if crate::handover::blamed()
+                && (grading || ctx.root.join("work/feed/events.jsonl").is_symlink())
+            {
+                return None;
+            }
             previous
+        } else {
+            match careerbrew_day::promises::view::sent_lookup(
+                &ctx.root,
+                today.parse().ok()?,
+                &|date| daylog::is_workday(&cfg.inputs.days, date),
+                true,
+            ) {
+                Ok(date) => date.to_string(),
+                Err(careerbrew_day::promises::view::LinkedInput::Other) => {
+                    return super::rust15::linked_input()
+                }
+                Err(_) if grading => return super::rust15::linked_input(),
+                Err(_) => {
+                    args.accept(&["again"]);
+                    let mut stop = super::rust16::fail(
+                        "cannot read the previous workday's sent PM update; restore it from a good backup before sending",
+                        "US-59",
+                    );
+                    stop.emit_event = false;
+                    return super::said(stop, &terms, super::Said::One);
+                }
+            }
         };
         if let Some(stop) = super::rust15::pm_input_stop(&ctx.root, &prior) {
             args.accept(&["again", "via", "record", "json"]);
             return Some(stop);
         }
+        receipt_day = checked.then_some(prior);
     }
     if name == "day.send" {
         let previous_workday = Day(cfg.inputs.previous_workdays(day.0).next()?);
@@ -430,6 +435,9 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             );
         }
     }
+    if let Some(prior) = receipt_day {
+        let _ = careerbrew_day::pm_learn::pm_sent_text_locked(&ctx.root, &prior);
+    }
     let focus = name == "work.focus";
     // A replacement can keep the built-in name but omit the target level.
     let other_target = !focus
@@ -452,7 +460,6 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         store.read_text(&log, None, false).ok()?;
     }
     let draft_rel = format!("day/pm-{day}.md");
-    let results_rel = format!("day/{day}.jsonl");
     let home = home(
         &ctx.root,
         day,
@@ -466,19 +473,18 @@ fn run_checked(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             DayReader::Grade
         }),
         &|rel| {
-            (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel) || rel == results_rel || rel == draft_rel))
-            || (!focus && (rel == draft_rel || matches!(rel,
-                careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS)))
+            (focus && (rel == PROJECTS || rel == GOALS || rel == meetings::FILE || planner_records(rel)))
+            // A watch cycle leaves a results file for each day. Focus only reads today's.
+            || (focus && super::rust15::dated_day_file(rel, "", ".jsonl"))
+            || (!focus && matches!(rel,
+                careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS))
             // `init` writes these; the focus horizons read neither.
             || (focus && (matches!(rel, "work/sources.yaml" | "work/connectors.yaml" | "work/outlook-auth.json" | "work/feed/events.jsonl" | "work/feed/originals.jsonl")))
             || output_terms_file(rel)
             || unread_record(rel)
-            || personal_machine(rel)
-            // `teacher::goals` applies the corporate study rule itself.
-            || (focus && rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok())
-            // Agent events, live sources and the update stamp: the focus page opens none.
-            || (focus && (rel.starts_with("work/agents/") || rel.starts_with("work/live/")
-                || matches!(rel, "work/live-sources.yaml" | "work/update-success.json")))
+            || (focus && super::rust15::pm_history_file(rel))
+            // Focus opens neither the agent logs nor the live feed state.
+            || (focus && (rel.starts_with("work/agents/") || rel.starts_with("work/live/")))
             // The focus page opens neither.
             || (focus && (rel == "work/sessions.json" || dated(rel, "day/work-")))
             || (!focus && session_record(ctx, rel))
@@ -1031,7 +1037,6 @@ fn send_saved_day(
                 || send_marks_file(rel)
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
-                || personal_machine(rel)
                 || session_record(ctx, rel)
         },
         |log| {
@@ -1245,7 +1250,6 @@ fn grade_saved_day(
                 || matches!(rel, pm_learn::HISTORY | pm_learn::RESETS)
                 || rel.starts_with("day/pm-sent-")
                 || unread_record(rel)
-                || personal_machine(rel)
                 || session_record(ctx, rel)
         },
         |logged| {
@@ -1533,17 +1537,6 @@ struct Home {
     block_titles: Vec<(String, String)>,
 }
 
-/// Two of the files that `rust15::day_input` names and these commands still
-/// never read.
-const UNREAD_FILES: &[&str] = &[
-    // Inputs that the planner never reads.
-    "day/suggestions.jsonl",
-    // Read by the check list, never by the planner.
-    "work/checks.yaml",
-    // `work live` and `checkup` read the saved standup, never a day command.
-    "work/standup.json",
-];
-
 /// A run page or its summary as `report.write` names them: the planner
 /// reads none of them.
 fn run_page_file(rel: &str) -> bool {
@@ -1560,12 +1553,13 @@ fn run_page_file(rel: &str) -> bool {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
 }
 
-/// `day/<prefix><YYYY-MM-DD><suffix>`: another day's plan, log or shown
-/// draft.
+/// Plans, logs and PM drafts have one file per date. Only the selected
+/// day's draft is read, and the PM reader validates it separately.
 fn day_file(rel: &str) -> Option<&str> {
     for (prefix, suffix) in [
         ("day/plan-", ".json"),
         ("day/log-", ".md"),
+        ("day/pm-", ".md"),
         ("day/pm-shown-", ".json"),
     ] {
         if let Some(day) = rel
@@ -1660,9 +1654,11 @@ fn python_reads(root: &Path, files: &[String]) -> Option<()> {
     // A goal makes Python read the exercise records, and a job-search goal
     // with a saved job-switch plan the search settings.
     let goal = files.iter().any(|rel| rel == GOALS);
-    let switch = files
-        .iter()
-        .any(|rel| rel.starts_with("out/reports/job-switch-"));
+    let switch = goal
+        && files
+            .iter()
+            .any(|rel| rel.starts_with("out/reports/job-switch-"))
+        && DayReader::Plan.opens_link(root, "jobs/search.json", careerbrew_teacher::today(root));
     for rel in files {
         let path = root.join(rel);
         let ok = match rel.as_str() {
@@ -2280,7 +2276,7 @@ fn home(
         skip_plugins,
         replan,
         linked_folders,
-        reader,
+        reader.map(|r| (r, day)),
     )?;
     python_reads(root, &files)?;
     let mut kept = false;
@@ -2302,7 +2298,8 @@ fn home(
             metrics = true;
             continue;
         }
-        if UNREAD_FILES.contains(&rel.as_str())
+        if super::rust15::planner_ignores(&rel)
+            || rel == "day/suggestions.jsonl"
             || (wide && real::UNREAD.contains(&rel.as_str()))
             || run_page_file(&rel)
         {
@@ -2530,9 +2527,7 @@ pub(super) fn output_terms_file(rel: &str) -> bool {
     matches!(
         rel,
         "profile.yaml" | "sensitive-terms.txt" | "plugins.lock.json"
-    ) || rel
-        .strip_prefix("ladders/")
-        .is_some_and(|name| !name.contains('/') && name.ends_with(".yaml"))
+    ) || super::rust15::ladder_file(rel)
 }
 
 /// The `calendar.error` row of each note `calendar.events_for` added.
@@ -2774,20 +2769,26 @@ fn dated(rel: &str, prefix: &str) -> bool {
 /// saved job-switch plan reads `jobs/search.json`: `python_reads` hands over
 /// when one of these is damaged (#1995).
 fn unread_record(rel: &str) -> bool {
+    // The planner applies the corporate study rule itself. Validate the role
+    // for both the short and the saved PM draft.
+    if rel == "machine.yaml" {
+        return careerbrew_setup::machine::role()
+            .is_ok_and(|role| matches!(role.as_str(), "personal" | "corporate"));
+    }
     super::rust15::BOARD_FILES.contains(&rel) || matches!(
         rel,
-        "day/work-history.json" | "growth/days.jsonl" | "jobs/search.json" | "work/team.yaml"
+        "day/work-history.json"
+            | "growth/days.jsonl"
+            | "jobs/search.json"
+            | "work/agents/events.jsonl"
+            | "work/update-success.json"
+            | "work/team.yaml"
     ) || dated(rel, "day/handoff-")
         // Python never opens a sync copy of a handoff file here.
         || super::rust15::handoff_copy(rel)
         || ["indie/", "learn/", "library/", "teach/", "tutor/"]
             .iter()
             .any(|folder| rel.starts_with(folder))
-}
-
-/// The machine role changes the study blocks of a corporate machine only.
-pub(super) fn personal_machine(rel: &str) -> bool {
-    rel == "machine.yaml" && careerbrew_setup::machine::role().is_ok_and(|r| r == "personal")
 }
 
 /// PM updates use sessions and open questions to mark promises as covered.
@@ -2840,7 +2841,10 @@ fn next_without_task(
     let day = today.day.to_string().parse().ok()?;
     let rel = results::relative(day);
     let path = ctx.root.join(&rel);
-    if path.is_symlink() || path.is_dir() {
+    if path.is_symlink() {
+        return super::rust15::linked_input();
+    }
+    if path.is_dir() {
         return None;
     }
     let Ok(results) = results::load(&ctx.root, day) else {
@@ -2867,7 +2871,7 @@ fn next_without_task(
     if available >= 5 {
         let rel = "work/feed/events.jsonl";
         if ctx.root.join(rel).is_symlink() {
-            return None;
+            return super::rust15::linked_input();
         }
         let Ok(rows) = feed::load(&ctx.root) else {
             return Some(Err(super::rust15::unread_record(rel)));
@@ -3571,12 +3575,13 @@ fn walk(
     skip_plugins: bool,
     replan: bool,
     linked_folders: bool,
-    reader: Option<DayReader>,
+    reader: Option<(DayReader, Day)>,
 ) -> Option<()> {
     for entry in std::fs::read_dir(dir).ok()? {
         let path = entry.ok()?.path();
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        if super::rust15::day_input(rel) && reader.is_some_and(|r| !r.reads(rel) || r.deferred(rel))
+        if super::rust15::day_input(rel)
+            && reader.is_some_and(|(r, _)| !r.reads(rel) || r.deferred(rel))
         {
             continue;
         }
@@ -3593,6 +3598,13 @@ fn walk(
             let rel = path.strip_prefix(root).ok()?.to_str()?;
             if !super::rust15::day_input(rel) && !super::rust15::day_folder(rel, &path) {
                 continue;
+            }
+            if let Some((r, day)) = reader {
+                if super::rust15::day_input(rel)
+                    && !r.opens_link(root, rel, day.to_string().parse().ok()?)
+                {
+                    continue;
+                }
             }
             let settings = rel == "settings.yaml" && path.is_file();
             let kept = linked_folders
@@ -3634,7 +3646,7 @@ fn walk(
         } else if meta.is_file() {
             out.push(path.strip_prefix(root).ok()?.to_str()?.to_string());
         } else if meta.is_symlink() {
-            return crate::handover::watch_blame("data file or folder is a link");
+            return super::rust15::linked_input();
         } else {
             return None;
         }
@@ -4243,7 +4255,11 @@ pub(crate) fn prepare_save(
         day_plan.day,
         true,
         false,
-        watched.then_some(DayReader::Log),
+        Some(if watched {
+            DayReader::Log
+        } else {
+            DayReader::Start
+        }),
         extra,
         SavedPlan::Read,
         false,

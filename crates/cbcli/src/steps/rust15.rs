@@ -1424,6 +1424,7 @@ fn plan_file_ok(rel: &str) -> bool {
     if rel.starts_with("logs/")
         || rel.starts_with("out/reports/")
         || careerbrew_vault::lock::is_root_lock(rel)
+        || planner_ignores(rel)
     {
         return true;
     }
@@ -1437,8 +1438,6 @@ fn plan_file_ok(rel: &str) -> bool {
             | "sensitive-terms.txt"
             | "work/feed/.lock"
             | "work/feed/.events.jsonl.lock"
-            // `work live` and `checkup` read the saved standup; no plan does.
-            | "work/standup.json"
             // `questions.save_ask` serializes asks under `projects.locked()`;
             // the plan never reads this lock file.
             | "work/.projects.yaml.lock"
@@ -1603,6 +1602,7 @@ pub(super) enum DayReader {
     Plan,
     Next,
     Focus,
+    Start,
     Log,
     Grade,
     Send,
@@ -1615,6 +1615,9 @@ pub(super) enum DayReader {
 impl DayReader {
     pub(super) fn reads(self, rel: &str) -> bool {
         use DayReader::*;
+        if self == Start {
+            return true;
+        }
         let workday = matches!(self, Workday | Render | Run);
         let pm = matches!(self, Grade | Send | End);
         let report = pm || self == Log;
@@ -1671,6 +1674,72 @@ impl DayReader {
         }
     }
 
+    // Links need a narrower check than folders. Conditional reads (the
+    // free-window hint, meeting notes and handoffs) check at the lookup.
+    pub(super) fn opens_link(self, root: &Path, rel: &str, day: chrono::NaiveDate) -> bool {
+        use DayReader::*;
+        let watch = self == Log && crate::handover::checking_watch_inputs();
+        let growth = || careerbrew_projects::growth::grow_goal(root).is_ok_and(|g| g.is_some());
+        if self == Start && !Log.reads(rel) {
+            return false;
+        }
+        match rel {
+            "work/outlook-auth.json" => {
+                careerbrew_feed::sources::inventory(root).is_ok_and(|rows| {
+                    rows.iter()
+                        .any(|v| v["kind"] == "outlook" && v["auth"] == "device")
+                })
+            }
+            "jobs/search-plan.json" | "jobs/target.yaml" => false,
+            "jobs/search.json" if self.handled(rel) => switch_plan(root, day).is_some_and(|path| {
+                !root.join(&path).is_symlink()
+                    && careerbrew_workday::read_json(root, &path, Value::Null)
+                        .is_ok_and(|v| v["version"] == 1)
+            }),
+            "tutor/exercise-attempts.jsonl" | "tutor/synced-solved.json" => {
+                study_input(root, day, true).unwrap_or(false)
+            }
+            "growth/days.jsonl" => growth(),
+            "day/inbox.json" | "metrics.jsonl" | "work/evidence.jsonl" | "work/tasks.yaml"
+                if self == Run =>
+            {
+                growth()
+            }
+            "work/team.yaml" => watch || self == Run && growth(),
+            "work/feed/originals.jsonl" => watch,
+            _ if rel.starts_with("plugins/") => careerbrew_setup::redaction::installed()
+                .is_some_and(|plugins| plugins.iter().any(|p| root.join(rel).starts_with(&p.root))),
+            _ if rel.starts_with("out/reports/job-switch-") => {
+                switch_plan(root, day).as_deref() == Some(rel)
+            }
+            _ if dated_day_file(rel, "", ".jsonl") => {
+                !matches!(self, Next | Focus) && rel == format!("day/{day}.jsonl")
+            }
+            _ if kept_plan_file(rel) => {
+                rel == format!("day/plan-{day}.json")
+                    || day
+                        .pred_opt()
+                        .is_some_and(|d| rel == format!("day/plan-{d}.json"))
+            }
+            _ if watch && dated_day_file(rel, "work-", ".json") => {
+                rel == format!("day/work-{day}.json")
+            }
+            _ if dated_day_file(rel, "work-", ".json") => (0..=CARRY_DAYS)
+                .any(|n| rel == format!("day/work-{}.json", day - chrono::Duration::days(n))),
+            _ if rel.starts_with("day/handoff-") => {
+                self == End && rel == format!("day/handoff-{day}.json")
+            }
+            _ if rel.starts_with("day/log-") => rel == format!("day/log-{day}.md"),
+            _ if rel.starts_with("day/pm-sending-") => false,
+            _ if pm_plan_file(rel) => false, // checked in sent_walk before opening the candidate
+            _ if dated_day_file(rel, "pm-shown-", ".json") => {
+                rel == format!("day/pm-shown-{day}.json")
+            }
+            _ if dated_day_file(rel, "pm-", ".md") => rel == format!("day/pm-{day}.md"),
+            _ => true,
+        }
+    }
+
     // Defer even the file type until the hint or PM lookup needs this record.
     pub(super) fn deferred(self, rel: &str) -> bool {
         match self {
@@ -1688,6 +1757,8 @@ impl DayReader {
     /// Their inputs need no second shape check in the directory walker.
     pub(super) fn handled(self, rel: &str) -> bool {
         (self == Self::End && rel.starts_with("ladders/") && super::rust28c::output_terms_file(rel))
+            || (rel == "jobs/search.json"
+                && !matches!(self, Self::Run | Self::End | Self::Workday | Self::Render))
             || pm_plan_file(rel)
             || dated_day_file(rel, "pm-", ".md")
             || dated_day_file(rel, "pm-shown-", ".json")
@@ -1710,6 +1781,46 @@ impl DayReader {
             )
             || rel.starts_with("out/reports/job-switch-")
     }
+}
+
+fn study_input(root: &Path, day: chrono::NaiveDate, exercise: bool) -> Option<bool> {
+    use careerbrew_teacher::goals;
+    root.join("goals.yaml").is_file().then_some(())?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let repo = super::rust21::repo()?;
+    let ctx = careerbrew_web::teach_view::daily_context(
+        &vault,
+        repo.clone(),
+        repo.join("knowledge/cards"),
+    );
+    let goal = goals::study_goal(&ctx, Some(day)).ok()??;
+    if goals::days_left(&ctx, Some(&goal), Some(day)).ok()? == Some(0) {
+        return Some(false);
+    }
+    if !exercise {
+        return Some(goal["kind"] == "job-search");
+    }
+    let focus = goals::focus(&ctx, Some(&goal)).ok()?;
+    Some(
+        careerbrew_tutor::strings(focus.get("activities"))
+            .iter()
+            .any(|a| a == "exercise"),
+    )
+}
+
+fn switch_plan(root: &Path, day: chrono::NaiveDate) -> Option<String> {
+    study_input(root, day, false)?.then_some(())?;
+    std::fs::read_dir(root.join("out/reports"))
+        .ok()?
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| {
+            name.strip_prefix("job-switch-")
+                .and_then(|s| s.strip_suffix(".json"))
+                .is_some_and(input_date)
+        })
+        .max()
+        .map(|name| format!("out/reports/{name}"))
 }
 
 fn dated_input(name: &str) -> bool {
@@ -1749,6 +1860,49 @@ pub(super) fn handoff_copy(rel: &str) -> bool {
         .is_some_and(|(day, suffix)| !suffix.is_empty() && input_date(day))
 }
 
+/// Name the link at the failed read, before the command writes anything.
+pub(super) fn linked_input<T>() -> Option<T> {
+    if crate::handover::checking_watch_inputs() {
+        return crate::handover::watch_blame("data file or folder is a link");
+    }
+    crate::handover::blame("A day input is a symbolic link")
+}
+
+/// These files don't select a work step or a task. The live collector owns
+/// its configuration and receipts. The job search owns its target and week
+/// plan. Due checks are loaded separately, after the plan is built.
+/// Keep these names in day_input so a directory in place of a record still
+/// fails the walkers' shape checks.
+pub(super) fn planner_ignores(rel: &str) -> bool {
+    matches!(
+        rel,
+        "jobs/search-plan.json"
+            | "jobs/target.yaml"
+            | "work/checks.yaml"
+            | "work/standup.json"
+            | "work/feed/direct-cycle.json"
+            | "work/live-sources.yaml"
+            | "work/live/cycles.jsonl"
+            | "work/live/review-sessions.json"
+    ) || ladder_file(rel)
+}
+
+/// Imported ladders are loaded by the promotion code, independently of the
+/// work step list.
+pub(super) fn ladder_file(rel: &str) -> bool {
+    rel.strip_prefix("ladders/")
+        .is_some_and(|name| !name.contains('/') && name.ends_with(".yaml"))
+}
+
+/// A sent update may supply promises to the PM reader. The plan, focus
+/// and startup page do not use its text to select work.
+pub(super) fn pm_history_file(rel: &str) -> bool {
+    matches!(
+        rel,
+        careerbrew_day::pm_learn::HISTORY | careerbrew_day::pm_learn::RESETS
+    ) || pm_plan_file(rel)
+}
+
 /// The inputs that `plan.build` and the commands on it never open, except the
 /// goals and the job search settings (`mode.job_search_active`), which must
 /// still parse (#1995).
@@ -1756,27 +1910,28 @@ pub(super) fn other_record(root: &Path, rel: &str) -> bool {
     match rel {
         "goals.yaml" => goals_ok(root),
         "jobs/search.json" => super::rust14::read_json(root, rel).is_some(),
-        "metrics.jsonl" | "day/pm-edits.jsonl" | "work/live/state.json" | "work/evidence.jsonl"
+        "metrics.jsonl" | "work/live/state.json" | "work/evidence.jsonl"
         // One list with the sources: the calendar loader refuses an
         // Outlook entry in either file.
         | "work/connectors.yaml"
         | "work/sources.yaml"
+        // The calendar handles reconnection. The inbox handles resets.
+        | "work/outlook-auth.json"
+        | "day/signal-resets.json"
         | "work/tasks.yaml"
         | "work/team.yaml"
         | "day/calendars.yaml"
         | "day/inbox.json"
         | "day/suggestions.jsonl"
         | "growth/days.jsonl"
-        | "jobs/search-plan.json"
-        | "jobs/target.yaml"
         | "tutor/exercise-attempts.jsonl"
         | "tutor/synced-solved.json"
-        | "work/feed/direct-cycle.json"
         | "work/feed/events.jsonl"
         | "work/feed/feed-cycle.json"
         | "work/feed/originals.jsonl" => true,
         _ => {
-            dated_day_file(rel, "plan-", ".json")
+            pm_history_file(rel)
+                || dated_day_file(rel, "plan-", ".json")
                 || dated_day_file(rel, "log-", ".md")
                 || dated_day_file(rel, "pm-shown-", ".json")
         }
@@ -1920,7 +2075,7 @@ fn unread_search(rel: &str) -> bool {
     rel == "jobs/search.json" && careerbrew_setup::machine::role().is_ok_and(|r| r == "corporate")
 }
 
-fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
+pub(super) fn dated_day_file(rel: &str, prefix: &str, suffix: &str) -> bool {
     rel.strip_prefix("day/")
         .and_then(|name| name.strip_prefix(prefix))
         .and_then(|name| name.strip_suffix(suffix))
@@ -2012,6 +2167,11 @@ fn plan_home_with(
             continue;
         };
         if meta.file_type().is_symlink() {
+            if day_input(rel)
+                && reader.is_some_and(|r| !r.opens_link(root, rel, careerbrew_workday::today()))
+            {
+                continue;
+            }
             if !day_input(rel) && !day_folder(rel, &path) {
                 continue;
             }
@@ -2021,7 +2181,7 @@ fn plan_home_with(
                 || std::fs::canonicalize(&path).ok().as_deref() != linked_day
                 || linked_day.is_none()
             {
-                return None;
+                return linked_input();
             } else {
                 plan_home_with(root, &path, linked_day, reader, extra)?;
                 continue;
@@ -2553,6 +2713,7 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     } else {
         None
     };
+    let mut settings = pin_clock(root).at(Stage::CLOCK)?;
     let reader = opts.reader;
     plan_home_with(root, root, linked_day.as_deref(), reader, &|rel| {
         (opts.started && start_file_ok(rel))
@@ -2595,7 +2756,6 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
     if opts.used && !opts.started {
         super::rust28b::day::projects_ok(root).at(Stage::PROJECTS)?;
     }
-    let mut settings = pin_clock(root).at(Stage::CLOCK)?;
     keep_later_aliases(root, &mut settings).at(Stage::SETTINGS)?;
     if !plan_settings_ok(&settings, opts) {
         return None;
@@ -2730,9 +2890,14 @@ pub(super) fn plan_result(ctx: &Ctx, opts: Opts) -> Option<careerbrew_projects::
         .iter()
         .map(|s| s.get("step").and_then(Value::as_str).map(str::to_owned))
         .collect::<Option<Vec<_>>>()?;
-    let prior = careerbrew_day::promises::view::sent_day(root, day, &|date| {
-        work_days.contains(&weekday(date))
-    });
+    let Ok(prior) = careerbrew_day::promises::view::sent_lookup(
+        root,
+        day,
+        &|date| work_days.contains(&weekday(date)),
+        reader.is_some(),
+    ) else {
+        return linked_input();
+    };
     Some(Ok(Plan {
         steps,
         stages,

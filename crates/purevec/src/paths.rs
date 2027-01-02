@@ -1,4 +1,4 @@
-//! Set `paths`: `careerbrew.paths` over an injected environment map, with no
+//! Set `paths` computes paths from an injected environment map, with no
 //! file system access (no `mkdir`, no `chmod`, no `resolve`; those are
 //! rust-05). Ops:
 //! - `data-root`: the data folder `data_root(create=False)` names, as

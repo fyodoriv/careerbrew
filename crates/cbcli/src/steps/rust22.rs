@@ -826,6 +826,9 @@ fn practice(
         summary.push_str(" · Style: Not checked");
     }
     let mut lines = vec![summary];
+    if let Some(warning) = g["readability_warning"].as_str() {
+        lines.push(warning.to_owned());
+    }
     if let Some(error) = result["error"].as_str().filter(|s| !s.is_empty()) {
         lines.push(format!("error: {error}"))
     }

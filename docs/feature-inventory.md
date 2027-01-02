@@ -702,6 +702,8 @@ The [work teacher tests](../crates/cbcli/tests/step_work_teacher.rs) cover the d
 
 **Maintainer · Rank 41.** `/work checkup`, `/work grind`, `careerbrew checkup`. [Workflow guide](ci.md).
 
+US-111 checks the installed launcher with retired routing settings and a missing program.
+
 **Setup (3/5)** — Contributor checkout, and hosted CI where applicable.
 
 - **Panel** — Menu (tools)

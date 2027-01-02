@@ -872,7 +872,9 @@ fn the_parts_run_every_gate_step_exactly_once() {
     // run only with CHECK_EVALS=1.
     let mut expected = gate_steps();
     expected.remove("evals");
-    expected.remove("unit");
+    for name in ["lint", "types", "unit"] {
+        expected.remove(name);
+    }
     for os in OSES {
         let mut seen: Vec<String> = Vec::new();
         for part in parts(os) {
@@ -995,8 +997,9 @@ fn bash(script: &str, dir: &Path, vars: &[(&str, &str)]) -> Output {
 #[test]
 fn pr_diff_classifies_both_sides_of_every_path() {
     type Case = (&'static [&'static str], &'static [&'static str], [bool; 2]);
-    let cases: [Case; 10] = [
+    let cases: [Case; 11] = [
         (&[], &[], [false, false]),
+        (&[], &["INSTALL.md"], [false, false]),
         (&[], &["README.md", "docs/nested/guide.md"], [true, false]),
         (&[], &["code\nREADME.md"], [false, false]),
         (
@@ -1554,8 +1557,7 @@ fn a_draft_runs_only_the_quick_job_and_cannot_report_the_required_check() {
         [
             "docs",
             "leaks",
-            "format",
-            "lint",
+            "python-retired",
             "handover-ledger",
             "unit-test-map",
             "release-additions",
@@ -1718,7 +1720,7 @@ fn replay_failures_allow_cli_tests_and_fail_the_part_at_the_end() {
         steps[gate]["if"].as_str(),
         Some("inputs.rust_group != 'cli-replay' && !inputs.skip_native && (success() || (!cancelled() && inputs.partner == 'native' && steps.setup.outcome == 'success'))")
     );
-    let cache = position("name", "Expose the restored cache at the default uv path");
+    let cache = position("name", "Isolated Python exercise grader");
     assert!(text(&steps[cache]["if"]).contains("inputs.rust_group != 'broken-inputs'"));
     assert!(steps[gate]["continue-on-error"].is_badvalue());
     assert!(ends_with_replay_check(steps));
@@ -1852,16 +1854,27 @@ fn the_replay_part_saves_no_shared_cache() {
     // It runs no setup, so what it downloads is only a part of each cache.
     let flow = workflow("gate-part.yml");
     let steps = list(&flow["jobs"]["part"]["steps"]);
-    let uv = steps
+    let bridge = "runner.os == 'Linux' && inputs.steps == 'e2e' && inputs.shard == '1/2'";
+    let installers: Vec<_> = steps
         .iter()
-        .find(|s| {
+        .filter(|s| {
             s["uses"]
                 .as_str()
                 .is_some_and(|u| u.starts_with("astral-sh/setup-uv@"))
         })
-        .unwrap();
-    assert!(text(&uv["with"]["enable-cache"]).contains("inputs.rust_group != 'cli-replay'"));
-    assert_eq!(text(&uv["if"]), "inputs.rust_group != 'broken-inputs'");
+        .collect();
+    assert_eq!(installers.len(), 1);
+    assert_eq!(text(&installers[0]["if"]), bridge);
+    let upgrade = named_step(&flow["jobs"]["part"], "name", "December launcher upgrade");
+    assert_eq!(text(&upgrade["if"]), bridge);
+    assert_eq!(text(&upgrade["run"]), "bash scripts/december-upgrade.sh");
+    let grader = named_step(
+        &flow["jobs"]["part"],
+        "name",
+        "Isolated Python exercise grader",
+    );
+    assert!(text(&grader["if"]).contains("inputs.rust_group != 'cli-replay'"));
+    assert!(text(&grader["run"]).contains("--require-hashes"));
     let save = named_step(&flow["jobs"]["part"], "name", "Save locked Cargo downloads");
     assert!(text(&save["if"]).starts_with("inputs.rust_group != 'cli-replay' &&"));
 }
@@ -2660,7 +2673,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
         }
         let mut expected: Vec<&str> = if os == "linux" {
             vec![
-                "nextest run -p careerbrew-xtask --no-fail-fast -E not ((binary(=browser_fixtures) and test(=server_is_ready_only_when_listening_even_if_web_build_is_missing)) or (binary(=browser_fixtures) and test(=occupied_port_never_announces_readiness)) or (binary(=gen_registry) and test(=the_policy_tables_keep_the_recorded_bytes)) or (binary(=repo_controls) and test(=feedback_destination_matches_the_live_package_and_author)) or (binary(=rust_layout) and test(=the_console_script_prints_its_checkout_from_another_directory)))",
+                "nextest run -p careerbrew-xtask --no-fail-fast",
                 "test --doc -p careerbrew-xtask",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:1/2 -E not (binary(=step_a)) and not (binary(=python_need) and test(=census_settings))",
                 "nextest run -p careerbrew-cli --no-fail-fast --partition hash:2/2 -E not (binary(=step_a)) and not (binary(=python_need) and test(=census_settings))",
@@ -2676,7 +2689,7 @@ fn parallel_rust_parts_run_each_cargo_selection_once() {
             ]
         } else {
             vec![
-                "test -p careerbrew-xtask --no-fail-fast -- --exact --skip server_is_ready_only_when_listening_even_if_web_build_is_missing --skip occupied_port_never_announces_readiness --skip the_policy_tables_keep_the_recorded_bytes --skip feedback_destination_matches_the_live_package_and_author --skip the_console_script_prints_its_checkout_from_another_directory",
+                "test -p careerbrew-xtask --no-fail-fast",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast -- --skip new_user",
                 "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli --no-fail-fast -- new_user",
                 "nextest run -p careerbrew-cli --no-fail-fast -E test(~new_user)",

@@ -17,7 +17,7 @@ use std::process::Command;
 // produce nothing, or change the source while it runs.
 const SETUP: &str = r##"set -euo pipefail
 mkdir -p tools checkout/scripts checkout/crates/cbcli/src; cd checkout
-for name in checksum.sh build-native.sh publish-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
+for name in checksum.sh build-native.sh publish-native.sh input-key.sh rust-readiness.sh rust-shipped-crates.txt install.sh install-launcher.sh telemetry-install.sh native-program.sh; do cp "$REPO/scripts/$name" scripts/; done
 cp "$REPO/rust-toolchain.toml" .
 listed="$(sed -n '/^sources=(/,/)$/p' scripts/build-native.sh | tr '\n' ' ')"; listed="${listed#*(}"
 for name in ${listed%%)*}; do
@@ -270,6 +270,20 @@ fn a_build_that_leaves_no_program_is_not_a_success() {
     shell(
         r#"
         touch "$HOME/no-output"; says 1 'no program that runs'; [ ! -e $P.key ]"#,
+    );
+}
+
+#[test]
+fn a_failed_final_start_restores_the_previous_program() {
+    shell(
+        r##"
+        build
+        pull
+        tool cp 'case "$2" in */.careerbrew-native.*) printf "#!/bin/sh\nexit 1\n" >"$2"; chmod +x "$2"; exit 0 ;; esac
+exec /bin/cp "$@"'
+        says 1 'no program that runs'
+        [ "$($P --version)" = built ]
+        old"##,
     );
 }
 
@@ -583,6 +597,12 @@ fn a_checkout_path_with_an_apostrophe_gives_a_working_launcher() {
     let home = temp.path().canonicalize().unwrap();
     let checkout = home.join("it's a $HOME checkout");
     std::fs::create_dir(&checkout).unwrap();
+    std::fs::create_dir_all(checkout.join("target/release")).unwrap();
+    std::os::unix::fs::symlink(
+        "/bin/echo",
+        checkout.join("target/release/careerbrew-native"),
+    )
+    .unwrap();
     let run = |program: &Path, args: &[&std::ffi::OsStr]| {
         let out = Command::new(program)
             .args(args)
@@ -964,13 +984,31 @@ esac"#;
             .iter()
             .map(|row| row["check"].as_str().unwrap())
             .collect();
-        let want = ["dependencies", "native program", "web pages", "launcher"];
+        let want = ["native program", "web pages", "launcher", "plugins"];
         assert_eq!(checks[..4], want, "{id}");
-        assert_eq!(repairs[1]["ok"], !old, "{id}: {report}");
-        let detail = repairs[1]["detail"].as_str().unwrap_or_default();
+        assert_eq!(repairs[0]["ok"], !old, "{id}: {report}");
+        let detail = repairs[0]["detail"].as_str().unwrap_or_default();
         assert_eq!(detail.contains("found 1.0.0"), old, "{id}: {detail}");
         let recent = h.data.join("work/update-success.json").exists();
         assert_eq!(recent, !old, "{id}");
+        if old {
+            // Intentional difference from Python. A failed rebuild leaves only the native executable.
+            let previous = h
+                ._dir
+                .path()
+                .join("checkout/target/release/careerbrew-native");
+            fs::create_dir_all(previous.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink("/bin/true", &previous).unwrap();
+            let mut cmd = Command::new(BIN);
+            base(&mut cmd, &h);
+            let result = cmd.args(["update", "--force"]).output().unwrap();
+            let shown = String::from_utf8(result.stdout).unwrap();
+            assert!(result.status.success(), "{shown}");
+            assert!(shown.contains("previous native executable"), "{shown}");
+            assert!(shown.contains("scripts/native-program.sh"), "{shown}");
+            assert!(!shown.contains("on Python"), "{shown}");
+            assert!(previous.is_file());
+        }
     }
 }
 

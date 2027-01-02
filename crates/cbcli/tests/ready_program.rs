@@ -259,15 +259,18 @@ fn an_update_from_a_python_install_switches_to_the_program() {
         return;
     }
     let machine = machine();
-    machine.install();
-    let old = std::fs::read_to_string(machine.launcher()).unwrap();
-    assert!(old.contains("\nmode=native\nchosen=no\n"));
-    std::fs::write(
-        machine.launcher(),
-        old.replace("mode=native", "mode=python"),
-    )
-    .unwrap();
-    refresh(&machine);
+    std::fs::create_dir_all(machine.launcher().parent().unwrap()).unwrap();
+    script(&machine.launcher(),"# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=yes\nexit 97");
+    // The previous updater runs these repairs in order, without install.sh.
+    let check = machine
+        .command("bash")
+        .args(["scripts/native-program.sh", "--check"])
+        .output()
+        .unwrap();
+    assert!(!check.status.success(), "{check:?}");
+    for repair in ["scripts/native-program.sh", "scripts/install-launcher.sh"] {
+        ok(machine.command("bash").arg(repair));
+    }
     machine.works_without_python();
 }
 
@@ -277,6 +280,37 @@ fn a_wrong_checksum_installs_nothing() {
         return;
     };
     let machine = machine();
+    let launcher = machine.launcher();
+    std::fs::create_dir_all(launcher.parent().unwrap()).unwrap();
+    // The December launcher resolves careerbrew in the project environment.
+    // Model uv's command lookup without starting an interpreter.
+    let console = machine.checkout.join(".venv/bin/careerbrew");
+    std::fs::create_dir_all(console.parent().unwrap()).unwrap();
+    script(&console, "echo working");
+    script(
+        &machine.fake.join("uv"),
+        r#"[ "$1 $2" = "run --project" ] || exit 2
+exec "$3/.venv/bin/$4" "$5""#,
+    );
+    script(
+        &launcher,
+        r#"# careerbrew launcher, written by scripts/install-launcher.sh
+mode=python
+exec uv run --project "$PWD" careerbrew "$@""#,
+    );
+    assert_eq!(
+        ok(machine.command(&launcher).arg("--version")).trim(),
+        "working"
+    );
+    // The upgrade story checks that the real sync removes this entry point.
+    assert!(include_str!("../../../pyproject.toml").contains("package = false"));
+    std::fs::remove_file(&console).unwrap();
+    let old = machine
+        .command(&launcher)
+        .arg("--version")
+        .output()
+        .unwrap();
+    assert_eq!(old.status.code(), Some(127), "{old:?}");
     let sum = machine
         .releases
         .join(TAG)
@@ -297,10 +331,814 @@ fn a_wrong_checksum_installs_nothing() {
         .checkout
         .join("target/release/careerbrew-native")
         .exists());
+    // The old updater still runs the launcher repair after a failed download.
+    for broken in [false, true] {
+        if broken {
+            let program = machine.checkout.join("target/release/careerbrew-native");
+            std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+            script(&program, "exit 126");
+        }
+        let install = machine
+            .command("bash")
+            .arg("scripts/install-launcher.sh")
+            .output()
+            .unwrap();
+        assert_eq!(install.status.code(), Some(1), "{install:?}");
+        assert!(std::fs::read_to_string(&launcher)
+            .unwrap()
+            .lines()
+            .any(|line| line == "mode=recovery"));
+        let retry = machine
+            .command(&launcher)
+            .arg("--version")
+            .output()
+            .unwrap();
+        assert!(!retry.status.success(), "{retry:?}");
+        assert!(text(&retry).contains("checksum"), "{}", text(&retry));
+        assert!(
+            text(&retry).contains(&format!(
+                "CAREERBREW_HOME='{}' '{}' --version",
+                machine.checkout.join("private").display(),
+                launcher.display()
+            )),
+            "{}",
+            text(&retry)
+        );
+        assert!(!text(&retry).contains("working"));
+    }
+}
+
+struct Rollback {
+    _home: tempfile::TempDir,
+    repo: PathBuf,
+    bin: PathBuf,
+    steps: String,
+}
+
+impl Rollback {
+    fn new(folder: &str) -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap().join(folder);
+        let repo = root.join("current");
+        let bin = root.join(".local/bin");
+        for dir in [repo.join("scripts"), repo.join("private"), bin.clone()] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        script(
+            &bin.join("uv"),
+            r#"test -z "${CAREERBREW_WEB_BIN:-}${CAREERBREW_NATIVE_BIN:-}" || exit 2
+[ "$*" = "sync --locked" ]"#,
+        );
+        script(
+            &repo.join("scripts/build-web.sh"),
+            r#"if [ -x "$HOME/.local/bin/npm" ]; then npm ci || exit 1; fi
+mkdir -p web/dist && echo ready > web/dist/index.html"#,
+        );
+        script(
+            &repo.join("scripts/rust-readiness.sh"),
+            r#"rust_readiness() { [ -x "$HOME/.local/bin/cargo" ]; }"#,
+        );
+        script(&repo.join("scripts/build-native.sh"), "exit 1");
+        script(
+            &repo.join("scripts/native-program.sh"),
+            r#"if [ -x "$HOME/.local/bin/cargo" ]; then cargo build || exit 1; fi
+mkdir -p target/release && ln -sf "${FIXTURE_PROGRAM:-$PWD/scripts/native-output}" target/release/careerbrew-native
+if [ -n "${FIXTURE_RELEASE:-}" ]; then echo "$FIXTURE_RELEASE" > target/release/careerbrew-native.release; fi
+if [ -n "${FIXTURE_PREPARE:-}" ]; then
+  [ "$CAREERBREW_MACHINE_ROLE" = personal ] || exit 1
+  printf 'prepared\n' > "${CAREERBREW_BIN_DIR:-$HOME/.local/bin}/careerbrew"
+  echo "$CAREERBREW_BIN_DIR" > "$HOME/prepared-in"
+fi"#,
+        );
+        script(
+            &repo.join("scripts/native-output"),
+            r#"test -z "${CAREERBREW_WEB_BIN:-}${CAREERBREW_NATIVE_BIN:-}" || exit 2
+printf '%s\n' "$CAREERBREW_HOME" "$CAREERBREW_NATIVE_REPO" "$1""#,
+        );
+        let git = |args: &[&str]| {
+            ok(Command::new("git")
+                .env_clear()
+                .env("HOME", &root)
+                .env("PATH", SYSTEM)
+                .current_dir(&repo)
+                .args(args))
+        };
+        git(&["init", "-b", "main"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "older release",
+        ]);
+        git(&["add", "scripts"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-m",
+            "release",
+        ]);
+        let pin = git(&["rev-parse", "HEAD"]);
+        git(&["tag", "v2.0.0"]);
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "update",
+        ]);
+        let release = include_str!("../../../config/rollback-commit.txt").trim();
+        assert!(release.len() == 40 && release.bytes().all(|b| b.is_ascii_hexdigit()));
+        std::fs::create_dir_all(repo.join("config")).unwrap();
+        std::fs::write(repo.join("config/rollback-commit.txt"), pin).unwrap();
+        let steps = rollback_steps().to_owned();
+        Self {
+            _home: home,
+            repo,
+            bin,
+            steps,
+        }
+    }
+
+    fn command(&self, name: &str) -> Command {
+        let mut cmd = Command::new(name);
+        cmd.current_dir(&self.repo)
+            .env_clear()
+            .env("HOME", self.repo.parent().unwrap())
+            .env("PATH", format!("{}:{SYSTEM}", self.bin.display()));
+        cmd
+    }
+
+    fn install(&self) -> Command {
+        let mut cmd = self.command("bash");
+        cmd.args(["-c", &self.steps]);
+        cmd
+    }
 }
 
 #[test]
-fn an_explicit_rollback_sets_the_legacy_launcher_mode() {
+fn rollback_protects_saved_checks_verifies_backups_and_accepts_old_proof_ids() {
+    // Only the December upgrade job supplies a real release and checkout.
+    let remote = std::env::var_os("CAREERBREW_DECEMBER_REMOTE");
+    let fixture = if let Some(remote) = &remote {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().canonicalize().unwrap();
+        let repo = root.join("current");
+        let bin = root.join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        ok(Command::new("git")
+            .args(["clone", "--shared"])
+            .arg(remote)
+            .arg(&repo));
+        Rollback {
+            _home: home,
+            repo,
+            bin,
+            steps: rollback_steps().to_owned(),
+        }
+    } else {
+        Rollback::new("client")
+    };
+    let data = careerbrew_vault::test_home::marked(fixture.repo.join("private"));
+    let key = fixture.repo.join("archive.key");
+    let backups = fixture.repo.join("archives");
+    std::fs::create_dir_all(&data).unwrap();
+    let native = if remote.is_some() {
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../target/release/careerbrew-native"
+        )
+    } else {
+        env!("CARGO_BIN_EXE_careerbrew-native")
+    };
+    let cli = |program: &str| {
+        let mut cmd = fixture.command(program);
+        cmd.env("CAREERBREW_KEY_FILE", &key)
+            .env("CAREERBREW_BACKUP_DIRS", &backups)
+            .env("DO_NOT_TRACK", "1")
+            .env("CAREERBREW_NOW", "2026-12-10T10:00:00+00:00");
+        cmd
+    };
+    std::fs::write(data.join(".plaintext"), "").unwrap();
+    std::fs::write(
+        data.join("settings.yaml"),
+        "timezone: Etc/UTC\nwork_checkouts: []\n",
+    )
+    .unwrap();
+    let current = || {
+        let mut cmd = cli(native);
+        cmd.env("CAREERBREW_HOME", &data);
+        cmd
+    };
+    let ran = fixture.repo.join("check-ran");
+    ok(current().args([
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "Synthetic ask",
+        "--recheck",
+        &format!("touch {}", ran.display()),
+    ]));
+    // Adding the question runs its check once. Only a second run would break rollback.
+    assert!(ran.is_file());
+    std::fs::remove_file(&ran).unwrap();
+    // Only the record syncs. The local approval does not travel with it.
+    std::fs::remove_dir_all(
+        fixture
+            .repo
+            .parent()
+            .unwrap()
+            .join(".local/state/careerbrew/rechecks"),
+    )
+    .unwrap();
+    let archives = careerbrew_vault::synthetic_transfer::write_legacy_fixture(
+        &data,
+        &key,
+        std::slice::from_ref(&backups),
+        "20261210T000000Z",
+    )
+    .unwrap();
+
+    let url = "https://example.com/rollback";
+    let old = format!(
+        "p{}",
+        &careerbrew_sessions::digest(&format!("url:{url}"))[..10]
+    );
+    let proof = serde_json::json!({
+        "id":old, "key":format!("url:{url}"), "claim":"Improved parser", "project":"parser",
+        "start":"2026-11-03", "end":"2026-11-03", "role":"led", "status":"merged",
+        "metric":"", "metric_scope":"", "co_owners":[], "history":[],
+        "sources":[{"url":url, "fetched_at":"2026-12-10T09:00:00+00:00"}],
+        "verdict":"pass", "round":1, "judged_at":"2026-12-10T10:00:00+00:00"
+    });
+    std::fs::create_dir_all(data.join("work/proofs")).unwrap();
+    std::fs::write(data.join("work/proofs/records.jsonl"), format!("{proof}\n")).unwrap();
+    let terminal = |mut cmd: Command| {
+        let (mut reader, writer) = common::terminal_pair();
+        let mut child = cmd.stdout(writer).spawn().unwrap();
+        drop(cmd);
+        let out = common::read_terminal(&mut reader);
+        assert!(child.wait().unwrap().success(), "{out}");
+        out
+    };
+    let mut list = current();
+    list.args(["work", "proofs", "list"]);
+    let listed = terminal(list);
+    assert!(listed.contains(&format!("old id {old}")), "{listed}");
+
+    if remote.is_some() {
+        ok(fixture
+            .install()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("RUSTC", "/nonexistent")
+            .env("CAREERBREW_TEST_RELEASE", "1")
+            .env(
+                "CAREERBREW_RELEASE_URL",
+                std::env::var_os("CAREERBREW_RELEASE_URL").unwrap(),
+            ));
+        let restored = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+        assert_eq!(
+            ok(Command::new("git")
+                .current_dir(&restored)
+                .args(["rev-parse", "HEAD"]))
+            .trim(),
+            include_str!("../../../config/rollback-commit.txt").trim()
+        );
+        assert_eq!(
+            std::fs::read_to_string(restored.join("target/release/careerbrew-native.release"))
+                .unwrap()
+                .trim(),
+            "v9998.0.0"
+        );
+    } else {
+        ok(fixture.install().env("FIXTURE_PROGRAM", native));
+    }
+    let restored = || cli("careerbrew");
+    let waiting = ok(restored().args(["day", "question", "recheck"]));
+    assert!(
+        waiting.contains("1 saved check(s) wait for your yes on this machine"),
+        "{waiting}"
+    );
+    assert!(!ran.exists());
+    let verified = ok(restored().args(["backup", "verify"]));
+    assert!(
+        verified.contains(archives[0].file_name().unwrap().to_str().unwrap()),
+        "{verified}"
+    );
+    let mut retire = restored();
+    retire.args(["work", "proofs", "retire", &old, "--reason", "superseded"]);
+    let retired = terminal(retire);
+    assert!(retired.contains(": retired"), "{retired}");
+}
+
+#[test]
+fn rollback_clears_the_native_override_during_setup_and_on_every_call() {
+    let fixture = Rollback::new("test home");
+    ok(fixture.install().env("CAREERBREW_NATIVE_BIN", "new-cli"));
+    let shown = ok(fixture
+        .command("careerbrew")
+        .env("CAREERBREW_NATIVE_BIN", "new-cli")
+        .arg("--version"));
+    assert_eq!(shown.lines().last(), Some("--version"));
+}
+
+#[test]
+fn rollback_expands_the_home_before_saving_the_absolute_records_path() {
+    let fixture = Rollback::new("test home");
+    let home = fixture.repo.parent().unwrap();
+    std::fs::create_dir(home.join("records")).unwrap();
+    for (given, expected) in [("~/records", home.join("records")), ("~", home.to_owned())] {
+        ok(fixture.install().env("CAREERBREW_HOME", given));
+        let shown = ok(fixture.command("careerbrew").arg("open"));
+        assert_eq!(shown.lines().next(), expected.to_str());
+    }
+}
+
+#[test]
+fn corporate_rollback_requires_approval_before_sync_even_with_rust() {
+    let fixture = Rollback::new("work machine");
+    std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+    let release = fixture.repo.join("target/release");
+    std::fs::create_dir_all(&release).unwrap();
+    script(
+        &release.join("careerbrew-native"),
+        "echo 'role: corporate label: work'",
+    );
+    script(&fixture.bin.join("uv"), r#"touch "$HOME/sync-started""#);
+    let sync = fixture.repo.parent().unwrap().join("sync-started");
+    for compiler in [false, true] {
+        if compiler {
+            script(&fixture.bin.join("cargo"), "exit 0");
+        }
+        let blocked = fixture
+            .install()
+            .env("CAREERBREW_MACHINE_ROLE", "personal")
+            .output()
+            .unwrap();
+        assert!(!sync.exists(), "uv ran before approval");
+        assert!(!blocked.status.success());
+        assert!(text(&blocked).contains("git config careerbrew.allowDownload true"));
+    }
+    ok(fixture
+        .command("git")
+        .args(["config", "careerbrew.allowDownload", "true"]));
+    ok(&mut fixture.install());
+    assert!(sync.exists());
+}
+
+#[test]
+fn rollback_without_the_current_program_builds_or_requires_download_approval() {
+    for compiler in [true, false] {
+        let fixture = Rollback::new("test home");
+        std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+        if compiler {
+            script(&fixture.bin.join("cargo"), "exit 0");
+            script(
+                &fixture.bin.join("uv"),
+                r#"[ "$UV_OFFLINE:$CARGO_NET_OFFLINE:$npm_config_offline" = 1:true:true ]"#,
+            );
+        } else {
+            let blocked = fixture
+                .install()
+                .env("CAREERBREW_MACHINE_ROLE", "personal")
+                .output()
+                .unwrap();
+            assert!(!blocked.status.success());
+            assert!(
+                text(&blocked).contains("git config careerbrew.allowDownload true"),
+                "{}",
+                text(&blocked)
+            );
+            assert!(!fixture.bin.join("careerbrew").exists());
+            ok(fixture
+                .command("git")
+                .args(["config", "careerbrew.allowDownload", "true"]));
+        }
+        ok(&mut fixture.install());
+        assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
+    }
+}
+
+#[test]
+fn unreadable_machine_prompts_before_building_and_explains_each_offline_miss() {
+    for (missing, expected) in [
+        ("uv", "uv\n"),
+        ("cargo", "uv\ncargo\n"),
+        ("npm", "uv\ncargo\nnpm\n"),
+        ("", "uv\ncargo\nnpm\n"),
+    ] {
+        let fixture = Rollback::new("client");
+        std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+        for tool in ["uv", "cargo", "npm"] {
+            script(
+                &fixture.bin.join(tool),
+                r#"tool=${0##*/}
+[ "$UV_OFFLINE:$CARGO_NET_OFFLINE:$npm_config_offline" = "$EXPECTED_MODE" ] || exit 2
+echo "$tool" >> "$HOME/tools"
+[ "$tool" != "$MISSING" ]"#,
+            );
+        }
+        let personal = missing.is_empty();
+        let answer = if personal { "personal" } else { "work" };
+        let done = fixture
+            .command("bash")
+            .args(["-c", &format!("{} <<< {answer}", fixture.steps.trim())])
+            .env("MISSING", missing)
+            .env("EXPECTED_MODE", if personal { "::" } else { "1:true:true" })
+            .output()
+            .unwrap();
+        let log = text(&done);
+        assert_eq!(
+            std::fs::read_to_string(fixture.repo.parent().unwrap().join("tools"))
+                .unwrap_or_default(),
+            expected,
+            "{log}"
+        );
+        assert_eq!(done.status.success(), personal, "{log}");
+        assert_eq!(fixture.bin.join("careerbrew").exists(), personal);
+        if !personal {
+            assert!(
+                log.contains("git config careerbrew.allowDownload true"),
+                "{log}"
+            );
+            assert!(
+                !log.contains("Reconnect") && !log.contains("network"),
+                "{log}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sealed_personal_rollback_stages_away_from_the_installed_launcher() {
+    let fixture = Rollback::new("test home");
+    std::fs::write(fixture.repo.join("private/machine.yaml"), "CBV1\nsealed\n").unwrap();
+    let launcher = fixture.bin.join("careerbrew");
+    script(
+        &launcher,
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let original = std::fs::read(&launcher).unwrap();
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    let old = fixture
+        .command("bash")
+        .args(["-c", &format!("{} <<< personal", fixture.steps.trim())])
+        .env("FIXTURE_PREPARE", "1")
+        .env("FIXTURE_RELEASE", "v1.0.0")
+        .output()
+        .unwrap();
+    assert!(!old.status.success());
+    assert!(
+        text(&old).contains("does not contain the rollback pin"),
+        "{}",
+        text(&old)
+    );
+    let stage =
+        std::fs::read_to_string(fixture.repo.parent().unwrap().join("prepared-in")).unwrap();
+    assert_ne!(Path::new(stage.trim()), fixture.bin);
+    assert!(!Path::new(stage.trim()).exists());
+    assert_eq!(std::fs::read(launcher).unwrap(), original);
+}
+
+#[test]
+fn rollback_needs_a_release_tag_on_the_pin_only_for_downloads() {
+    let fixture = Rollback::new("client");
+    ok(fixture.command("git").args(["tag", "-d", "v2.0.0"]));
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    ok(fixture.command("git").args(["tag", "v3.0.0", "main"]));
+    script(&fixture.bin.join("uv"), r#"touch "$HOME/sync-started""#);
+    let stopped = fixture.install().output().unwrap();
+    assert!(!stopped.status.success());
+    assert!(
+        text(&stopped).contains("No release tag points to the rollback pin"),
+        "{}",
+        text(&stopped)
+    );
+    assert!(!fixture.repo.parent().unwrap().join("sync-started").exists());
+    assert!(!fixture.bin.join("careerbrew").exists());
+    script(&fixture.bin.join("cargo"), "exit 0");
+    ok(&mut fixture.install());
+    assert!(fixture.bin.join("careerbrew").is_file());
+}
+
+#[test]
+fn rollback_refuses_a_working_download_older_than_the_pin() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    ok(fixture.command("git").args(["tag", "v1.0.0", "main~2"]));
+    let old = fixture
+        .install()
+        .env("FIXTURE_RELEASE", "v1.0.0")
+        .output()
+        .unwrap();
+    assert!(!old.status.success());
+    assert!(
+        text(&old).contains("does not contain the rollback pin"),
+        "{}",
+        text(&old)
+    );
+    assert!(text(&old).contains("Rust toolchain"));
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    ok(fixture.install().env("FIXTURE_RELEASE", "v2.0.0"));
+    assert!(ok(fixture.command("careerbrew").arg("where")).contains("careerbrew-rollback"));
+}
+
+#[test]
+fn rollback_refuses_an_explicitly_empty_home_before_switching() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let result = fixture
+        .install()
+        .env("CAREERBREW_HOME", "")
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("CAREERBREW_HOME is empty"));
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    assert!(!fixture
+        .repo
+        .parent()
+        .unwrap()
+        .join("careerbrew-rollback")
+        .exists());
+}
+
+#[test]
+fn rollback_passes_the_old_refresh_checks_without_following_main() {
+    let fixture = Rollback::new("test home");
+    ok(&mut fixture.install());
+    let git = |args: &[&str]| {
+        ok(fixture
+            .command("git")
+            .args(["-C", "../careerbrew-rollback"])
+            .args(args))
+    };
+    git(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]);
+    assert!(git(&["status", "--porcelain", "--untracked-files=no"]).is_empty());
+    git(&["fetch", "--quiet", "--no-tags"]);
+    assert_eq!(
+        git(&["rev-list", "--left-right", "--count", "HEAD...@{u}"]).trim(),
+        "0\t0"
+    );
+    assert_eq!(git(&["rev-parse", "HEAD"]), git(&["rev-parse", "main^"]));
+}
+
+#[test]
+fn rollback_leaves_an_unrelated_previous_folder_and_launcher_alone() {
+    let fixture = Rollback::new("test home");
+    script(
+        &fixture.bin.join("careerbrew"),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let previous = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+    std::fs::create_dir(&previous).unwrap();
+    let note = previous.join("keep");
+    std::fs::write(&note, "previous").unwrap();
+    let done = fixture.install().output().unwrap();
+    assert!(!done.status.success());
+    assert!(text(&done).contains("fresh clone"), "{}", text(&done));
+    assert_eq!(std::fs::read_to_string(note).unwrap(), "previous");
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+}
+
+#[test]
+fn rollback_can_retry_after_staging_fails_without_redirecting_records() {
+    let fixture = Rollback::new("test home");
+    let launcher = fixture.bin.join("careerbrew");
+    script(
+        &launcher,
+        "# careerbrew launcher, written by scripts/install-launcher.sh\necho original",
+    );
+    let fail = fixture.bin.join("mktemp");
+    script(&fail, "exit 1");
+    let done = fixture.install().output().unwrap();
+    assert!(!done.status.success());
+    assert!(text(&done).contains("free disk space"), "{}", text(&done));
+    assert_eq!(ok(&mut fixture.command("careerbrew")), "original\n");
+    std::fs::remove_file(fail).unwrap();
+    ok(&mut fixture.install());
+    let shown = ok(fixture.command("careerbrew").arg("open"));
+    assert_eq!(
+        shown.lines().next().unwrap(),
+        fixture.repo.join("private").to_str().unwrap()
+    );
+}
+
+#[test]
+fn rollback_open_drops_the_incompatible_web_component() {
+    let fixture = Rollback::new("test home");
+    ok(&mut fixture.install());
+    let shown = ok(fixture
+        .command("careerbrew")
+        .env("CAREERBREW_WEB_BIN", "new-web-component")
+        .env("CAREERBREW_NATIVE_BIN", "new-cli")
+        .arg("open"));
+    assert_eq!(shown.lines().last(), Some("open"));
+    let root = ok(fixture.command("careerbrew").arg("where"));
+    ok(
+        Command::new(Path::new(root.trim()).join("target/release/careerbrew-native"))
+            .arg("--version"),
+    );
+}
+
+#[test]
+fn rollback_keeps_quotes_in_checkout_and_records_paths() {
+    let fixture = Rollback::new("O'Brien apps");
+    ok(&mut fixture.install());
+    let root = fixture.repo.parent().unwrap().join("careerbrew-rollback");
+    let shown = ok(fixture.command("careerbrew").arg("open"));
+    assert_eq!(
+        shown,
+        format!(
+            "{}\n{}\nopen\n",
+            fixture.repo.join("private").display(),
+            root.display()
+        )
+    );
+    assert_eq!(
+        ok(fixture.command("careerbrew").arg("where")).trim(),
+        root.to_str().unwrap()
+    );
+}
+
+#[test]
+fn scheduled_job_check_only_shows_launch_fields_for_matching_jobs() {
+    let fixture = Rollback::new("client");
+    let scan = include_str!("../../../INSTALL.md")
+        .split_once("## Check scheduled jobs before updating")
+        .unwrap()
+        .1
+        .split("```bash")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    let home = fixture.repo.parent().unwrap();
+    let jobs = home.join("Library/LaunchAgents");
+    std::fs::create_dir_all(&jobs).unwrap();
+    for job in [
+        "args.plist",
+        "broken.plist",
+        "empty.plist",
+        "one.plist",
+        "other-args.plist",
+        "other-program.plist",
+        "program.plist",
+    ] {
+        std::fs::write(jobs.join(job), "").unwrap();
+    }
+    script(
+        &fixture.bin.join("plutil"),
+        r#"if [ "$1" = -lint ]; then
+  case "$2" in */broken.plist) exit 1 ;; *) exit 0 ;; esac
+fi
+case "$2:$6" in
+Label:*/one.plist) echo first ;;
+Label:*) echo example ;;
+Program:*/one.plist) echo /bin/python3 ;;
+ProgramArguments:*/one.plist) echo '["uv","--token","PLANTED-VALUE"]' ;;
+Program:*/program.plist) echo /bin/careerbrew ;;
+ProgramArguments:*/args.plist) echo '["/bin/uv","run"]' ;;
+Program:*/other-program.plist) echo /bin/other ;;
+ProgramArguments:*/other-args.plist) echo '["other"]' ;;
+*) echo "missing key" ; exit 1 ;;
+esac"#,
+    );
+    let out = ok(fixture.command("bash").args(["-c", scan]));
+    assert!(!out.contains("PLANTED-VALUE"));
+    assert_eq!(
+        out.trim(),
+        "args.plist example uv\nbroken.plist unreadable\nempty.plist unreadable\none.plist first python uv\nprogram.plist example careerbrew"
+    );
+}
+
+#[test]
+fn scheduled_job_uses_the_loaded_label_even_when_the_file_name_differs() {
+    let fixture = Rollback::new("client");
+    let reload = include_str!("../../../INSTALL.md")
+        .split_once("## Check scheduled jobs before updating")
+        .unwrap()
+        .1
+        .split("## ")
+        .next()
+        .unwrap()
+        .split("```bash")
+        .nth(2)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap();
+    script(
+        &fixture.bin.join("plutil"),
+        r#"[ "$*" = "-extract Label raw -o - $HOME/Library/LaunchAgents/FILE.plist" ] || exit 1
+echo example.loaded"#,
+    );
+    script(&fixture.bin.join("id"), "echo 501");
+    let bin = &fixture.bin;
+    script(&bin.join("launchctl"), r#"echo "$*" >>"$HOME/calls""#);
+    ok(fixture.command("bash").args(["-c", reload]));
+    let out = std::fs::read_to_string(fixture.repo.parent().unwrap().join("calls")).unwrap();
+    assert_eq!(
+        out.lines().collect::<Vec<_>>(),
+        [
+            "print gui/501/example.loaded",
+            "bootout gui/501/example.loaded",
+            &format!(
+                "bootstrap gui/501 {}/Library/LaunchAgents/FILE.plist",
+                fixture.repo.parent().unwrap().display()
+            ),
+            "print gui/501/example.loaded",
+        ]
+    );
+}
+
+fn rollback_steps() -> &'static str {
+    include_str!("../../../INSTALL.md")
+        .split_once("### Roll back to the previous release")
+        .unwrap()
+        .1
+        .split("```bash")
+        .nth(1)
+        .unwrap()
+        .split("```")
+        .next()
+        .unwrap()
+}
+
+#[test]
+fn rollback_builds_the_old_homepage_before_switching_launchers() {
+    let mut lines = rollback_steps().lines().map(str::trim);
+    for required in [
+        "set -eu",
+        "cd ../careerbrew-rollback",
+        "uv sync --locked",
+        r#"CAREERBREW_MACHINE_ROLE="$role" scripts/native-program.sh"#,
+        "target/release/careerbrew-native --version",
+        "scripts/build-web.sh",
+        "test -s web/dist/index.html",
+        r#"mv "$tmp" "$launcher""#,
+    ] {
+        assert!(
+            lines.any(|line| line == required),
+            "missing or out of order: {required}"
+        );
+    }
+}
+
+#[test]
+fn december_repair_rejects_a_failed_version_with_matching_output() {
+    let upgrade = include_str!("../../../scripts/december-upgrade.sh");
+    let helper = upgrade.split_once("check_version() {").unwrap().1;
+    let helper = helper.split_once("\n}").unwrap().0;
+    let check = upgrade
+        .split_once(r#"grep -qx 'mode=native' "$launcher""#)
+        .unwrap()
+        .1
+        .split_once("    exit 0")
+        .unwrap()
+        .0;
+    let check = format!("exec 3>&2\ncheck_version() {{{helper}\n}}\n{check}");
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = dir.path().join("careerbrew");
+    script(&launcher, "echo fixture-version\nexit 7");
+    script(&dir.path().join("timeout"), r#"shift; exec "$@""#);
+    let out = Command::new("/bin/bash")
+        .args(["-eu", "-c", &check])
+        .env_clear()
+        .env("PATH", dir.path())
+        .env("launcher", launcher)
+        .env("expected", "fixture-version")
+        .env("scenario", "control")
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "{out:?}");
+    assert!(
+        text(&out).contains("repaired launcher version check failed: expected exit 0 'fixture-version', got 7 'fixture-version'"),
+        "{out:?}"
+    );
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn a_legacy_rollback_request_cannot_replace_the_native_launcher() {
     if triple().is_none() {
         return;
     }
@@ -309,36 +1147,17 @@ fn an_explicit_rollback_sets_the_legacy_launcher_mode() {
     assert!(std::fs::read_to_string(machine.launcher())
         .unwrap()
         .contains("\nmode=native\n"));
-    ok(machine
+    let before = std::fs::read(machine.launcher()).unwrap();
+    let rejected = machine
         .command("bash")
-        .args(["scripts/install-launcher.sh", "--python"]));
-    machine.install();
-    let start = || {
-        machine
-            .command(machine.launcher())
-            .arg("--version")
-            .output()
-            .unwrap()
-    };
-    let done = start();
-    assert!(done.status.success(), "{}", text(&done));
-    assert_eq!(
-        String::from_utf8_lossy(&done.stdout).trim(),
-        format!("careerbrew {}", careerbrew_cli::events::version())
+        .args(["scripts/install-launcher.sh", "--python"])
+        .output()
+        .unwrap();
+    assert_eq!(rejected.status.code(), Some(64));
+    assert!(
+        text(&rejected).contains("Run scripts/install-launcher.sh --native. Nothing was changed.")
     );
-    assert_eq!(
-        done.stderr,
-        b"Python mode needs uv and the careerbrew Python package. Using Rust for this run.\n"
-    );
-    refresh(&machine);
-    let launcher = std::fs::read_to_string(machine.launcher()).unwrap();
-    assert!(launcher.contains("\nmode=python\nchosen=yes\n"));
-    script(&machine.fake.join("uv"), "echo chosen-mode");
-    let package = machine.checkout.join("src/careerbrew");
-    std::fs::create_dir_all(&package).unwrap();
-    assert_eq!(start().stdout, b"chosen-mode\n");
-    std::fs::rename(&package, machine.checkout.join("unavailable")).unwrap();
-    assert_eq!(start().stderr, done.stderr);
+    assert_eq!(std::fs::read(machine.launcher()).unwrap(), before);
 }
 
 /// A machine with a downloaded program. The daily update pulls with `--no-tags`,
@@ -415,7 +1234,8 @@ fn the_installer_asks_for_the_role_before_it_downloads() {
     let status = child.wait().unwrap();
     drop(typed);
     let shown = std::fs::read_to_string(shown).unwrap();
-    assert!(!status.success(), "{shown}");
+    assert_eq!(status.code(), Some(1), "{shown}");
+    assert!(!machine.checkout.join("private/machine.yaml").exists());
     assert!(shown.contains("Which machine is this?"), "{shown}");
     assert!(shown.contains("allowDownload"), "{shown}");
     assert!(!machine
@@ -683,13 +1503,25 @@ fn a_bad_or_missing_download_keeps_the_program_there_is() {
     assert_eq!(done.status.code(), Some(1), "{}", text(&done));
     assert!(text(&done).contains("checksum"), "{}", text(&done));
     kept();
-    // The download fails, and no older release stands in for it.
-    ok(machine.command("git").args(["tag", "-d", TAG]));
+    // Offline, with and without the installed tag in the local tag list.
     std::fs::remove_dir_all(&machine.releases).unwrap();
-    let done = get();
-    assert_eq!(done.status.code(), Some(1), "{}", text(&done));
-    assert!(text(&done).contains("stays"), "{}", text(&done));
-    kept();
+    for remove_tag in [false, true] {
+        if remove_tag {
+            ok(machine.command("git").args(["tag", "-d", TAG]));
+        }
+        let done = get();
+        assert_eq!(done.status.code(), Some(1), "{}", text(&done));
+        let notice = String::from_utf8(done.stderr).unwrap();
+        assert!(notice.contains("v9.9.10"), "{notice}");
+        assert!(notice.contains(TAG) && notice.contains("stays"), "{notice}");
+        kept();
+    }
+    // Recovery must switch launchers instead of trapping the user in retries.
+    script(
+        &machine.launcher(),
+        "# careerbrew launcher, written by scripts/install-launcher.sh\nexit 97",
+    );
+    ok(machine.command("bash").arg("scripts/install-launcher.sh"));
     machine.works_without_python();
 }
 
@@ -912,10 +1744,9 @@ fn refresh(machine: &Machine) -> String {
     said
 }
 
-/// The new release hands its plugin refresh to Python (exit 64): the refresh
-/// then runs it through uv (#2482).
+/// A new release that cannot refresh plugins must report the failed repair.
 #[test]
-fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
+fn a_plugin_refresh_refusal_never_retries_through_uv() {
     if triple().is_none() {
         return;
     }
@@ -949,11 +1780,60 @@ fn a_plugin_refresh_that_the_program_hands_over_runs_through_uv() {
         .arg(&files)
         .arg("."));
     write_checksum(&out, &file);
-    refresh(&machine);
-    assert_eq!(
-        std::fs::read_to_string(log).unwrap(),
-        "run careerbrew plugin refresh\n"
+    let done = machine
+        .command(machine.checkout.join("target/release/careerbrew-native"))
+        .args(["update", "--json"])
+        .env("CAREERBREW_NATIVE_REPO", &machine.checkout)
+        .output()
+        .unwrap();
+    assert!(!done.status.success(), "{}", text(&done));
+    assert!(text(&done).contains("exit code 64"), "{}", text(&done));
+    assert!(!log.exists());
+}
+
+#[test]
+fn an_interrupted_upgrade_keeps_the_old_program_offline_and_retries_online() {
+    if triple().is_none() {
+        return;
+    }
+    let machine = machine();
+    machine.install();
+    release_at(&machine, "v9.9.10", "2099-01-01T00:00:00Z");
+    let marker = machine
+        .checkout
+        .join("target/release/careerbrew-native.release");
+    let mv = machine.fake.join("mv");
+    script(
+        &mv,
+        r#"if [ "${3:-}" = target/release/careerbrew-native ]; then exit 130; fi
+exec /bin/mv "$@""#,
     );
+    let get = || {
+        machine
+            .command("bash")
+            .arg("scripts/native-program.sh")
+            .output()
+            .unwrap()
+    };
+    let stopped = get();
+    assert_eq!(stopped.status.code(), Some(130), "{}", text(&stopped));
+    std::fs::remove_file(mv).unwrap();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "unfinished\n");
+
+    let offline = machine.releases.with_file_name("offline");
+    std::fs::rename(&machine.releases, &offline).unwrap();
+    let done = get();
+    assert_eq!(done.status.code(), Some(1), "{}", text(&done));
+    let notice = String::from_utf8(done.stderr).unwrap();
+    assert_eq!(notice.lines().count(), 1, "{notice}");
+    assert!(notice.contains("Keeping the working program"), "{notice}");
+    machine.works_without_python();
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "unfinished\n");
+
+    std::fs::rename(offline, &machine.releases).unwrap();
+    let retry = get();
+    assert!(retry.status.success(), "{}", text(&retry));
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "v9.9.10\n");
 }
 
 #[test]
@@ -1108,10 +1988,8 @@ exec /usr/bin/git "$@""#,
     );
 }
 
-/// With no `.venv` the install cannot check its CPU. A later `uv run` may
-/// make one for another CPU: the doctor names it and prints the fix (#2482).
 #[test]
-fn the_doctor_names_a_venv_that_a_later_uv_run_made_for_another_cpu() {
+fn a_stale_environment_does_not_block_the_installed_program() {
     if triple().is_none() {
         return;
     }
@@ -1151,19 +2029,28 @@ fn the_doctor_judges_a_wrong_cpu_venv(python_package: bool) {
         .unwrap();
     let said = text(&done);
     assert!(!machine.home.join("interpreter-ran").exists());
+    let refreshed = ok(machine.command("bash").arg("scripts/install-launcher.sh"));
+    assert!(refreshed.contains("careerbrew --version."), "{refreshed}");
+    machine.works_without_python();
+    std::fs::rename(
+        machine.checkout.join(".venv"),
+        machine.checkout.join("saved-env"),
+    )
+    .unwrap();
+    script(&machine.launcher(),"# careerbrew launcher, written by scripts/install-launcher.sh\nmode=python\nchosen=yes\nexit 97");
+    let out = ok(machine.command("bash").arg("scripts/install-launcher.sh"));
+    assert_eq!(
+        out.lines()
+            .filter(|line| line.contains("Installed the native launcher."))
+            .count(),
+        1
+    );
+    assert!(out.contains("careerbrew --version."), "{out}");
+    machine.works_without_python();
+    assert!(machine.checkout.join("saved-env/bin/python").exists());
     assert!(said.contains("venv is synthetic-cpu on "), "{said}");
     // The program answers, so the old environment blocks nothing (#3062).
-    // It can go only when no Python package is left for the day watcher.
-    assert_eq!(
-        said.contains("the .venv folder can go"),
-        !python_package,
-        "{said}"
-    );
-    assert_eq!(
-        said.contains("the day watcher can still need it -> fix: use scripts/native-program.sh"),
-        python_package,
-        "{said}"
-    );
+    assert!(said.contains("the .venv folder can go"), "{said}");
     assert!(!said.contains("FAIL  venv"), "{said}");
     std::fs::remove_file(machine.checkout.join("target/release/careerbrew-native")).unwrap();
     let missing = machine

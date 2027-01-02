@@ -62,7 +62,7 @@ test("Command center: a target plans its milestones back from the start day, and
   await expect(page.getByRole("region", { name: "Next 3 actions", exact: true })).toContainText("Follow up with Synthetic Co");
 });
 
-// The job-switch file (careerbrew.jobs.center.switch) replaces Target companies with the ranked shortlist, and fills
+// The job-switch file (crates/career/src/center_switch.rs) replaces Target companies with the ranked shortlist, and fills
 // Study plan and Measures. Synthetic companies; the ranking itself is computed and tested in port_jobs_center.rs.
 test("Command center: a job-switch file shows the ranked companies, Ask first, Excluded, this week of the study plan, and the measures", async ({ page }) => {
   await page.route("**/api/jobs/search", async (route) => {

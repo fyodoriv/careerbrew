@@ -250,11 +250,7 @@ fn native_serve_replaces_its_process_and_passes_the_server_arguments() {
     assert_eq!(out.status.code(), Some(3), "{out:?}");
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
-        format!(
-            "{pid}\nserve\n--port\n8999\n--python\n{}\n--dist\n{}\n",
-            front.display(),
-            dist.display()
-        )
+        format!("{pid}\nserve\n--port\n8999\n--dist\n{}\n", dist.display())
     );
 }
 
@@ -288,7 +284,10 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
             .env("CAREERBREW_NATIVE_HANDOFF", "1"),
         64,
     );
-    assert!(streamed.stdout.is_empty() && streamed.stderr.is_empty());
+    assert!(streamed.stdout.is_empty());
+    let diagnostic = String::from_utf8(streamed.stderr).unwrap();
+    assert!(diagnostic.starts_with("refused: "), "{diagnostic}");
+    assert!(!diagnostic.contains("secret_argument"));
     assert_eq!(case.application_files(), application_files);
     assert!(!log.exists());
     fs::create_dir_all(log.parent().unwrap()).unwrap();
@@ -325,55 +324,36 @@ fn native_refusals_are_fixed_and_the_local_table_counts_only_known_ids() {
 }
 
 #[test]
-fn native_checkup_passes_the_full_argv_and_records_one_local_handover() {
-    for blocked_log in [false, true] {
-        let case = Case::new();
-        let h = &case.0;
-        fs::create_dir_all(h.data.join("work")).unwrap();
-        fs::write(h.data.join(".plaintext"), "").unwrap();
-        fs::write(h.data.join("work/projects.yaml"), "projects: {alpha: {}}\n").unwrap();
-        let application_files = case.application_files();
-        // Before exec, native writes its daily hand-over counter outside the data root.
-        let counter = h.home.join(".local/state/careerbrew/handovers");
-        if blocked_log {
-            fs::create_dir_all(counter.parent().unwrap()).unwrap();
-            fs::write(&counter, "blocked").unwrap();
-        }
-        let stub = h.home.join("interpreter");
-        fs::write(
-            &stub,
-            "#!/bin/sh\nprintf '%s\\n' \"$CAREERBREW_PYTHON_HANDOFF\" \"$CAREERBREW_NATIVE\" \"$@\"\n",
-        )
-        .unwrap();
-        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
-        let out = run(
-            case.native()
-                .args(["checkup", "--offline"])
-                .env("CAREERBREW_NATIVE_PYTHON", stub)
-                .env("CAREERBREW_NATIVE_REASON", "1"),
-            0,
-        );
-        assert_eq!(
-            out.stdout,
-            b"checkup\noff\n-m\ncareerbrew\ncheckup\n--offline\n"
-        );
-        assert!(out.stderr.is_empty());
-        assert_eq!(case.application_files(), application_files);
-        assert!(!h.data.join("logs/events.jsonl").exists());
-        if blocked_log {
-            assert_eq!(fs::read_to_string(&counter).unwrap(), "blocked");
-        } else {
-            let files: Vec<_> = fs::read_dir(&counter)
-                .unwrap()
-                .map(|entry| entry.unwrap().path())
-                .collect();
-            assert_eq!(files.len(), 1);
-            assert_eq!(
-                fs::read_to_string(&files[0]).unwrap(),
-                "checkup\tpipe\tpython\n"
-            );
-        }
-    }
+fn native_checkup_refuses_without_an_interpreter_or_a_handover_count() {
+    let case = Case::new();
+    let h = &case.0;
+    fs::create_dir_all(h.data.join("work")).unwrap();
+    fs::write(h.data.join(".plaintext"), "").unwrap();
+    fs::write(h.data.join("work/projects.yaml"), "projects: {alpha: {}}\n").unwrap();
+    let before = case.application_files();
+    let stub = h.home.join("interpreter");
+    fs::write(
+        &stub,
+        "#!/bin/sh\necho started > \"$HOME/interpreter-started\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+    let out = run(
+        case.native()
+            .args(["checkup", "--offline"])
+            .env("CAREERBREW_NATIVE_PYTHON", stub),
+        64,
+    );
+    assert!(out.stdout.is_empty());
+    let message = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        message.starts_with("refused: ") && message.contains("careerbrew checkup"),
+        "{message}"
+    );
+    assert!(!h.home.join("interpreter-started").exists());
+    assert_eq!(case.application_files(), before);
+    assert!(!h.data.join("logs/events.jsonl").exists());
+    assert!(!h.home.join(".local/state/careerbrew/handovers").exists());
 }
 
 #[test]

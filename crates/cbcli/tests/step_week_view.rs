@@ -188,8 +188,7 @@ fn cases() -> Vec<Case> {
             )
             .file("plugins/demo/teams.yaml", "team-a: {}\n")
     };
-    let ladder =
-        fs::read_to_string(repo().join("knowledge/ladders/generic-swe.yaml")).expect("base ladder");
+    let ladder = common::recorded_ladder();
     let metrics = fs::read_to_string(here().join("home/metrics.jsonl")).unwrap();
     let selected = format!("{HOURS}selected_team: synthetic\n");
     let gone = "calendars:\n- {kind: ics, path: '~/none.ics'}\n";

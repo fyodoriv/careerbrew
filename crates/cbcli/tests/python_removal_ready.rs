@@ -12,12 +12,96 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
+// Intentional difference from Python. A stale checkout must not turn
+// a correct solution into a failed attempt. This runs outside oracle replay.
+#[test]
+fn replay_grades_with_the_path_runner_when_the_checkout_lacks_pytest() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let home = Home::new(&[]);
+    let repo = home.base.join("sample");
+    let checkout = home.base.join("current");
+    let bin = home.base.join("tools");
+    for path in [repo.join("tests"), checkout.join(".venv/bin"), bin.clone()] {
+        std::fs::create_dir_all(path).unwrap();
+    }
+    let git = |args: &[&str]| {
+        let out = Command::new("/usr/bin/git")
+            .env_clear()
+            .env("HOME", &home.base)
+            .env("PATH", "/usr/bin:/bin")
+            .current_dir(&repo)
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["commit", "--allow-empty", "-qm", "start"]);
+    std::fs::write(repo.join("tests/test_add.py"), "").unwrap();
+    std::fs::write(repo.join("solution.txt"), "correct").unwrap();
+    git(&["add", "tests/test_add.py", "solution.txt"]);
+    git(&["commit", "-qm", "exercise (#7)"]);
+    symlink("/usr/bin/false", checkout.join(".venv/bin/python")).unwrap();
+    symlink("/usr/bin/git", bin.join("git")).unwrap();
+    let runner = bin.join("python3");
+    std::fs::write(
+        &runner,
+        r#"#!/bin/sh
+[ "$*" = "-m pytest --version" ] && exit 0
+[ "$3" = -q ] && [ -f tests/test_add.py ] || exit 2
+if [ -f solution.txt ]; then
+    echo 'PASSED tests/test_add.py::test_add'
+else
+    echo 'FAILED tests/test_add.py::test_add'
+    exit 1
+fi
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&runner, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |args: &[&str]| {
+        let out = home
+            .command(NOW, &[], args)
+            .env("CAREERBREW_NATIVE_REPO", &checkout)
+            .env("PATH", &bin)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    run(&[
+        "learn",
+        "replay",
+        "start",
+        "alpha",
+        "7",
+        "--repo",
+        repo.to_str().unwrap(),
+    ]);
+    let replay = home.data.join("learn/alpha/replay");
+    assert!(!replay.join("7/solution.txt").exists());
+    std::fs::write(replay.join("7/solution.txt"), "correct").unwrap();
+    run(&["learn", "replay", "check", "alpha", "7"]);
+    let attempt: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(replay.with_extension("jsonl")).unwrap()).unwrap();
+    assert_eq!(attempt["passed"], true);
+}
+
 #[test]
 fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() {
     for mode in [None, Some("--python")] {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path().canonicalize().unwrap();
-        let (checkout, bin, fake) = (base.join("checkout"), base.join("bin"), base.join("fake"));
+        let (checkout, bin, fake) = (
+            base.join("O'Brien apps"),
+            base.join("bin"),
+            base.join("fake"),
+        );
         std::fs::create_dir_all(checkout.join("target/release")).unwrap();
         std::fs::create_dir_all(&fake).unwrap();
         // The removal keeps the Rust workspace and drops `pyproject.toml`.
@@ -35,13 +119,27 @@ fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() 
                 .env("CAREERBREW_EVENTS", "off");
             command
         };
-        let installed = command(Path::new("/bin/bash"))
-            .arg(repo().join("scripts/install-launcher.sh"))
-            .args(mode)
-            .arg(&checkout)
-            .output()
-            .unwrap();
-        assert!(installed.status.success(), "{installed:?}");
+        let install = || {
+            command(Path::new("/bin/bash"))
+                .arg(repo().join("scripts/install-launcher.sh"))
+                .args(mode)
+                .arg(&checkout)
+                .output()
+                .unwrap()
+        };
+        let installed = install();
+        if mode.is_some() {
+            assert_eq!(installed.status.code(), Some(64));
+            assert!(!bin.join("careerbrew").exists());
+            continue;
+        }
+        assert_eq!(installed.status.code(), Some(1), "{installed:?}");
+        assert!(!bin.join("careerbrew").exists());
+        assert!(String::from_utf8_lossy(&installed.stderr).contains("scripts/native-program.sh"));
+        let program = checkout.join("target/release/careerbrew-native");
+        std::os::unix::fs::symlink("/bin/echo", &program).unwrap();
+        assert!(install().status.success());
+        std::fs::remove_file(&program).unwrap();
         let run = || {
             command(Path::new("/bin/sh"))
                 .arg(bin.join("careerbrew"))
@@ -58,10 +156,7 @@ fn a_launcher_on_a_checkout_without_python_runs_the_program_or_names_one_step() 
         );
         assert_eq!(
             String::from_utf8_lossy(&missing.stderr),
-            format!(
-                "careerbrew: the program is missing. Run {}/scripts/native-program.sh, then try again.\n",
-                checkout.display()
-            ),
+            "careerbrew-native is missing or not executable. Run scripts/native-program.sh in the checkout and retry.\n",
         );
 
         std::os::unix::fs::symlink(

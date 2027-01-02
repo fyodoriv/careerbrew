@@ -546,6 +546,11 @@ fn shapes_python_reads_are_served() {
     }
 }
 
+const SWITCH_PLAN: (&str, &str) = (
+    "out/reports/job-switch-2026-11-01.json",
+    r#"{"version":1,"weeks":[{"date":"2026-11-30","stage":"applications"}]}"#,
+);
+
 /// A goal makes Python read the exercise records and, with a job-switch plan,
 /// the search settings. Damaged ones are Python's.
 fn broken_records_behind_a_goal_are_refused() {
@@ -554,7 +559,6 @@ fn broken_records_behind_a_goal_are_refused() {
         "goals.yaml",
         "queue: [{id: a, kind: job-search, title: t}]\n",
     );
-    const PLAN: (&str, &str) = ("out/reports/job-switch-2026-11-01.json", "{}");
     for (id, rel, text) in [
         ("synced-list", "tutor/synced-solved.json", "[1]"),
         ("synced-text", "tutor/synced-solved.json", "{"),
@@ -565,7 +569,7 @@ fn broken_records_behind_a_goal_are_refused() {
         ),
         ("search-text", "jobs/search.json", "{"),
     ] {
-        let files = [(".plaintext", ""), GOAL, PLAN, (rel, text)];
+        let files = [(".plaintext", ""), GOAL, SWITCH_PLAN, (rel, text)];
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
@@ -600,7 +604,12 @@ fn good_records_behind_a_goal_are_served() {
         ],
     });
     for args in [&["work", "focus"][..], &["day", "pm-grade"]] {
+        // Replay the recorded empty report, then exercise the same plan as search-text.
         assert!(assert_same(&home, args, true, "good-tutor"));
+        restore(&home);
+        std::fs::write(home.data.join(SWITCH_PLAN.0), SWITCH_PLAN.1).unwrap();
+        let out = native_command(&home, args).output().unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
     }
 }
 

@@ -757,7 +757,16 @@ fn valid_ladder(data: &Canon) -> Option<String> {
 /// `competencies` value. Python keeps the last of a repeated key.
 fn lacks_parts(data: &Canon) -> bool {
     let Canon::Map(top) = data else { return true };
-    let empty = |value: &Canon| match value {
+    ["id", "levels", "competencies"].iter().any(|key| {
+        top.iter()
+            .rev()
+            .find(|(k, _)| canon_str(k) == Some(key))
+            .is_none_or(|(_, value)| canon_empty(value))
+    })
+}
+
+fn canon_empty(value: &Canon) -> bool {
+    match value {
         Canon::Null | Canon::Bool(false) => true,
         Canon::Int(n) => n.to_string() == "0",
         Canon::Float(n) => *n == 0.0,
@@ -765,13 +774,7 @@ fn lacks_parts(data: &Canon) -> bool {
         Canon::List(items) => items.is_empty(),
         Canon::Map(items) => items.is_empty(),
         _ => false,
-    };
-    ["id", "levels", "competencies"].iter().any(|key| {
-        top.iter()
-            .rev()
-            .find(|(k, _)| canon_str(k) == Some(key))
-            .is_none_or(|(_, value)| empty(value))
-    })
+    }
 }
 
 /// True when PyYAML could read `text` in a way this module does not model:
@@ -1284,6 +1287,14 @@ fn standup_dir_ok(path: &Path) -> Option<()> {
     }
 }
 
+fn unread_standup<T>(key: &str) -> Option<T> {
+    if key == "rows" {
+        crate::handover::blame("The --rows input cannot be used")
+    } else {
+        crate::handover::blame("A standup note needs repair")
+    }
+}
+
 /// `work standup`: the report, then the `cli.run` row Python writes for it
 /// (with `saves`, which the shared row has no field for).
 fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
@@ -1301,7 +1312,6 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             2,
         )
     } else {
-        let rewind = stdin_mark();
         // Each input is read to its end before the next one is opened, as
         // Python does it.
         let mut read: Vec<Input> = Vec::new();
@@ -1310,24 +1320,19 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 continue;
             };
             match read_input(name) {
-                Ok((bytes, once, on_stdin)) => {
+                Ok(bytes) => {
                     let text = std::str::from_utf8(&bytes).is_ok();
-                    read.push(Input {
-                        key,
-                        bytes,
-                        once,
-                        on_stdin,
-                    });
+                    read.push(Input { key, bytes });
                     // Python stops at bytes that are not text, before it
                     // opens the next input.
                     if !text {
-                        return standup_handover(args, ctx, terms, &read, rewind);
+                        return unread_standup(key);
                     }
                 }
                 Err(Unread::Refused(class, message)) => {
                     return Some(standup_refusal(ctx, terms, class, &message))
                 }
-                Err(Unread::Python) => return standup_handover(args, ctx, terms, &read, rewind),
+                Err(Unread::Python) => return unread_standup(key),
                 Err(Unread::Stdin) => {
                     return super::said(
                         super::rust16::fail(
@@ -1358,7 +1363,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 None | Some(Some(true)) => {
                     return Some(standup_refusal(ctx, terms, "standuperror", message))
                 }
-                Some(None) => return standup_handover(args, ctx, terms, &read, rewind),
+                Some(None) => return unread_standup("rows"),
                 // The file may be replaced already, so Python must not run.
                 Some(Some(false)) => (super::say_text(SAVE_FAILED, terms), 1),
             }
@@ -1369,7 +1374,7 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                     if let Some(message) = note_refusal(ctx, terms, input) {
                         return Some(standup_refusal(ctx, terms, "standuperror", &message));
                     }
-                    return standup_handover(args, ctx, terms, &read, rewind);
+                    return None;
                 }
                 None => return None,
             }
@@ -1403,20 +1408,10 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 
 const INPUTS: [&str; 4] = ["rows", "talk", "extra", "proof"];
 
-/// The paths that name standard input. Only Linux has `/proc`: elsewhere
-/// Python reports a missing file for it.
-#[cfg(target_os = "linux")]
-const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"];
-#[cfg(not(target_os = "linux"))]
-const STDIN_PATHS: &[&str] = &["/dev/stdin", "/dev/fd/0"];
-
 /// One input that was read.
 struct Input {
     key: &'static str,
     bytes: Vec<u8>,
-    /// Python cannot read it again by its name.
-    once: bool,
-    on_stdin: bool,
 }
 
 /// Why an input was not read.
@@ -1463,15 +1458,14 @@ fn input_path(name: &str) -> Option<String> {
 
 /// The bytes of one input, whether they are spent, and whether they came from
 /// standard input.
-fn read_input(name: &str) -> Result<(Vec<u8>, bool, bool), Unread> {
+fn read_input(name: &str) -> Result<Vec<u8>, Unread> {
     use std::io::ErrorKind;
     let mut bytes = Vec::new();
     if name == "-" {
-        let spent = stdin_mark().is_none();
         std::io::stdin()
             .read_to_end(&mut bytes)
             .map_err(|_| Unread::Stdin)?;
-        return Ok((bytes, spent, true));
+        return Ok(bytes);
     }
     let path = input_path(name).ok_or(Unread::Python)?;
     let mut file = std::fs::File::open(&path).map_err(|error| {
@@ -1492,14 +1486,8 @@ fn read_input(name: &str) -> Result<(Vec<u8>, bool, bool), Unread> {
             ),
         ));
     }
-    let on_stdin = STDIN_PATHS.contains(&path.as_str());
-    let once = if on_stdin {
-        stdin_mark().is_none()
-    } else {
-        path != "/dev/null" && !file.metadata().is_ok_and(|file| file.is_file())
-    };
     file.read_to_end(&mut bytes).map_err(|_| Unread::Python)?;
-    Ok((bytes, once, on_stdin))
+    Ok(bytes)
 }
 
 /// The answer to an `error:` line that Python prints with exit 2.
@@ -1511,18 +1499,6 @@ fn standup_refusal(ctx: &Ctx, terms: &[String], class: &str, message: &str) -> O
         code: 2,
         emit_event: false,
     }
-}
-
-/// Where standard input stands now, when it is a file that can be rewound.
-fn stdin_mark() -> Option<(std::fs::File, u64)> {
-    use std::io::Seek;
-    use std::os::fd::AsFd;
-    let mut file = std::fs::File::from(std::io::stdin().as_fd().try_clone_to_owned().ok()?);
-    if !file.metadata().ok()?.is_file() {
-        return None;
-    }
-    let at = file.stream_position().ok()?;
-    Some((file, at))
 }
 
 /// The text of an input as Python's text mode reads it.
@@ -1572,9 +1548,7 @@ fn empty_note_refusal(
             return Some((message, rows));
         }
         let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-        if key == "rows" {
-            rows_as_python(&mut data);
-        }
+        standup_input(key, &mut data).ok()?;
         if !super::rust16::plain_canon(&data) {
             return None;
         }
@@ -1620,7 +1594,10 @@ fn note_refusal(ctx: &Ctx, terms: &[String], inputs: &[(&str, &[u8])]) -> Option
     let [(key @ ("proof" | "talk" | "extra"), bytes)] = inputs else {
         return None;
     };
-    let data = careerbrew_vault::json_yaml::yaml_read(&universal_text(bytes)?).ok()?;
+    let mut data = careerbrew_vault::json_yaml::yaml_read(&universal_text(bytes)?).ok()?;
+    if let Err(message) = standup_input(key, &mut data) {
+        return Some(message);
+    }
     if !super::rust16::plain_canon(&data) {
         return None;
     }
@@ -1673,6 +1650,93 @@ fn rows_refusal(terms: &[String], inputs: &[(&str, &[u8])]) -> Option<(&'static 
     ))
 }
 
+/// YAML resolves dates before validation. Python stringifies titles and
+/// proof fields, but requires actual strings for bullets and matcher words.
+fn standup_input(input: &str, data: &mut Canon) -> Result<(), String> {
+    fn dates(input: &str, field: &str, value: &mut Canon) -> Result<(), String> {
+        if input == "rows" && field == "project" {
+            // feed.project_label chooses title or name before checking its type.
+            // A date is truthy, but it is not a project label.
+            let label = match &*value {
+                Canon::Map(pairs) => {
+                    let last = |name: &str| {
+                        pairs
+                            .iter()
+                            .rfind(|(key, _)| canon_str(key) == Some(name))
+                            .map(|(_, value)| value)
+                    };
+                    last("title")
+                        .filter(|v| !canon_empty(v))
+                        .or_else(|| last("name"))
+                }
+                scalar => Some(scalar),
+            };
+            *value = Canon::Str(label.and_then(canon_str).unwrap_or_default().to_owned());
+            return Ok(());
+        }
+        match value {
+            Canon::List(items) => {
+                for item in items {
+                    dates(input, field, item)?;
+                }
+            }
+            Canon::Map(fields) => {
+                if input == "rows" && matches!(field, "" | "rows" | "groups") {
+                    // Ignore unused fields before inspecting their keys or values.
+                    fields.retain(|(key, _)| match canon_str(key) {
+                        Some("rows" | "groups" | "ticket_projects") => field.is_empty(),
+                        Some("key" | "keys" | "repo" | "repos" | "aliases" | "project") => {
+                            !field.is_empty()
+                        }
+                        Some("title" | "status" | "owner" | "url" | "mine") => field == "rows",
+                        Some("label" | "never_rows") => field == "groups",
+                        _ => false,
+                    });
+                }
+                for (key, item) in fields {
+                    if matches!(input, "talk" | "proof") {
+                        date_text(key);
+                    }
+                    let Canon::Str(name) = key else { continue };
+                    let nested = matches!(field, "" | "rows" | "groups");
+                    dates(input, if nested { name } else { field }, item)?;
+                }
+            }
+            Canon::Date(_) | Canon::DateTime(_) if input == "talk" => {
+                return Err("talk: use a string or a list of 1 to 5 strings".into());
+            }
+            Canon::Date(_) | Canon::DateTime(_) if input == "rows" => match field {
+                "key" | "keys" | "repo" | "repos" | "aliases" | "ticket_projects" => {
+                    return Err(format!("{field} is a word or a list of words"));
+                }
+                "mine" | "never_rows" => return Err(format!("{field} is true or false")),
+                "rows" | "groups" => return Err(format!("{field} must be a list of mappings")),
+                "title" | "status" | "owner" | "url" | "label" => date_text(value),
+                _ => *value = Canon::Null,
+            },
+            _ => date_text(value),
+        }
+        Ok(())
+    }
+    fn date_text(value: &mut Canon) {
+        match value {
+            Canon::Date(day) => *value = Canon::Str(std::mem::take(day)),
+            Canon::DateTime(at) => *value = Canon::Str(at.replacen('T', " ", 1)),
+            _ => {}
+        }
+    }
+    let root = if input == "rows" && matches!(data, Canon::List(_)) {
+        "rows"
+    } else {
+        ""
+    };
+    dates(input, root, data)?;
+    if input == "rows" {
+        rows_as_python(data);
+    }
+    Ok(())
+}
+
 /// Python saves `str(value)` for a row's title, status, owner and url: a
 /// number, true or false, a list or a mapping becomes its text.
 fn rows_as_python(input: &mut careerbrew_vault::canon::Canon) {
@@ -1692,7 +1756,6 @@ fn rows_as_python(input: &mut careerbrew_vault::canon::Canon) {
         for (key, value) in pairs {
             let named = matches!(key, Canon::Str(key) if ["title", "status", "owner", "url"].contains(&key.as_str()));
             let other = !matches!(value, Canon::Null | Canon::Str(_));
-            // A date inside stays as it is, so the input is left unread.
             if named
                 && other
                 && (matches!(value, Canon::Float(_)) || super::rust16::plain_canon(value))
@@ -1763,7 +1826,9 @@ fn rows_message(text: &str, terms: &[String]) -> Option<String> {
             && !trimmed.contains('#');
         return cut.then(|| format!("the rows are not JSON or YAML ({ROWS_FIX})"));
     };
-    rows_as_python(&mut canon);
+    if let Err(message) = standup_input("rows", &mut canon) {
+        return Some(message);
+    }
     if !super::rust16::plain_canon(&canon) {
         return None;
     }
@@ -1876,108 +1941,6 @@ fn notes_without_rows(args: &Parsed, ctx: &Ctx, stdin: &[(&str, &[u8])]) -> bool
             .all(|(_, bytes)| std::str::from_utf8(bytes).is_ok())
 }
 
-/// Hands the call to Python. Inputs that are still there keep their names. A
-/// spent input is replayed: the first on standard input, the others on pipes of
-/// their own.
-fn standup_handover(
-    args: &Parsed,
-    ctx: &Ctx,
-    terms: &[String],
-    read: &[Input],
-    rewind: Option<(std::fs::File, u64)>,
-) -> Option<Outcome> {
-    use std::io::ErrorKind;
-    use std::os::fd::AsRawFd;
-    use std::process::{Command, Stdio};
-
-    if !read.iter().any(|input| input.once) {
-        if let Some((mut file, at)) = rewind {
-            // The file is as it was, so Python reads it itself.
-            std::io::Seek::seek(&mut file, std::io::SeekFrom::Start(at)).ok()?;
-        }
-        return None;
-    }
-    let delegate = || {
-        let python = super::rust28a::checkout_python()?;
-        let mut command = Command::new(python);
-        command.args(["-m", "careerbrew", "work", "standup"]);
-        let mut first: Option<&[u8]> = None;
-        let mut readers = Vec::new();
-        let mut writers = Vec::new();
-        for key in INPUTS {
-            let Some(name) = given(args, key) else {
-                continue;
-            };
-            let spent = read
-                .iter()
-                .find(|input| input.key == key && (input.once || input.on_stdin));
-            let name = match spent {
-                None => name.to_owned(),
-                Some(input) if first.is_none() => {
-                    first = Some(&input.bytes);
-                    "-".to_owned()
-                }
-                Some(input) if input.bytes.is_empty() => "/dev/null".to_owned(),
-                Some(input) => {
-                    let (reader, writer) = std::io::pipe().ok()?;
-                    // SAFETY: clears close-on-exec on a descriptor owned here,
-                    // so that Python can open it by number.
-                    if unsafe { libc::fcntl(reader.as_raw_fd(), libc::F_SETFD, 0) } != 0 {
-                        return None;
-                    }
-                    let name = format!("/dev/fd/{}", reader.as_raw_fd());
-                    readers.push(reader);
-                    writers.push((writer, input.bytes.as_slice()));
-                    name
-                }
-            };
-            command.arg(format!("--{key}={name}"));
-        }
-        if args.flag("show") {
-            command.arg("--show");
-        }
-        let mut child = command
-            .env("CAREERBREW_NATIVE", "off")
-            .env("CAREERBREW_HOME", &ctx.root)
-            .stdin(Stdio::piped())
-            .spawn()
-            .ok()?;
-        drop(readers);
-        let stdin = child.stdin.take();
-        let sent = std::thread::scope(|scope| {
-            for (mut writer, bytes) in writers {
-                // Python may stop before it reads this one.
-                scope.spawn(move || writer.write_all(bytes));
-            }
-            match stdin {
-                Some(mut stdin) => stdin.write_all(first.unwrap_or_default()),
-                None => Ok(()),
-            }
-        });
-        if sent.is_err_and(|error| error.kind() != ErrorKind::BrokenPipe) {
-            let _ = child.wait();
-            return None;
-        }
-        let status = child.wait().ok()?;
-        Some(Outcome {
-            stdout: String::new(),
-            stderr: String::new(),
-            code: status.code().unwrap_or(1),
-            emit_event: false,
-        })
-    };
-    delegate().or_else(|| {
-        super::said(
-            super::rust16::fail(
-                "could not use standup stdin; pass an input file and retry",
-                "US-110",
-            ),
-            terms,
-            super::Said::One,
-        )
-    })
-}
-
 pub(super) fn publish_live_standup(ctx: &Ctx, terms: &[String]) -> Option<usize> {
     let (_, code, rows) = standup_report(&Parsed::default(), ctx, terms, &[])?;
     (code == 0).then_some(rows)
@@ -2001,9 +1964,7 @@ fn standup_report(
             let text = universal_text(bytes)?;
             // JSON is also YAML. Use the same loader for both input forms.
             let mut data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
-            if key == "rows" {
-                rows_as_python(&mut data);
-            }
+            standup_input(key, &mut data).ok()?;
             if !super::rust16::plain_canon(&data) {
                 return None;
             }
@@ -2022,8 +1983,9 @@ fn standup_report(
     let stamp = when::iso_seconds(&py_now(ctx)?);
     let rows_path = ctx.root.join("work/standup.json");
     let saved = match inputs.get("rows") {
-        Some(data) => standup::parse_rows(data, &stamp, terms)
-            .or_else(|| crate::handover::blame("The --rows input cannot be used"))?,
+        Some(data) => {
+            standup::parse_rows(data, &stamp, terms).or_else(|| unread_standup("rows"))?
+        }
         None => careerbrew_career::read_json(&rows_path, Value::Null).ok()?,
     };
     let rows = saved["rows"].as_array();
@@ -2047,7 +2009,7 @@ fn standup_report(
     }
     let notes = if save_notes {
         standup::parse_notes(&w.range, &saved, &current, &inputs, &stamp, terms)
-            .or_else(|| crate::handover::blame("A standup note needs repair"))?
+            .or_else(|| unread_standup("notes"))?
     } else if current["window"] == window {
         current.clone()
     } else {

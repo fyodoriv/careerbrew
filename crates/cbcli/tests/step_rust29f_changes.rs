@@ -720,8 +720,7 @@ fn an_unknown_calendar_with_a_fresh_cursor_still_runs_git() {
     age_cursors(&h);
     let log = h.home.join("git-calls");
     let body = format!("echo \"$@\" >> '{}'\nexit 1", log.display());
-    // In Python's place: it notes the handover and stops the watcher, which
-    // counts no turn that neither side ran.
+    // A regression to fallback must stop the watcher and leave a marker.
     let marker = h.home.join("handed");
     let stop = format!("echo handed > '{}'\nkill -TERM $PPID", marker.display());
     fake_tools(&mut h, &[("git", &body), ("stand-in", &stop)]);

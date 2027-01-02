@@ -97,7 +97,7 @@ interface Ctx {
 interface Visit { view: string; state: string; hash: string; ready: (page: Page) => Promise<void>; personal?: boolean; signedOut?: boolean; as?: string; before?: (page: Page, ctx: Ctx) => Promise<void>; after?: (page: Page, snap: () => Promise<void>) => Promise<void> }
 
 const RANKED = { projects: [{ name: "billing", rank: 1, match: ["*billing*"], open_tasks: 1, today: 0 }, { name: "ledger", rank: 2, match: ["ledger"], open_tasks: 0, today: 0 }] }; // the seed ranks nothing (US-81)
-// One synthetic job-switch answer (careerbrew.jobs.center.switch). Its study week starts a week from now.
+// One synthetic job-switch answer (crates/career/src/center_switch.rs). Its study week starts a week from now.
 const SOON = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
 const PAST = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
 const SWITCH_ROW = {

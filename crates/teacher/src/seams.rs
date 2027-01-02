@@ -5,9 +5,8 @@
 //! - [`Planner`]: `goals.replan` (the day planner).
 //!
 //! The workload supplies synthetic execution results, style and loop inputs.
-//! Rust-22 computes the grade. The exercise catalog, attempts,
-//! status and submit bookkeeping here are the read and record side of
-//! `tutor/exercises.py` that the teacher needs; they do not run learner code.
+//! The exercises crate computes the grade. The teacher reads the catalog
+//! and records attempts and submissions without running learner code.
 
 use crate::{err, field, text, truthy, Ctx, Result};
 use serde_json::{json, Value};

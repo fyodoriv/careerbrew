@@ -295,8 +295,8 @@ The native exercise reference runner covers only the classic curriculum, so `car
 ## Coding exercise checks
 
 `careerbrew exercises check` validates reference solutions and their scaling.
-Practice runs your own Python: the checkout's `.venv`, else `python3` from `PATH`.
-With neither, the command says to install Python 3.
+Practice runs `python3` from your `PATH`.
+If it cannot find `python3`, the command tells you how to install Python 3.
 Python 3.9, the system Python of macOS, is enough: the runner leaves annotations such as `dict | None` unevaluated.
 A run that prints more than 4 MB ends at once with "too much output".
 The runner program is `crates/exercises/src/harness.txt`; Python reads the same file.

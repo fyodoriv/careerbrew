@@ -48,12 +48,18 @@ day.history,records/day/work-history.json,days: null,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,days: number,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,days: text,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,days: zero,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,empty,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,empty list,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,empty map,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,false,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,list in place of a map,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,not JSON or YAML,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,not UTF-8,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,null,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,number,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,raw empty,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,raw not JSON or YAML,py=0 rust=0 output,#3237
+day.history,records/day/work-history.json,raw not UTF-8,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,text,py=0 rust=0 output,#3237
 day.history,records/day/work-history.json,zero,py=0 rust=0 output,#3237
 day.plan,records/day/calendars.yaml,calendars[0].path: empty list,py=0 rust=0 output+files[records/day/plan-2026-12-03.json],#3364

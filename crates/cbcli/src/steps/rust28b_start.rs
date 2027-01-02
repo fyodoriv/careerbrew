@@ -1305,30 +1305,13 @@ fn update_inner(
         .iter()
         .any(|(r, why)| NOT_TOUCHED.contains(&r.status) && !work_update::shared(why));
     if !source_refused {
-        let python_project = repo.join("pyproject.toml").is_file();
-        let launcher = vec!["bash".into(), "scripts/install-launcher.sh".into()];
-        let mut commands: Vec<(&str, Vec<String>)> = vec![("launcher", launcher)];
-        // A machine without uv runs no Python: the program repairs itself
-        // (#2251). So does one with a released program and no `.venv` (#2482).
-        let program_only = !repo.join(".venv").exists()
-            && repo
-                .join("target/release/careerbrew-native.release")
-                .is_file();
-        let uv = python_project && !program_only && which("uv").is_some();
-        // Local plugins take the path of `plugin refresh` itself: it ends
-        // the usage data choice and deploys commands (#3063). The checkout
-        // that just changed still runs this program, not Python (#1829).
-        let plugin_refresh = if uv && !local_refresh {
-            ["uv", "run", "careerbrew", "plugin", "refresh"]
-                .map(String::from)
-                .to_vec()
-        } else {
-            vec![program, "plugin".into(), "refresh".into()]
-        };
-        commands.push(("plugins", plugin_refresh));
-        if uv {
-            commands.insert(0, ("dependencies", vec!["uv".into(), "sync".into()]));
-        }
+        let mut commands: Vec<(&str, Vec<String>)> = vec![
+            (
+                "launcher",
+                vec!["bash".into(), "scripts/install-launcher.sh".into()],
+            ),
+            ("plugins", vec![program, "plugin".into(), "refresh".into()]),
+        ];
         // The daily refresh keeps the native program and the web pages as new
         // as the source it pulls. Each script puts its result in place by a
         // rename, so a running process keeps the files it started from.
@@ -1336,13 +1319,12 @@ fn update_inner(
         let native = ["scripts/native-program.sh", "scripts/build-native.sh"]
             .into_iter()
             .find(|script| repo.join(script).is_file());
-        let after = usize::from(commands[0].0 == "dependencies");
         for (name, script) in [
             ("web pages", Some("scripts/build-web.sh")),
             ("native program", native),
         ] {
             if let Some(script) = script.filter(|script| repo.join(script).is_file()) {
-                commands.insert(after, (name, vec!["bash".into(), script.into()]));
+                commands.insert(0, (name, vec!["bash".into(), script.into()]));
             }
         }
         let mut blocked = false;
@@ -1364,12 +1346,7 @@ fn update_inner(
             }
         }
         if !blocked || chat.is_some() {
-            let rows = work_update::run(
-                commands,
-                &repo,
-                chat.is_some(),
-                python_project && (program_only || local_refresh),
-            );
+            let rows = work_update::run(commands, &repo, chat.is_some());
             for (name, good, detail) in rows {
                 if name == "plugins" {
                     // Later repairs can mention both old and newly installed terms.
@@ -1514,7 +1491,7 @@ fn update_inner(
             let note = if *good {
                 "ok"
             } else if name == "native program" {
-                "not up to date; the work day still starts with the previous program"
+                "not up to date. Keep using the previous native executable if available. Run scripts/native-program.sh in the checkout to rebuild."
             } else if name == "web pages" {
                 "failed; the work day still starts, with the web app as it was"
             } else {

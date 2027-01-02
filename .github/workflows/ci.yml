@@ -49,7 +49,7 @@ on:
         type: string
         default: ""
       rehearse:
-        description: also block Python in checks (includes legacy Python lint until step 12)
+        description: also block Python after setup in checks
         type: boolean
         default: false
       cold:
@@ -152,19 +152,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-          python-version: "3.12.16"
       - name: Run US-08 with a synthetic vault
         run: |
-          uv sync --locked
           cargo build --locked -p careerbrew-cli --bin careerbrew-native
           CAREERBREW_NATIVE_BIN="$PWD/target/debug/careerbrew-native" bash tests/e2e/us-08-backup.sh
           cargo test --locked -p careerbrew-cli --test step_rust06 backup_restore
           cargo test --locked -p careerbrew-cli --test step_rust1278 legacy_restore_matches_recorded_python
           cargo test --locked -p careerbrew-cli --test cli bare_commands_report_every_required_argument_like_argparse
-          cargo test --locked -p careerbrew-cli --test console_routes every_command_matches_the_console_route_table
+          cargo test --locked -p careerbrew-cli --test console_routes every_command_matches_the_installed_route_table
           cargo test --locked -p careerbrew-cli --test parity every_native_routed_command_matches_python_in_every_scenario
           cargo test --locked -p careerbrew-cli --test parity web_read_actions_match_python
 
@@ -233,7 +228,7 @@ jobs:
           fi
           while IFS= read -r -d '' path; do
             case "$path" in
-              README.md|CONTRIBUTING.md|INSTALL.md|RECURRING.md|docs/*.md) ;;
+              README.md|CONTRIBUTING.md|RECURRING.md|docs/*.md) ;;
               *) docs=false ;;
             esac
             case "$path" in
@@ -257,7 +252,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
-      steps: docs leaks format lint handover-ledger unit-test-map release-additions rust-fmt rust-inventory
+      steps: docs leaks python-retired handover-ledger unit-test-map release-additions rust-fmt rust-inventory
       skip_release: true
       pr_suites: true
       gitleaks_asset: linux_x64
@@ -310,7 +305,7 @@ jobs:
       matrix:
         part:
           - name: checks
-            steps: &checks docs python-growth handover-ledger unit-test-map release-additions activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges format lint types gate-tests registry public-cards card-code web-types web-lint web-unit web-build
+            steps: &checks docs python-retired handover-ledger unit-test-map release-additions activation-anchors learnings leaks sources handbook ai-coverage stories crate-layers secrets tasks merges gate-tests registry public-cards card-code web-types web-lint web-unit web-build
             skip_release: true
           - name: e2e-1
             select: e2e

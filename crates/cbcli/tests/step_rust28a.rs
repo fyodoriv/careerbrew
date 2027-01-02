@@ -660,7 +660,36 @@ fn says(h: &Home, args: &[&str], want: &str) {
 }
 
 #[test]
-fn start_and_checkup_hand_over_to_python_with_the_same_output() {
+fn start_and_checkup_only_validate_report_names() {
+    let mut h = prepare_setup(&Setup {
+        id: "rust28a-handoff",
+        cli: &[],
+        files: &[ZONE, PLAIN],
+    });
+    oracle::checkup_fixture(&mut h);
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    for args in [
+        &["start", "--no-watch", "--no-web", "--no-refresh"][..],
+        &["checkup", "--offline"][..],
+    ] {
+        for (name, refused) in [("résumé.json", false), ("start-20261130-090000.json", true)] {
+            restore(&h);
+            let dir = h.data.join("out/reports");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(name), r#"{"seq":"bad"}"#).unwrap();
+            let out = observe_current(&h, args, &Side::Native);
+            assert_eq!(
+                out.code == Some(64),
+                refused,
+                "{args:?} {name} {:?}",
+                out.code
+            );
+        }
+    }
+}
+
+#[test]
+fn start_and_checkup_match_the_recording_without_a_child() {
     let mut h = prepare_setup(&Setup {
         id: "rust28a-handoff",
         cli: &[],
@@ -710,14 +739,7 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
     }
     let direct = stamp_free(observe(h, args, &Side::Native));
     let handed = marker.is_file();
-    if handed {
-        let actual = std::fs::read_to_string(&marker).unwrap();
-        let expected = ["-m", "careerbrew"]
-            .into_iter()
-            .chain(args.iter().copied())
-            .collect::<Vec<_>>();
-        assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
-    }
+    assert!(!handed, "{label} started an interpreter");
     let saved = oracle::answer(label, oracle::start(h, args), || {
         let python = stamp_free(observe(h, args, &Side::Python));
         assert_eq!(stamp_free(observe(h, args, &Side::Console)), python);
@@ -726,11 +748,7 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
     });
     assert_eq!(saved["args"], serde_json::json!(args));
     assert_ne!(direct.code, Some(64), "{label}: refused natively");
-    if handed && !oracle::recording() {
-        assert_eq!(saved["handoff"], true, "{label}: lost native coverage");
-        assert_eq!(direct.code, Some(63));
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-    } else if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
+    if args.first() == Some(&"checkup") && repo().join("web/dist/index.html").is_file() {
         oracle::checkup_report(&saved["python"], &direct, label);
     } else {
         assert_eq!(
@@ -833,8 +851,7 @@ fn serve_execs_the_named_front_whatever_the_saved_setting_says() {
         }
         assert_eq!(result.code, Some(0));
         let expected = format!(
-            "web:serve\nweb:--port\nweb:8799\nweb:--python\nweb:{}\nweb:--dist\nweb:{}\nnative=off\n",
-            python.display(),
+            "web:serve\nweb:--port\nweb:8799\nweb:--dist\nweb:{}\nnative=\n",
             dist.display()
         );
         assert_eq!(result.stdout, portable(expected, &home.aliases));
@@ -1281,9 +1298,14 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
 /// command line. Perl: replay allows no Python process.
 const HOLDER: &str = r#"
 use IO::Socket::INET;
+my $port = shift;
 my $s = IO::Socket::INET->new(
-    LocalAddr => "127.0.0.1", LocalPort => shift, Listen => 5, ReuseAddr => 1
+    LocalAddr => "127.0.0.1", LocalPort => $port, Listen => 5, ReuseAddr => 1
 ) or die;
+if (!$port) {
+    $| = 1;
+    print $s->sockport, "\n";
+}
 my $answer = shift;
 $answer =~ s/\|/\r\n/g;
 while (my $c = $s->accept) {
@@ -1623,8 +1645,7 @@ fn stop_tracked(data: &Path, port: u16) {
 /// The usual run: a stored token and a stale `day/web.json` (the server
 /// ended). Both sides start a new server, track it, and open the same link.
 /// A test child serves the health endpoint. The command's
-/// own handling runs natively, and a missing interpreter refuses before any
-/// write.
+/// own handling and the server start need no interpreter.
 #[test]
 fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     let port_n = free_port();
@@ -1656,8 +1677,7 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
         if oracle::recording() {
             stop_tracked(&h.data, port_n);
         }
-        // No interpreter: refused before any write, `day/web.json` untouched.
-        let before = std::fs::read(h.data.join("day/web.json")).unwrap();
+        let links_before = lines(&browser.1).len();
         let mut cmd = Command::new(BIN);
         cmd.args(&args);
         base(&mut cmd, &h);
@@ -1666,22 +1686,6 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
             .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(2), "{label}: no python");
-        assert!(
-            out.stdout
-                .starts_with(b"error: No web server can start here"),
-            "{label}: no python"
-        );
-        assert_eq!(
-            std::fs::read(h.data.join("day/web.json")).unwrap(),
-            before,
-            "{label}: no python wrote"
-        );
-        let links_before = lines(&browser.1).len();
-        let mut cmd = Command::new(BIN);
-        cmd.args(&args);
-        base(&mut cmd, &h);
-        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
         let links = lines(&browser.1)[links_before..].to_vec();
         assert_eq!(out.status.code(), want.code, "{label}: exit code");
         assert_eq!(
@@ -1750,17 +1754,22 @@ fn older_python_server(h: &Home, port: u16) -> Child {
 /// The upgrade: the older Python server is named, stopped and replaced.
 #[test]
 fn open_replaces_a_tracked_python_server_with_the_rust_one() {
-    // A scheduled Mac command has no /usr/sbin on PATH.
-    replace_tracked_python_server("/usr/bin:/bin");
+    // Scheduled commands can have a PATH without /usr/sbin.
+    replace_tracked_python_server("/usr/bin:/bin", &["open"]);
+}
+
+#[test]
+fn start_replaces_a_tracked_python_server_after_upgrade() {
+    replace_tracked_python_server("/usr/bin:/bin", &["start", "--no-watch", "--no-refresh"]);
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 fn open_replaces_the_tracked_python_server_without_lsof() {
-    replace_tracked_python_server("/nonexistent");
+    replace_tracked_python_server("/nonexistent", &["open"]);
 }
 
-fn replace_tracked_python_server(path: &str) {
+fn replace_tracked_python_server(path: &str, args: &[&str]) {
     let port = free_port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: python\n").into_boxed_str());
     let mut h = rust_home(
@@ -1772,8 +1781,15 @@ fn replace_tracked_python_server(path: &str) {
     let mut old = older_python_server(&h, port);
     let _rust = RustServer(h.data.clone(), port);
     let mut cmd = Command::new(BIN);
-    cmd.arg("open");
+    cmd.args(args);
     base(&mut cmd, &h);
+    if args[0] == "start" {
+        // Start needs the actual build root. Only the web pages are synthetic.
+        cmd.env_remove("CAREERBREW_NATIVE_REPO").env(
+            "CAREERBREW_WEB_DIST",
+            h._dir.path().join("fixture-checkout/web/dist"),
+        );
+    }
     let out = cmd.env("BROWSER", &browser.0).output().unwrap();
     assert_eq!(out.status.code(), Some(0));
     let said = String::from_utf8(out.stderr).unwrap();
@@ -2527,15 +2543,22 @@ fn open_recognizes_a_careerbrew_server_by_its_command_line() {
         ("rows2088-cmd-node", "node web-server serve", false),
     ];
     for (id, command, ours) in cases {
-        let port = free_port();
+        use std::io::BufRead;
         let mut holder = Child(
             Command::new("/usr/bin/perl")
-                .args(["-e", HOLDER, &port.to_string(), refusal])
+                .args(["-e", HOLDER, "0", refusal])
                 .args(command.split(' '))
+                .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap(),
         );
-        until_listening(port);
+        let mut out = std::io::BufReader::new(holder.0.stdout.take().unwrap());
+        let mut line = String::new();
+        out.read_line(&mut line).unwrap();
+        let port = line
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("{id}: no listening port in {line:?}"));
         let h = start_home(id, port);
         let browser = fake_browser(&h.home);
         let _server = RustServer(h.data.clone(), port);

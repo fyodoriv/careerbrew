@@ -27,8 +27,16 @@ fn compare(linked: bool, force: bool, foreign: bool) {
     if foreign {
         fs::write(&launcher, "mine\n").unwrap();
     }
-    executable(&cli, "#!/bin/sh\nprintf '<%s>\\n' \"$@\"\nexit 7\n");
-    executable(&dir.join("uv"),"#!/bin/sh\n[ \"$1 $2 $3 $4\" = \"run --project $ROOT careerbrew\" ] || exit 3\nshift 4\nexec \"$CLI\" \"$@\"\n");
+    executable(
+        &cli,
+        r#"#!/bin/sh
+if [ "$#" = 1 ] && [ "$1" = --version ]; then exit 0; fi
+printf '<%s>\n' "$@"
+exit 7
+"#,
+    );
+    fs::create_dir_all(root.join("target/release")).unwrap();
+    symlink(&cli, root.join("target/release/careerbrew-native")).unwrap();
     let run = |mut cmd: Command| -> Output {
         cmd.current_dir(&dir)
             .env_clear()
@@ -52,8 +60,6 @@ fn compare(linked: bool, force: bool, foreign: bool) {
                     .unwrap()
                     .join("scripts/install-launcher.sh"),
             );
-            // The staged launcher starts the Python way.
-            cmd.arg("--python");
             cmd
         };
         cmd.arg(&root);

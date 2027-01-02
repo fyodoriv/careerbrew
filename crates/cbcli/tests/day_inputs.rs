@@ -100,6 +100,229 @@ fn every_input_has_a_fixture() {
     assert_eq!(actual, expected);
 }
 
+// Plain Thursday, no growth goal, saved plan, send destination or shown draft.
+// Each letter names a command that must refuse. All other cells must pass
+// with the clean command's status, including a preview's normal exit 2.
+// p plan, n next, f focus, l log, g pm-grade, s send, e end, u run,
+// c check, h history, r render, w watch, a start without refresh,
+// b start with refresh, x Slack send with confirmation.
+// Sources: promises::view::sent_day, cli.cmd_start, day.planner, day.log, day.pm_learn,
+// workday.plan, workday.questions and day.watch (reader proof #3494).
+const READERS: &[(&str, &str)] = &[
+    (".plaintext", "pnflgseurchwabx"),
+    ("settings.yaml", ""), // the existing settings link exception
+    ("goals.yaml", "pnflgseurchwabx"),
+    ("machine.yaml", "pnflgseurchwabx"),
+    ("metrics.jsonl", "pnflgsewabx"),
+    ("plugins.lock.json", "pnflgseurchwabx"),
+    ("profile.yaml", "pnflgseurchwabx"),
+    ("sensitive-terms.txt", "pnflgseurchwabx"),
+    ("work/checks.yaml", "pnflgsewabx"),
+    ("work/connectors.yaml", "pnflgsewabx"),
+    ("work/evidence.jsonl", "pnflgsewabx"),
+    ("work/live-sources.yaml", ""),
+    ("work/outlook-auth.json", ""),
+    ("work/projects.yaml", "pnflgseurchwabx"),
+    ("work/sessions.json", "gseurchx"),
+    ("work/sources.yaml", "pnflgsewabx"),
+    ("work/standup.json", ""),
+    ("work/tasks.yaml", "pnflgsewabx"),
+    ("work/team.yaml", "wb"),
+    ("work/update-chat.json", ""),
+    ("work/board.jsonl", "w"),
+    ("work/.board.jsonl.lock", "w"),
+    ("work/feed/direct-cycle.json", ""),
+    ("work/feed/events.jsonl", "nflgsewabx"),
+    ("work/feed/feed-cycle.json", ""),
+    ("work/feed/originals.jsonl", "wb"),
+    ("day/calendars.yaml", "pnflgsewabx"),
+    ("day/inbox.json", "lgsewabx"),
+    ("day/loops.json", "eurch"),
+    ("day/signal-resets.json", "lgsewabx"),
+    ("day/suggestions.jsonl", "wb"),
+    ("day/work-history.json", "eurch"),
+    ("growth/days.jsonl", ""),
+    ("jobs/search.json", "eurch"),
+    ("jobs/search-plan.json", ""),
+    ("jobs/target.yaml", ""),
+    ("tutor/exercise-attempts.jsonl", ""),
+    ("tutor/synced-solved.json", ""),
+    ("plugins/demo/README.md", ""),
+    ("ladders/demo.yaml", "pnflgsewabx"),
+    ("work/agents/state.json", ""),
+    ("work/agents/events.jsonl", "gseurchx"),
+    ("work/live/state.json", ""),
+    ("work/live/cycles.jsonl", ""),
+    ("day/handoff-2026-12-03.json", "e"),
+    ("day/handoff-2026-12-02.json", "ab"),
+    ("day/log-2026-12-03.md", "lgseabx"),
+    ("day/plan-2026-12-02.json", "pnflgsewabx"),
+    ("day/plan-2026-12-03.json", "pnflgsewabx"),
+    ("day/pm-2026-12-03.md", "gsex"),
+    ("day/pm-sent-2026-12-02.md", "gseurchwbx"),
+    ("day/pm-sent-2026-12-03.md", "wbx"),
+    ("day/pm-sent-outcome-2026-12-02.json", ""),
+    ("day/pm-sent-outcome-2026-12-03.json", "x"),
+    ("day/pm-sent-receipt-2026-12-02.json", "gseurchx"),
+    ("day/pm-sent-receipt-2026-12-03.json", "x"),
+    ("day/pm-sending-2026-12-02.json", "x"),
+    ("day/pm-sending-2026-12-03.json", "x"),
+    ("day/pm-shown-2026-12-02.json", "gseurchx"),
+    ("day/pm-shown-2026-12-03.json", "gsex"),
+    ("day/pm-edits.jsonl", "gsewx"),
+    ("day/pm-resets.json", "gsewx"),
+    ("day/work-2026-12-02.json", "gseurchx"),
+    ("day/work-2026-12-03.json", "gseurchwx"),
+    ("day/2026-12-01.jsonl", ""),
+    ("day/2026-12-02.jsonl", ""),
+    ("day/2026-12-03.jsonl", "nflgsewabx"),
+    ("day/2026-12-04.jsonl", ""),
+    ("day/log-2026-12-02.md", ""),
+    ("day/plan-2026-12-01.json", ""),
+    ("day/pm-2026-12-02.md", ""),
+    ("day/pm-sent-2026-11-29.md", ""),
+    ("day/pm-sent-2026-11-18.md", ""),
+    ("day/handoff-2026-12-04.json", ""),
+    ("out/reports/job-switch-demo.md", ""),
+];
+
+const START: &[&str] = &["start", "--no-refresh", "--no-web", "--no-watch"];
+const REFRESH: &[&str] = &["start", "--no-web", "--no-watch"];
+const POST: &[&str] = &["day", "send", "--yes", "--via", "slack"];
+
+fn wrong_cell(tag: char, rel: &str, refuses: bool, out: &Output, clean: &Output) -> bool {
+    if !refuses {
+        return out.status != clean.status
+            || out.status.code() == Some(2) && out.stdout != clean.stdout;
+    }
+    let (code, words) = match (tag, rel) {
+        ('w', "day/inbox.json") => (
+            64,
+            "refused: - Manual turn stopped. Cannot build today's inbox from the saved data. Run careerbrew day check.",
+        ),
+        (
+            'a' | 'b',
+            "goals.yaml" | "work/connectors.yaml" | "work/sources.yaml" | "work/tasks.yaml" | "day/inbox.json",
+        ) => (64, "refused: possible causes; it may be none of these:"),
+        ('w', _) => (
+            64,
+            "refused: - Manual turn stopped. A data file or folder is a link",
+        ),
+        ('l', "work/evidence.jsonl") => (1, "cannot read the evidence log"),
+        ('l', "day/log-2026-12-03.md") => (1, "cannot read the saved day log"),
+        ('s' | 'x', "day/log-2026-12-03.md") => (2, "cannot read the saved day log"),
+        ('s' | 'x', "work/evidence.jsonl") => (2, "cannot read the evidence log"),
+        ('s' | 'x', "day/pm-2026-12-03.md" | "day/pm-shown-2026-12-03.json") => {
+            (2, "cannot read the saved PM draft")
+        }
+        (
+            's' | 'x',
+            "day/pm-sent-2026-12-02.md"
+            | "day/pm-sent-receipt-2026-12-02.json"
+            | "day/pm-shown-2026-12-02.json",
+        ) => (2, "cannot read the previous workday's sent PM update"),
+        ('x', _) if rel.starts_with("day/pm-sen") => (2, "cannot read the PM sent-state record"),
+        _ => (64, "refused: - A day input is a symbolic link."),
+    };
+    let message = if code == 64 { &out.stderr } else { &out.stdout };
+    out.status.code() != Some(code) || !String::from_utf8_lossy(message).contains(words)
+}
+
+#[test]
+fn wrong_link_expectation_is_detected() {
+    common::strict_here(TODAY);
+    let h = home();
+    let args = ["day", "plan"];
+    let clean = run(&home(), &args);
+    let rel = "day/2026-12-02.jsonl";
+    fs::create_dir_all(h.data.join("day")).unwrap();
+    std::os::unix::fs::symlink("../.plaintext", h.data.join(rel)).unwrap();
+    let out = run(&h, &args);
+    let (_, readers) = READERS.iter().find(|(path, _)| *path == rel).unwrap();
+    assert!(wrong_cell('p', rel, !readers.contains('p'), &out, &clean));
+}
+
+#[test]
+fn linked_records_by_reader() {
+    common::strict_here(TODAY);
+    let mut samples: Value =
+        serde_json::from_str(include_str!("broken_inputs/samples.json")).unwrap();
+    for rel in FIXED.iter().chain(FORMS) {
+        assert_eq!(
+            READERS.iter().filter(|(path, _)| path == rel).count(),
+            1,
+            "{rel}"
+        );
+    }
+    let mut errors = Vec::new();
+    let commands = COMMANDS.iter().copied().chain([START, REFRESH, POST]);
+    for (tag, args) in "pnflgseuchrwabx".chars().zip(commands) {
+        let clean_home = home();
+        let clean = run(&clean_home, args);
+        if tag == 'p' {
+            let plan = "day/plan-2026-12-03.json";
+            samples[plan] = Value::String(fs::read_to_string(clean_home.data.join(plan)).unwrap());
+        }
+        assert!(
+            clean.status.code().is_some() && clean.status.code() != Some(64),
+            "{args:?}"
+        );
+        for &(rel, refuses) in READERS {
+            let h = home();
+            if rel.starts_with("plugins/") {
+                // No lock would represent an interrupted install, even without a link.
+                put(&h, "plugins.lock.json", r#"{"plugins":{}}"#);
+            }
+            let target = h._dir.path().join("linked-input");
+            let body = sample(&samples, rel);
+            fs::write(&target, &body).unwrap();
+            let link = h.data.join(rel);
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            if link.is_file() {
+                fs::remove_file(&link).unwrap();
+            }
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            let out = run(&h, args);
+            let stop = refuses.contains(tag);
+            if wrong_cell(tag, rel, stop, &out, &clean) {
+                errors.push(format!(
+                    "{args:?} {rel} refuse={stop} got {:?} {} {}",
+                    out.status.code(),
+                    String::from_utf8_lossy(&out.stdout)
+                        .lines()
+                        .next()
+                        .unwrap_or_default(),
+                    String::from_utf8_lossy(&out.stderr)
+                        .lines()
+                        .take(2)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                ));
+            }
+            assert_eq!(fs::read_to_string(target).unwrap(), body, "{args:?} {rel}");
+        }
+    }
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+#[test]
+fn damaged_records_by_reader() {
+    common::strict_here(TODAY);
+    for (args, rel, expected) in [
+        (&["day", "next"][..], "jobs/search.json", 0),
+        (&["day", "plan"], "jobs/search.json", 0),
+        (&["day", "history"], "day/work-history.json", 0),
+        (&["day", "end"], "work/feed/originals.jsonl", 0),
+        (START, "work/feed/originals.jsonl", 0),
+        (REFRESH, "day/suggestions.jsonl", 0),
+    ] {
+        let h = home();
+        put(&h, rel, "{");
+        let out = run(&h, args);
+        assert_eq!(out.status.code(), Some(expected), "{args:?} {rel} {out:?}");
+    }
+}
+
 fn home() -> Home {
     let mut h = common::prepare_step(
         &Setup {
@@ -259,6 +482,25 @@ fn weekly_check_uses_a_numeric_interval() {
 }
 
 #[test]
+fn manual_watch_refuses_a_link_when_the_log_needs_rebuilding() {
+    common::strict_here(TODAY);
+    let h = home();
+    let log = h.data.join("day/log-2026-12-03.md");
+    fs::create_dir_all(log.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("../.plaintext", &log).unwrap();
+    let results = "day/2026-12-03.jsonl";
+    put(&h, results, &sample(&Value::Null, results));
+    let file = fs::File::open(h.data.join(results)).unwrap();
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    let out = run(&h, &["day", "watch", "once"]);
+    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("A data file or folder is a link"));
+    assert!(log.is_symlink());
+    assert_eq!(fs::read(h.data.join(".plaintext")).unwrap().len(), 0);
+}
+
+#[test]
 fn manual_watch_keeps_the_saved_record_diagnostics() {
     common::strict_here(TODAY);
     let once = &["day", "watch", "once"];
@@ -308,7 +550,7 @@ fn history_reads_history_and_render_uses_only_the_chat_record() {
     let h = home();
     put(&h, "day/work-history.json", "{");
     let out = run(&h, &["day", "history"]);
-    assert_eq!(out.status.code(), Some(64), "{out:?}");
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
     for (file, valid) in [
         (
             "work/update-chat.json",
@@ -499,6 +741,80 @@ fn grade_accepts_an_empty_work_week() {
 
 #[cfg(unix)]
 #[test]
+fn sent_walk_stops_at_the_first_update_before_writing() {
+    common::strict_here(TODAY);
+    for (command, code) in [("send", 2), ("pm-grade", 64)] {
+        let args = ["day", command];
+        let saved = "day/pm-sent-2026-12-01.md";
+        let older = "day/pm-sent-2026-11-30.md";
+        let h = home();
+        put(&h, saved, "Sent update");
+        let clean = run(&h, &args);
+        for rel in [saved, older] {
+            let h = home();
+            put(&h, if rel == saved { older } else { saved }, "Sent update");
+            let target = h._dir.path().join("update");
+            fs::write(&target, "Earlier update").unwrap();
+            std::os::unix::fs::symlink(&target, h.data.join(rel)).unwrap();
+            let before = common::data_tree(&h.data);
+            let out = run(&h, &args);
+            if rel == saved {
+                assert_eq!(out.status.code(), Some(code), "{out:?}");
+                assert_eq!(before, common::data_tree(&h.data));
+                if command == "send" {
+                    assert!(String::from_utf8_lossy(&out.stdout)
+                        .contains("cannot read the previous workday's sent PM update"));
+                }
+            } else {
+                assert_eq!(out.status, clean.status, "{out:?}");
+                assert_eq!(out.stdout, clean.stdout);
+            }
+            assert_eq!(fs::read_to_string(target).unwrap(), "Earlier update");
+        }
+    }
+}
+
+#[test]
+fn sent_walk_reports_a_bad_receipt_once_after_the_link_check() {
+    common::strict_here(TODAY);
+    for cmd in ["pm-grade", "send"] {
+        let h = home();
+        put(&h, "day/pm-sent-2026-12-02.md", "Shipped the report.");
+        put(&h, "day/pm-sent-receipt-2026-12-02.json", "{");
+        let out = run(&h, &["day", cmd]);
+        let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let count = events
+            .lines()
+            .filter(|line| {
+                let row: Value = serde_json::from_str(line).unwrap();
+                row["event"] == "day.source.error" && row["error"] == "invalidreceipt"
+            })
+            .count();
+        assert_eq!(count, 1, "{cmd}: {out:?} {events}");
+    }
+}
+
+#[test]
+fn sent_walk_does_not_log_a_bad_receipt_before_refusing_an_older_link() {
+    common::strict_here(TODAY);
+    for cmd in ["pm-grade", "send"] {
+        let h = home();
+        put(&h, "day/pm-sent-2026-12-02.md", "   ");
+        put(&h, "day/pm-sent-receipt-2026-12-02.json", "{");
+        std::os::unix::fs::symlink("../.plaintext", h.data.join("day/pm-sent-2026-12-01.md"))
+            .unwrap();
+        let before = common::data_tree(&h.data);
+        let out = run(&h, &["day", cmd]);
+        assert_eq!(
+            out.status.code(),
+            Some(if cmd == "send" { 2 } else { 64 }),
+            "{out:?}"
+        );
+        assert_eq!(common::data_tree(&h.data), before);
+    }
+}
+
+#[test]
 fn pm_refuses_linked_outcome_before_logging_bad_receipt() {
     common::strict_here(TODAY);
     for command in ["pm-grade", "send"] {
@@ -514,6 +830,39 @@ fn pm_refuses_linked_outcome_before_logging_bad_receipt() {
         assert_eq!(out.status.code(), Some(64), "{command} {out:?}");
         assert_eq!(common::data_tree(&h.data), before, "{command}");
         assert_eq!(fs::read_to_string(&target).unwrap(), "{}");
+    }
+}
+
+#[test]
+fn slack_send_checks_sent_state_before_logging_a_bad_receipt() {
+    common::strict_here(TODAY);
+    for rel in [
+        "day/pm-sending-2026-12-03.json",
+        "day/pm-sending-2026-12-02.json",
+        "day/pm-sent-2026-12-03.md",
+        "day/pm-sent-receipt-2026-12-03.json",
+        "day/pm-sent-outcome-2026-12-03.json",
+    ] {
+        let h = home();
+        put(&h, "day/pm-sent-2026-12-02.md", "Sent text");
+        put(&h, "day/pm-sent-receipt-2026-12-02.json", "{");
+        let target = h._dir.path().join("sent-state");
+        fs::write(&target, "{}").unwrap();
+        std::os::unix::fs::symlink(target, h.data.join(rel)).unwrap();
+        let out = run(&h, POST);
+        assert_eq!(out.status.code(), Some(2), "{rel} {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stdout).contains("cannot read the PM sent-state record"),
+            "{rel} {out:?}"
+        );
+        let events = fs::read_to_string(h.data.join("logs/events.jsonl")).unwrap();
+        let errors = events
+            .lines()
+            .filter(|line| {
+                serde_json::from_str::<Value>(line).unwrap()["event"] == "day.source.error"
+            })
+            .count();
+        assert_eq!(errors, 0, "{rel} {events}");
     }
 }
 
@@ -548,7 +897,6 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         (end, "day/work-2026-12-03.json", None, 2),
         (end, "day/pm-edits.jsonl", None, 64),
         (end, "day/pm-resets.json", None, 64),
-        (["day", "send"], "day/pm-sending-2026-12-03.json", None, 64),
         (["day", "next"], feed, Some("{}"), 64),
         (["work", "focus"], feed, Some("{}"), 64),
         (["day", "next"], feed, Some("[1]"), 64),
@@ -559,6 +907,8 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         (grade, "day/pm-sent-outcome-2026-12-02.json", Some("{}"), 64),
         (grade, "day/pm-shown-2026-12-02.json", Some("{}"), 64),
         (grade, feed, Some("{}"), 64),
+        (["day", "send"], feed, Some("{}"), 64),
+        (["day", "send"], "work/feed/originals.jsonl", Some("{}"), 64),
         (grade, "work/feed/originals.jsonl", Some("{}"), 64),
         (["day", "send"], sent, Some("Shipped the report."), 2),
     ] {
@@ -573,13 +923,31 @@ fn linked_inputs_keep_main_stops_before_any_write() {
         if args == ["day", "send"] && rel == sent {
             put(&h, receipt, "{");
         }
-        if args == grade && rel.starts_with("work/feed/") {
+        if rel.starts_with("work/feed/") && (args == grade || args == ["day", "send"]) {
             put(&h, "settings.yaml", &format!("{SETTINGS}pm_slack: demo\n"));
             put(&h, "day/pm-shown-2026-12-02.json", r#"{"shown":"Draft"}"#);
+        }
+        if rel == receipt || rel.contains("sent-outcome") {
+            put(&h, sent, "Saved update");
+        }
+        if rel.contains("sent-outcome") {
+            put(&h, receipt, r#"{"id":"slack:C1:123.456"}"#);
+        }
+        if rel.contains("pm-shown") {
+            put(&h, "settings.yaml", &format!("{SETTINGS}pm_slack: demo\n"));
         }
         let mut expected = common::data_tree(&h.data);
         let out = run(&h, &args);
         assert_eq!(out.status.code(), Some(code), "{args:?} {rel} {out:?}");
+        if code == 64 {
+            let error = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(
+                error.lines().filter(|line| line.starts_with("refused: - ")).collect::<Vec<_>>(),
+                ["refused: - A day input is a symbolic link. Replace the link with the original file and retry."],
+                "{args:?} {rel} {error}"
+            );
+            assert!(!error.contains("possible causes"));
+        }
         if args == end && code == 2 {
             assert_eq!(String::from_utf8_lossy(&out.stdout).trim(),
                 format!("error: cannot read {rel}; fix it with `careerbrew data edit {rel}` or restore it from a good backup (breaks US-59)"));

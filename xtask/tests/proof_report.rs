@@ -216,7 +216,7 @@ fn stub(root: &Path, name: &str, script: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-fn collect(root: &Path, field: Option<&str>) -> Value {
+fn collect_command(root: &Path, field: Option<&str>) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"));
     cmd.args(["proof", "collect"])
         .current_dir(root)
@@ -228,7 +228,11 @@ fn collect(root: &Path, field: Option<&str>) -> Value {
     if let Some(field) = field {
         cmd.env("PROOF_FIELD", field);
     }
-    let out = cmd.output().unwrap();
+    cmd
+}
+
+fn collect(root: &Path, field: Option<&str>) -> Value {
+    let out = collect_command(root, field).output().unwrap();
     assert!(
         out.status.success() && out.stdout.is_empty() && out.stderr.is_empty(),
         "{out:?}"
@@ -250,11 +254,11 @@ fn collect_matches_saved_metrics_and_replaces_only_todays_history() {
         );
         stub(
             root,
-            "bin/uv",
+            "scripts/native.sh",
             r#"case "$*" in
-"run --quiet python -m careerbrew metrics field --json")
+"metrics field --json")
     echo called >> field-calls
-    echo prefix
+    echo building >&2
     echo '{"since":"2025-02-02","runs":3,"action_runs":2,"runs_failed":1,"minutes_saved":12,"success_rate":66.7,"minutes_saved_by_week":{"2025-W01":12},"measured_baselines":1,"baselines":3,"machine":"omit-canary"}' ;;
 *) exit 2;;
 esac"#,
@@ -342,6 +346,47 @@ esac"#,
 }
 
 #[test]
+fn failed_native_field_collection_keeps_the_last_report() {
+    let dir = fixture();
+    let root = dir.path();
+    stub(root, "bin/uname", "echo fixture");
+    stub(root, "evals/run.sh", "exit 1");
+    stub(root, "scripts/leak-check.sh", "exit 1");
+    stub(root, "bin/uv", "exit 1");
+    fs::write(root.join(".metrics/e2e-results.json"), r#"{"results":{}}"#).unwrap();
+    let report = root.join("docs/proof/metrics.json");
+    let before = r#"{"metrics":{"field_actions_done":{"value":7}}}"#;
+    fs::write(&report, before).unwrap();
+    let valid = json!({
+        "since":"2026-12-01", "runs":1, "action_runs":1, "runs_failed":0,
+        "minutes_saved":12, "minutes_saved_by_week":{"2026-W49":12},
+        "success_rate":100, "measured_baselines":1, "baselines":3
+    });
+    let mut responses = vec![
+        "echo omit-canary; exit 1".to_owned(),
+        "echo omit-canary".to_owned(),
+        "echo '{}'".to_owned(),
+    ];
+    for key in valid.as_object().unwrap().keys() {
+        let mut partial = valid.clone();
+        partial.as_object_mut().unwrap().remove(key);
+        responses.push(format!("echo '{partial}'"));
+    }
+    for key in ["minutes_saved", "success_rate", "minutes_saved_by_week"] {
+        let mut invalid = valid.clone();
+        invalid[key] = Value::Null;
+        responses.push(format!("echo '{invalid}'"));
+    }
+    for response in responses {
+        stub(root, "scripts/native.sh", &response);
+        let out = collect_command(root, Some("1")).output().unwrap();
+        assert!(!out.status.success());
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("omit-canary"));
+        assert_eq!(fs::read_to_string(&report).unwrap(), before);
+    }
+}
+
+#[test]
 fn empty_field_and_unavailable_counts_stay_unmeasured() {
     let dir = fixture();
     let root = dir.path();
@@ -350,7 +395,7 @@ fn empty_field_and_unavailable_counts_stay_unmeasured() {
     stub(root, "scripts/leak-check.sh", "exit 1");
     stub(
         root,
-        "bin/uv",
+        "scripts/native.sh",
         r#"case "$*" in *field*) echo '{"since":null,"runs":0,"action_runs":0,"runs_failed":0,"minutes_saved":0,"success_rate":null,"minutes_saved_by_week":{},"measured_baselines":0,"baselines":3}' ;; esac"#,
     );
     fs::remove_file(root.join("docs/proof/metrics.json")).unwrap();

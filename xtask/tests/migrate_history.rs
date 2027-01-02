@@ -37,7 +37,7 @@ fn write(dir: &Path, name: &str, body: &str) {
     fs::write(path, body).unwrap();
 }
 
-const NOTE: &str = "src/careerbrew/note.txt";
+const NOTE: &str = "crates/cbcli/Cargo.toml";
 
 fn tree(dir: &Path, note: &str) {
     write(dir, "Agentfile.yaml", "name: careerbrew\n");
@@ -230,6 +230,20 @@ impl World {
         );
         assert_eq!(before, self.git(&["for-each-ref"]));
         assert_eq!(bundle, self.bundle());
+    }
+}
+
+#[test]
+fn migrate_checkouts_before_and_after_the_rust_workspace() {
+    for legacy in [true, false] {
+        let w = World::checkout(None, false, false);
+        if legacy {
+            fs::create_dir_all(w.repo.join("src/careerbrew")).unwrap();
+            w.git(&["mv", NOTE, "src/careerbrew/README.md"]);
+            w.git(&["commit", "-qm", "legacy layout"]);
+        }
+        w.run(0);
+        assert_eq!(w.rev("HEAD"), w.first);
     }
 }
 

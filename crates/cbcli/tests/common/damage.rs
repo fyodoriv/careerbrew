@@ -640,12 +640,61 @@ fn events(got: &Observed) -> Vec<String> {
     got.events.iter().map(|row| masked(row)).collect()
 }
 
+#[test]
+fn day_start_replay_keeps_a_second_error_visible() {
+    let new = "  warn  python3 missing: Only Python practice exercises need Python 3.\n";
+    let old = "  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n";
+    fn replay(text: &str) -> std::borrow::Cow<'_, str> {
+        removal_replay("day.start", text)
+    }
+    assert_eq!(replay(new), old);
+    assert_ne!(replay(&new.replace("practice", "other")), old);
+    assert_eq!(removal_replay("checkup", new), new);
+    for (row, recorded) in common::day_start_rows() {
+        assert_eq!(replay(&row), recorded);
+        assert_ne!(replay(&row.replace("warn", "fail")), recorded);
+    }
+}
+
+#[test]
+fn checkup_replay_keeps_a_second_error_visible() {
+    let (new, old) = common::checkup_architecture();
+    assert!(new.starts_with("Rust architecture "));
+    assert_eq!(old, new.replacen("Rust", "venv", 1));
+    let report = format!("<td>{new}</td>");
+    let expected = format!("<td>{old}</td>");
+    assert_eq!(removal_replay("checkup", &report), expected);
+    assert_ne!(
+        removal_replay("checkup", &report.replace("hardware", "software")),
+        expected
+    );
+    assert_eq!(removal_replay("day.start", &report), report);
+}
+
+// #2767: preserve the recording's CPU and all surrounding report text.
+fn removal_replay<'a>(command: &str, text: &'a str) -> std::borrow::Cow<'a, str> {
+    match command {
+        "day.start" if text.contains("Only Python practice exercises") => {
+            let mut text = text.to_owned();
+            for (native, recorded) in common::day_start_rows() {
+                text = text.replace(&native, recorded);
+            }
+            text.into()
+        }
+        "checkup" if text.contains("Rust architecture ") => {
+            let (native, recorded) = common::checkup_architecture();
+            text.replace(&native, &recorded).into()
+        }
+        _ => text.into(),
+    }
+}
+
 fn digest(home: &Home, text: &str) -> String {
     let text = common::before_question_hours(text);
     let text = masked(&common::before_saved_checks_line(&text))
         .replace(live(home).to_str().unwrap(), "<live>")
         .replace(common::repo().to_str().unwrap(), "<repo>");
-    careerbrew_day::sha256_hex(&text)
+    careerbrew_day::sha256_hex(&removal_replay(&home.fixture, &text))
 }
 
 fn input(home: &Home, argv: &[&str], path: &Path, damage: &Damage, seal: bool) -> String {

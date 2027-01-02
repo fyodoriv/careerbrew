@@ -157,7 +157,9 @@ fn preview(arg: &str, next: [u64; 3]) -> Result<Value, (u8, String)> {
         {
             return Err(invalid());
         }
-        if std::path::Path::new(python.lock).is_file() {
+        if std::path::Path::new(python.lock).is_file()
+            && git(&["ls-files", "--error-unmatch", "--", python.lock]).is_some()
+        {
             let lock = fs::read_to_string(python.lock).map_err(|_| invalid())?;
             if current(&python, &text, &lock).as_deref() != Some(&now) {
                 return Err(invalid());

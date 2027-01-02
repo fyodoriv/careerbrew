@@ -5,7 +5,7 @@ reading user data. Built in from the first commit, not added later.
 
 ## Logs
 
-- Gate and e2e timings: `.metrics/events.jsonl`. App events: `private/logs/events.jsonl` (writer: `src/careerbrew/events.py`). Neither is committed.
+- Gate and e2e timings: `.metrics/events.jsonl`. App events: `private/logs/events.jsonl` (writer: `crates/vault/src/events.rs`). Neither is committed.
 - Fields: `ts`, `event` (`component.action`, for example `setup.done`), `story`
   (the user story id, such as `US-01`, when the event belongs to one), `ok`,
   `seconds`, and ids or counts only.
@@ -23,10 +23,10 @@ reading user data. Built in from the first commit, not added later.
 | Event | When | Fields |
 |---|---|---|
 | `check.step` | each step of `scripts/check.sh` | `name`, `seconds`, `ok` |
-| `cli.start`, `cli.launcher` | the installed `careerbrew` launcher started a command (`cli.start`), or `scripts/install-launcher.sh` changed its mode (`cli.launcher`) (#2245); local log only | `status` (`native` or `python`: the side the launcher started). Days with native starts: `jq -r 'select(.event=="cli.start" and .status=="native").ts[:10]' private/logs/events.jsonl \| sort -u`. Switches back: `grep -c '"cli.launcher", "status": "python"' private/logs/events.jsonl`. A `native` row does not prove that no Python started: `start` and `checkup` hand a refused input to Python. A day without Python has no `cli.start` row with `python`, and no `python` line in [the hand-over log](#hand-over-count). Its days with one (dates in local time; `cli.start` is UTC): `grep -l 'python$' ~/.local/state/careerbrew/handovers/*`; the web app's hand-overs are `web.python_handoff` rows |
+| `cli.start`, `cli.launcher` | the installed `careerbrew` launcher started a command (`cli.start`), or `scripts/install-launcher.sh` changed its mode (`cli.launcher`) (#2245); local log only | `status` is `native` for current installations. Days with native starts: `jq -r 'select(.event=="cli.start" and .status=="native").ts[:10]' private/logs/events.jsonl \| sort -u`. The `python` status and `web.python_handoff` rows describe older installations. The launcher exits 1 and names `scripts/native-program.sh` if the native binary is missing. |
 | `cli.run`, `cli.error` | every command | `command`, `status` / `error` (exception class, lowercase), `via` (where it ran: `cli` a terminal, `ui` the web app's Actions, `agent` an agent's shell, read from `CLAUDECODE` or `CODEX_SANDBOX`); `cli.run` also `ms` (duration) and, for an action that replaces manual work, `saves` (its id in `time_saved.ACTIONS`; read by `careerbrew metrics time-saved` and `metrics field`) |
-| `cli.native_fallback`, `cli.native_unsupported` | The console could not launch the binary, the native command refused with exit 64, or it delegated execution to Python | `command`, `via`, fixed `reason` from [the local report](#python-hand-overs) |
-| `web.python_handoff` | The native web server wrote a request to the Python handler | `command` from the static route table and fixed `reason`. No request values. |
+| `cli.native_fallback`, `cli.native_unsupported` | Historical console events for a missing binary, refusal or Python fallback | `command`, `via`, fixed `reason` from [the local report](#python-hand-overs) |
+| `web.python_handoff` | Historical event from older servers that forwarded a request to Python | `command` from the static route table and fixed `reason`. No request values. |
 | `web.timing` | the web app shows a PM update, a standup, or a suggestion (`open`), and on Copy, Send, or Accept (`POST /api/timing`) | `saves` (`pm_update`, `standup`, `inbox`), `step` (`open`, `copy`, `send`, `accept`), `seconds` (open: the wait for the data; the others: your visible-tab time since the open, or since the last Accept); read by `careerbrew metrics time-saved` |
 | `workday.update` | `careerbrew day update` wrote a `/work` status row (US-94) | `status` (the row's status), `needs_you` (true or false), `error_class` (a failed row's class, absent on other rows; US-100), `step_kind` (`builtin` for careerbrew's own step, else `workflow`), `seconds` (the run time, sent only on the move from `running` to done, blocked, or failed), `changed` (false on an edit that keeps the status); a timeout that moves a running row sends one too; never the step name or its text |
 | `workday.verify` | `careerbrew day update <step> --status done` ran the step's `verify` command (US-100) | `ok` (true or false); never the command, its output, or the step name |
@@ -226,7 +226,7 @@ Compare the main metrics with the closest competitor in `docs/VISION.md` → Pri
 
 ## Hand-over count
 
-The native program counts, on this machine only, how often a command stayed native and how often it went to Python (#1682).
+The native program counts commands on this machine only (#1682). Older logs can include Python handovers. Current refusals do not start an interpreter.
 It writes one file per day in `~/.local/state/careerbrew/handovers/` (or under `XDG_STATE_HOME`), outside the data folder, and keeps 30 days.
 A line holds the command, the caller (`terminal`, `pipe`, `web`, `watcher`) and the side: no argument, path, text or id.
 Nothing sends it anywhere, and `CAREERBREW_EVENTS=off` stops it.
@@ -235,12 +235,7 @@ Run `target/release/careerbrew-native __handovers` for the last 7 days, most fre
 The Review view of the web app shows the same count with the 10 most frequent commands, on the Rust web server only (a home without team settings).
 `scripts/doctor.sh` prints the summary line.
 
-The count does not include these calls:
-
-- a command that `config/native-routes.txt` routes to Python,
-- a run with `CAREERBREW_NATIVE=off` or with no built binary,
-- a web view that the native web server forwards to the Python server,
-- a web program that `careerbrew open` starts from `CAREERBREW_WEB_BIN`: it is not counted as `serve`.
+The count excludes missing binaries and separate web programs started by `careerbrew open` through `CAREERBREW_WEB_BIN`.
 
 ## Health check
 
@@ -370,7 +365,8 @@ generated report. The public report never needs an account or a machine label.
 
 ## Python hand-overs
 
-Run `careerbrew metrics field --handovers` with native routing enabled.
+Run `careerbrew metrics field --handovers` to read historical hand-overs.
+The installed server no longer forwards requests to Python.
 The Rust binary reads the local event log without updating the field report
 or sending anything. It shows two tables sorted by count, then by command
 and reason. Each covers the preceding 7 or 28 days up to the current UTC
@@ -386,7 +382,7 @@ Native workday records use UTC event timestamps ending in `Z`, as the usage read
 | `handler` | The command handler declined without a more specific guard. |
 | `stream`, `delegate` | A command sharing the console streams refused, or the native process replaced itself with Python. |
 | `binary`, `legacy` | The binary could not start, or the refusal had no recognized reason. |
-| `webroute`, `webguard`, `unmapped` | Python owns the route, the native handler declined it, or the server forwarded an unknown route. |
+| `webroute`, `webguard`, `unmapped` | Python owned the route, the native handler declined it, or the server forwarded an unknown route. |
 
 The table only prints names from the compiled routing tables. For example,
 `web.post.inbox.item` groups all inbox records. Unknown forwarded routes
@@ -394,12 +390,10 @@ share `web.other`. No path parameter, query, argument or body is a label.
 Malformed rows, future timestamps and unrecognized names or reason words
 are skipped. Older CLI refusals without a reason appear under `legacy`.
 
-A hand-over counts once at dispatch, even if Python then fails.
-A native answer, a direct Python invocation, a disabled native route and
-a web request with no reachable handler do not count. Logging off leaves
-no observations. A failed hand-over log write also leaves a gap and
-does not stop dispatch. Starting the Rust CLI directly skips the console
-counter. A zero only describes the recorded window.
+Older versions counted each dispatch once, even if Python then failed.
+Native answers, direct Python calls and requests without a reachable handler
+left no hand-over record. Disabled logging or a failed log write could also
+leave gaps. A zero only describes the recorded window.
 
 ## Native checkup pages (#2463)
 

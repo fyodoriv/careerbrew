@@ -657,6 +657,7 @@ fn save<T>(
         View::Log(_) | View::Watch(..) | View::CheckWatch => Some(super::DayReader::Log),
         View::Sending(_) => Some(super::DayReader::Send),
         View::End { .. } => Some(super::DayReader::End),
+        View::Start(_) | View::CheckStart => Some(super::DayReader::Start),
         _ => None,
     };
     let cfg = match view {
@@ -779,7 +780,7 @@ fn save<T>(
         saved_events = careerbrew_feed::feed::load(root).ok()?;
         &saved_events
     };
-    let originals = careerbrew_feed::feed::originals(root).ok()?;
+    let originals = Default::default();
     let mut stored_tasks;
     let tasks = if let Some(rows) = today.task_rows.as_deref() {
         rows
@@ -821,7 +822,7 @@ fn save<T>(
         Vec::new()
     };
     let path = root.join(format!("day/log-{}.md", report_clock.day));
-    let sources = log_build::Sources {
+    let mut sources = log_build::Sources {
         day: date,
         tomorrow,
         rows: &[],
@@ -876,13 +877,22 @@ fn save<T>(
         None
     };
     let rows = results::load(root, date).ok()?;
+    sources.rows = &rows;
+    let loaded;
+    if !rows.is_empty()
+        && !log_parts::matching_notes(&log_build::work_rows(&sources).ok()?, events)
+            .ok()?
+            .is_empty()
+    {
+        if root.join("work/feed/originals.jsonl").is_symlink() {
+            return crate::steps::rust15::linked_input();
+        }
+        loaded = careerbrew_feed::feed::originals(root).ok()?;
+        sources.originals = &loaded;
+    }
     let built = match preview {
         Some(built) if rows.is_empty() => built,
-        _ => log_build::build(&log_build::Sources {
-            rows: &rows,
-            ..sources
-        })
-        .ok()?,
+        _ => log_build::build(&sources).ok()?,
     };
     let text = log_view::render(&log_build::log_day(&built));
     let work_days = cfg_days;

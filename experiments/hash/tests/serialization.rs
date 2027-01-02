@@ -45,14 +45,17 @@ fn matches(wire: &Value, case: &Value) -> bool {
 fn forty_pinned_serializations_and_ids() {
     let reference: Value = serde_json::from_str(include_str!("cases.json")).unwrap();
     // The cases were recorded from this file. After #304 they stay as pinned answers.
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-    if let Ok(source) = std::fs::read(format!("{root}/src/careerbrew/changes.py")) {
-        assert_eq!(
+    let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/careerbrew");
+    match std::fs::read(package.join("changes.py")) {
+        Ok(source) => assert_eq!(
             reference["source_sha256"],
             format!("{:x}", Sha256::digest(source))
-        );
-    } else {
-        assert!(!std::path::Path::new(&format!("{root}/pyproject.toml")).exists());
+        ),
+        Err(error) => {
+            // The December update bridge keeps a manifest without the package.
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+            assert!(!package.join("__init__.py").try_exists().unwrap());
+        }
     }
     let cases = reference["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 40);

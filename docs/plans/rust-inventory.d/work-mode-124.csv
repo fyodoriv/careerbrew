@@ -1,2 +1,1 @@
-src/careerbrew/workday/mode.py,port,rust-16,Which tracks /work runs (US-124); runtime capability
 tests/e2e/us-124-work-mode.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

@@ -1,2 +1,1 @@
-src/careerbrew/team_settings.py,port,rust-05,Per-team plugin workflow defaults merged under user settings (issue 418); runtime capability
 crates/setup/tests/team_settings.rs,keep-native,rust-00,Native plugin team settings validation controls

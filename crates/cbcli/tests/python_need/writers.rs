@@ -49,8 +49,19 @@ pub fn stop_writers(data: &Path) {
     let _ = data;
 }
 
-/// `common::restore` once nothing can write into the home any more.
+/// Copy outside the live path. A detached child can create records/work
+/// while cp is still populating its parent (#2767).
 pub fn restore(h: &Home) {
+    let live = h.home.parent().unwrap();
+    let stage = tempfile::tempdir_in(live.parent().unwrap()).unwrap();
+    let ready = stage.path().join("ready");
+    common::copy_tree(&live.with_file_name("snap"), &ready);
+    // Check for children after the copy, just before replacing this case.
     stop_writers(&h.data);
-    common::restore(h);
+    if careerbrew_vault::test_home::is_marked(&h.data) {
+        careerbrew_vault::test_home::marked(ready.join(h.data.file_name().unwrap()));
+    }
+    std::fs::rename(live, stage.path().join("previous")).unwrap();
+    std::fs::rename(ready, live).unwrap();
+    stage.close().unwrap();
 }

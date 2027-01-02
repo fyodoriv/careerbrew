@@ -7,8 +7,10 @@ mod oracle;
 mod port_home;
 #[path = "common/update_checkout.rs"]
 mod update_checkout;
+#[path = "common/update_replay.rs"]
+mod update_replay;
 use common::*;
-use oracle::{assert_same, prepare_setup};
+use oracle::prepare_setup;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
@@ -87,13 +89,13 @@ fn update_repairs_run_in_order_and_refusals_run_none() {
     let snap = agent.home.parent().unwrap().with_file_name("snap");
     std::fs::create_dir_all(agent.home.join(".claude")).unwrap();
     std::fs::create_dir_all(snap.join("home/.claude")).unwrap();
-    assert_same(&agent, UPDATE, true, "repairs with an agent");
+    update_replay::check(&agent, UPDATE, "repairs with an agent");
     let shell = home("map-update-shell", "behind", MARK);
-    assert_same(&shell, UPDATE, true, "shell-only repairs");
+    update_replay::check(&shell, UPDATE, "shell-only repairs");
     let dirty = home("map-update-refused", "conflict", MARK);
-    assert_same(&dirty, UPDATE, true, "refused checkout");
+    update_replay::check(&dirty, UPDATE, "refused checkout");
     let foreign = home("map-update-foreign", "current", "#!/bin/sh\necho other\n");
-    assert_same(&foreign, UPDATE, true, "foreign launcher");
+    update_replay::check(&foreign, UPDATE, "foreign launcher");
 }
 
 // Intentional difference from Python. Optional build failures must be visible
@@ -128,8 +130,8 @@ fn a_repair_child_can_lock_the_data_folder() {
     fake_tools(
         &mut h,
         &[(
-            "uv",
-            r#"case "$*" in *"plugin refresh")
+            "bash",
+            r#"case "$*" in "scripts/install-launcher.sh")
     "$NATIVE" plugin remove nobody-here > "$HOME/child" 2>&1 &
     child=$!
     (/bin/sleep 20; kill "$child") > /dev/null 2>&1 &
@@ -157,8 +159,8 @@ fn two_updates_do_not_run_at_once() {
     fake_tools(
         &mut h,
         &[(
-            "uv",
-            r#"[ "$1" = sync ] || exit 0
+            "bash",
+            r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
 echo sync >> "$HOME/seen"
 tries=0
 while [ ! -f "$HOME/go" ] && [ "$tries" -lt 400 ]; do /bin/sleep 0.05; tries=$((tries + 1)); done"#,
@@ -200,7 +202,7 @@ fn a_stale_step_declaration_does_not_stop_the_refresh() {
         "timezone: Etc/UTC\nwork_steps:\n- {step: /a, timeout: 0}\n",
     )
     .unwrap();
-    assert_same(&h, UPDATE, true, "stale step declaration");
+    update_replay::check(&h, UPDATE, "stale step declaration");
 }
 
 fn local_plugin_home(old_step: &str) -> Home {
@@ -318,10 +320,9 @@ fn repairs_after_plugin_refresh_use_new_terms_and_hide_overlaps() {
         &mut h,
         &[
             (
-                "uv",
-                r#"case "$*" in *"plugin refresh")
-printf 'Zorblatt\nabc def\ndef ghi\n' > "$CAREERBREW_HOME/sensitive-terms.txt"
-;; esac"#,
+                "bash",
+                r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
+printf 'Zorblatt\nabc def\ndef ghi\n' > "$CAREERBREW_HOME/sensitive-terms.txt""#,
             ),
             (
                 "agentbrew",
@@ -369,8 +370,9 @@ fn failed_repair_labels_the_checkout_before_hiding_terms() {
         &[
             ("git", &git),
             (
-                "uv",
-                r#"printf '%0182d %s\n' 0 "$HOME/canary-root/Zorblatt/tail"
+                "bash",
+                r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
+printf '%0182d %s\n' 0 "$HOME/canary-root/Zorblatt/tail"
 echo 'retry Zorblatt'
 exit 2"#,
             ),
@@ -409,13 +411,12 @@ printf '%0195d Zorblatt\n' 0
 exit 1"#,
         ),
         (
-            "uv",
-            r#"case "$*" in *"plugin refresh")
+            "bash",
+            r#"[ "$1" = scripts/install-launcher.sh ] || exit 0
 echo Zorblatt > "$CAREERBREW_HOME/sensitive-terms.txt"
 echo 'late diagnostic Zorblatt'
 printf '%0195d Zorblatt\n' 0
-exit 1
-;; esac"#,
+exit 1"#,
         ),
     ] {
         let mut h = home("map-update-late", "current", MARK);
@@ -423,7 +424,7 @@ exit 1
         fake_tools(&mut h, &[(tool, script)]);
         let mut command = std::process::Command::new(BIN);
         base(&mut command, &h);
-        let args = if tool == "uv" { UPDATE } else { &UPDATE[..3] };
+        let args = if tool == "bash" { UPDATE } else { &UPDATE[..3] };
         let out = command.args(args).output().unwrap();
         let text = String::from_utf8(out.stdout).unwrap();
         assert!(

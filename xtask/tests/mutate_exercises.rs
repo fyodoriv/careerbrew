@@ -1,24 +1,15 @@
 //! `cargo xtask mutate-exercises`: the output of the retired
 //! `scripts/mutate-exercises.py` on made-up exercises, and the AI exercise
 //! tests that refuse every nearly right answer.
-//!
-//! Recording: without `fixtures/oracle/mutate_exercises.json`, the test runs
-//! the retired script from git history and compares it with the Rust command,
-//! on the made-up and the committed exercises. It then fails and prints the
-//! script's answers, to be saved as that file.
+//! The saved answers are fixed regression cases. No live Python recorder is needed.
 
-use careerbrew_vault::canon::Canon;
-use careerbrew_xtask::mutate_exercises::{chosen, exercises, measure, mutants, Limits};
+use careerbrew_xtask::mutate_exercises::{chosen, measure, Limits};
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
 };
-
-/// The last commit that holds the script.
-const OLD: &str = "efed3fa9d59a399f5b19879e474351e0ba3ff787:scripts/mutate-exercises.py";
 
 fn checkout() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -113,147 +104,17 @@ fn native(root: &Path, args: &[&str]) -> Value {
     answer(args, &output)
 }
 
-fn uv_python() -> Command {
-    let mut command = Command::new("uv");
-    command
-        .args(["run", "--quiet", "--locked", "python"])
-        .current_dir(checkout());
-    command
-}
-
-/// Run the retired script, copied to `root`, on the exercises in `dir`.
-fn retired(root: &Path, dir: &Path, args: &[&str]) -> Value {
-    let output = uv_python()
-        .arg(root.join("scripts/mutate-exercises.py"))
-        .args(args)
-        .env("CAREERBREW_EXERCISES", dir)
-        .output()
-        .unwrap();
-    answer(args, &output)
-}
-
-fn restore_script(root: &Path) {
-    let output = Command::new("git")
-        .args(["show", OLD])
-        .current_dir(checkout())
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "the recording needs the git history that holds {OLD}"
-    );
-    write(
-        root,
-        "scripts/mutate-exercises.py",
-        &String::from_utf8(output.stdout).unwrap(),
-    );
-}
-
-/// Python compares the syntax tree of every Rust mutant of every committed
-/// exercise with the tree of the script's mutant at the same place.
-fn same_trees_as_the_script(script: &Path) {
-    let root = checkout();
-    let all = exercises(&root).unwrap();
-    let mut rust = serde_json::Map::new();
-    for (_, exercise) in &all {
-        let Canon::Map(pairs) = exercise else {
-            panic!("an exercise is not a mapping")
-        };
-        let text = |key: &str| {
-            pairs
-                .iter()
-                .find_map(|(k, v)| match (k, v) {
-                    (Canon::Str(k), Canon::Str(v)) if k == key => Some(v.clone()),
-                    _ => None,
-                })
-                .unwrap()
-        };
-        let rows = mutants(&text("solution"))
-            .unwrap()
-            .into_iter()
-            .map(|m| json!([m.line, m.change, m.code]))
-            .collect::<Vec<_>>();
-        rust.insert(text("id"), Value::Array(rows));
-    }
-    let program = r#"
-import ast, importlib.util, json, sys
-from careerbrew.tutor import exercises
-spec = importlib.util.spec_from_file_location("m", sys.argv[1])
-m = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(m)
-rust = json.load(sys.stdin)
-dump = lambda code: ast.dump(ast.parse(code))
-rows = exercises.load()
-assert len(rows) == len(rust), (len(rows), len(rust))
-for e in rows:
-    want = list(m.mutants(e["solution"]))
-    got = rust[e["id"]]
-    assert [[l, c] for l, c, _ in want] == [[l, c] for l, c, _ in got], (e["id"], [w[:2] for w in want], [g[:2] for g in got])
-    for (line, change, code), (_, _, mine) in zip(want, got):
-        assert dump(code) == dump(mine), (e["id"], line, change, code, mine)
-"#;
-    let mut child = uv_python()
-        .args(["-c", program])
-        .arg(script)
-        .env_remove("CAREERBREW_EXERCISES")
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(Value::Object(rust).to_string().as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
 #[test]
 fn prints_what_the_retired_script_printed() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     made_up(root);
-    let fixture = checkout().join("xtask/tests/fixtures/oracle/mutate_exercises.json");
-    if let Ok(saved) = fs::read_to_string(&fixture) {
-        let saved: Vec<Value> = serde_json::from_str(&saved).unwrap();
-        assert_eq!(saved.len(), RUNS.len());
-        for (args, want) in RUNS.iter().zip(saved) {
-            assert_eq!(native(root, args), want, "{args:?}");
-        }
-        return;
+    let saved: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/oracle/mutate_exercises.json")).unwrap();
+    assert_eq!(saved.len(), RUNS.len());
+    for (args, want) in RUNS.iter().zip(saved) {
+        assert_eq!(native(root, args), want, "{args:?}");
     }
-    restore_script(root);
-    let exercises_dir = root.join("knowledge/exercises");
-    let recorded = RUNS
-        .iter()
-        .map(|args| {
-            let want = retired(root, &exercises_dir, args);
-            assert_eq!(native(root, args), want, "{args:?}");
-            want
-        })
-        .collect::<Vec<_>>();
-    same_trees_as_the_script(&root.join("scripts/mutate-exercises.py"));
-    let answers = serde_json::to_string_pretty(&recorded).unwrap();
-    // Printed before the last comparison, so a difference there keeps them.
-    eprintln!("The answers on the made-up exercises:\n{answers}");
-    // The committed exercises, with the committed list of equivalents.
-    write(
-        root,
-        "scripts/mutate-exercises-equivalent.yaml",
-        &fs::read_to_string(checkout().join("scripts/mutate-exercises-equivalent.yaml")).unwrap(),
-    );
-    let committed = checkout().join("knowledge/exercises");
-    assert_eq!(native(&checkout(), &[]), retired(root, &committed, &[]));
-    panic!(
-        "Rust and the retired script agree. Save this as {}:\n{answers}",
-        fixture.display()
-    );
 }
 
 /// A solution reads its input mapping in the order of the file.
