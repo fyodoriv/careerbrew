@@ -219,8 +219,11 @@ and refresh the plugin. The open panel watches the plugin lock and installed fil
 When several accounts share a tool in `work/connectors.yaml`, check that
 entry directly. The connect command would replace every account for that tool.
 Feed warnings keep the failure and date and point to Setup when the saved
-command could replace another account. Outlook sign-in stays visible even
-when more than four sources need attention.
+command could replace another account. This includes a partial read of
+Slack thread replies. If an Outlook account was removed, pull again before
+using an old sign-in reminder. The first four warnings include Outlook
+sign-in or, if none is due, the connection that needs Setup. A plugin
+credential command waits until the first repair clears.
 
 The reminder uses the connector guide without testing credentials. Only the tool
 label and the required field name enter the Today response and its server and

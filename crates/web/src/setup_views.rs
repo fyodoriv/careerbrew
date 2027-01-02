@@ -363,10 +363,7 @@ pub(crate) fn reconcile_feed(
 ) -> BTreeSet<String> {
     let mut separate: BTreeSet<_> = unread
         .iter()
-        .filter(|row| {
-            row.repair()
-                .is_some_and(|fix| fix.starts_with("careerbrew connect "))
-        })
+        .filter(|row| row.connect_command().is_some())
         .map(|row| row.kind.clone())
         .collect();
     if separate.is_empty() {
@@ -402,18 +399,25 @@ fn reconcile_outlook(
     configured: &[Value],
     unread: &mut [careerbrew_feed::unread::Unread],
 ) {
-    if !unread.iter().any(|row| row.outlook_sign_in()) {
-        return;
-    }
-    let removed = !configured
+    if !unread
         .iter()
-        .any(|source| source["kind"] == "outlook" && source["origin"] == "user");
-    if !removed && (status != Some(false) || !single_outlook(ctx, configured)) {
+        .any(|row| row.kind == "outlook" && row.connect_command().is_some())
+    {
         return;
     }
-    // A removed connector also needs a new pull to retire the old failure.
-    for row in unread.iter_mut().filter(|row| removed || row.of == 1) {
-        row.after_outlook_sign_in();
+    let refreshed = status == Some(false) && single_outlook(ctx, configured);
+    for row in unread
+        .iter_mut()
+        .filter(|row| row.kind == "outlook" && row.connect_command().is_some())
+    {
+        // Positions in the old group cannot identify a surviving account.
+        let current = configured
+            .iter()
+            .filter(|source| source["kind"] == "outlook" && source["origin"] == row.origin)
+            .count();
+        if current < row.of || (refreshed && row.of == 1 && row.outlook_sign_in()) {
+            row.request_fresh_pull();
+        }
     }
 }
 
@@ -537,11 +541,12 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                     && row.place == *place
                     && Some(row.of) == of
             });
-            let separate = if state["ready"] == false || row.and_then(|r| r.repair()).is_some() {
-                configured.separate_step(index, &state)
-            } else {
-                None
-            };
+            let separate =
+                if state["ready"] == false || row.and_then(|r| r.connect_command()).is_some() {
+                    configured.separate_step(index, &state)
+                } else {
+                    None
+                };
             if source["kind"] == "outlook"
                 && source["auth"] == "device"
                 && (specific || state["secret_ok"] == false)
@@ -570,13 +575,13 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                         }
                     }
                     instructed = true;
-                } else if let (Some(instruction), Some(fix)) = (&separate, row.repair()) {
-                    if fix.starts_with("careerbrew connect ") {
-                        step = step.trim_end_matches(&format!(" Run: {fix}")).to_owned();
-                        if state["ready"] == true {
-                            step.push(' ');
-                            step.push_str(instruction);
-                        }
+                } else if let (Some(instruction), Some(fix)) = (&separate, row.connect_command()) {
+                    step = step
+                        .trim_end_matches(&format!(" Run: {fix}"))
+                        .replace(&format!(" Run `{fix}`."), "");
+                    if state["ready"] == true {
+                        step.push(' ');
+                        step.push_str(instruction);
                     }
                 }
                 // A part that is missing is no setup fault.

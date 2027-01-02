@@ -47,8 +47,8 @@ function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean | "feed"
   return visibleSources(sources).map(source => {
     let text = source.note ?? sourceDescription(source);
     if (text.endsWith(checkInSetup)) text = text.slice(0, -checkInSetup.length);
-    if (connectionShown && !source.name.startsWith("outlook connector")) {
-      text = text.replace(/ Run `careerbrew connect [a-z]+`\.$/, "");
+    if (connectionShown && !(source.name.startsWith("outlook connector") && text.endsWith(command))) {
+      text = text.replace(/ Run `careerbrew (?:connect [a-z]+|secret set [\w.-]+)`\./g, "");
     }
     if (source.name.startsWith("outlook connector") && text.endsWith(command)) {
       if (shown) text = text.slice(0, -command.length);
@@ -81,7 +81,7 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry,
     {failure}
     <p><strong>{error ? `Last known status: ${status}` : status}</strong>{valid.mode === "direct" && <> Direct batch coverage: {valid.healthy} of {valid.required} required sources. Adapters {valid.running ? "running" : "stopped"}.</>}</p>
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
-    {warning && valid.sources.length > 0 && <ul>{sourceNotes(valid.sources, outlookStepShown, connectionShown || showSetup)}</ul>}
+    {warning && valid.sources.length > 0 && <ul>{sourceNotes(valid.sources, outlookStepShown, connectionShown || showSetup || hasOutlookSignIn(valid))}</ul>}
     {showSetup && <p><a href="#/setup">Check the failed connection in Setup</a></p>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
     {warning && (!(connectionShown || showSetup) || valid.status !== "missing" || missingFile) && <RepairRequest status={valid.status} missingFile={missingFile} />}

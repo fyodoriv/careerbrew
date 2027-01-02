@@ -489,6 +489,9 @@ fn a_removed_outlook_account_needs_a_pull_before_another_sign_in() {
     row["of"] = json!(2);
     row["error"] = json!("ReconnectNeeded");
     home.write(STATE, &json!({"removed": row}).to_string());
+    // Opening Today may independently refresh a device token. Check
+    // the saved account before that request can create a new failure.
+    assert_eq!(setup(&home, NINE)["steps"], json!([]));
     for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
         let text = health.to_string();
         assert!(text.contains("2026-10-20 09:00 UTC"));
@@ -498,7 +501,6 @@ fn a_removed_outlook_account_needs_a_pull_before_another_sign_in() {
             .unwrap()
             .contains("careerbrew work feed pull"));
     }
-    assert_eq!(setup(&home, NINE)["steps"], json!([]));
 }
 
 /// A complete entry of the saved list, as a pull writes it.

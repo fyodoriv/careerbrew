@@ -799,12 +799,7 @@ fn name_unread(
     unread: &[Unread],
     manual: &std::collections::BTreeSet<String>,
 ) -> Option<J> {
-    let separate = |row: &Unread| {
-        manual.contains(&row.kind)
-            && row
-                .repair()
-                .is_some_and(|fix| fix.starts_with("careerbrew connect "))
-    };
+    let separate = |row: &Unread| manual.contains(&row.kind) && row.connect_command().is_some();
     if unread.is_empty() {
         return Some(health);
     }
@@ -846,8 +841,11 @@ fn name_unread(
     // The page shows the first rows, so these go first. No other row changes.
     let added = unread.iter().map(|source| {
         let mut note = source.health_note();
-        if let Some(fix) = source.repair().filter(|_| separate(source)) {
-            note = note.trim_end_matches(&format!(" Run `{fix}`.")).to_owned();
+        if let Some(fix) = source
+            .connect_command()
+            .filter(|_| manual.contains(&source.kind))
+        {
+            note = note.replace(&format!(" Run `{fix}`."), "");
             note.push(' ');
             note.push_str(if source.kind == "outlook" {
                 crate::setup_views::FEED_SIGN_IN

@@ -7,11 +7,13 @@ export const outlookCommand = " Run `careerbrew connect outlook`.";
 export const outlookSettings = " Renew the failed Outlook sign-in in your work feed settings.";
 export const warningShown = (data: FeedHealth) => data.status !== "healthy" || data.reason === "optional-gap";
 export const checkInSetup = " Check this connection in Setup.";
+const needsSetup = (source: SourceHealth) => source.note?.endsWith(checkInSetup);
 const needsOutlook = (source: SourceHealth) => source.name.startsWith("outlook connector")
   && (source.note?.endsWith(outlookCommand) || source.note?.endsWith(outlookSettings));
 
 export function visibleSources(sources: SourceHealth[]) {
-  const first = sources.findIndex(needsOutlook);
+  const outlook = sources.findIndex(needsOutlook);
+  const first = outlook < 0 ? sources.findIndex(needsSetup) : outlook;
   return first < 4 ? sources.slice(0, 4) : [sources[first], ...sources.slice(0, 3)];
 }
 
@@ -21,7 +23,7 @@ export function hasOutlookSignIn(data: FeedHealth | null): boolean {
 }
 
 export function hasSetupStep(data: FeedHealth | null): boolean {
-  return data?.version === 1 && warningShown(data) && visibleSources(data.sources).some(source => source.note?.endsWith(checkInSetup));
+  return data?.version === 1 && warningShown(data) && data.sources.some(needsSetup);
 }
 
 export function useFeedHealth() {

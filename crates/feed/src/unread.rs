@@ -205,6 +205,20 @@ impl Unread {
         self.error.as_ref().map(|(_, fix)| fix.as_str())
     }
 
+    /// A partial Slack result can carry the same sign-in instruction
+    /// inside a thread note even though the search itself succeeded.
+    pub fn connect_command(&self) -> Option<&str> {
+        if let Some(fix) = self.repair() {
+            return fix.starts_with("careerbrew connect ").then_some(fix);
+        }
+        (self.kind == "slack"
+            && self
+                .notes
+                .iter()
+                .any(|note| note.contains("Run `careerbrew connect slack`.")))
+        .then_some("careerbrew connect slack")
+    }
+
     /// Only the owner's device sign-in can supersede this saved repair.
     pub fn outlook_sign_in(&self) -> bool {
         self.origin == "user"
@@ -214,13 +228,11 @@ impl Unread {
             })
     }
 
-    /// Keep the last failure on screen until a pull succeeds. Apply this
-    /// change to the view's copy only, after an explicit sign-in recovery.
-    pub fn after_outlook_sign_in(&mut self) {
-        if self.outlook_sign_in() {
-            if let Some((_, fix)) = &mut self.error {
-                "careerbrew work feed pull".clone_into(fix);
-            }
+    /// The saved failure remains dated. Only the response copy changes
+    /// when a sign-in succeeded or the failed account may have gone away.
+    pub fn request_fresh_pull(&mut self) {
+        if let Some((_, fix)) = &mut self.error {
+            "careerbrew work feed pull".clone_into(fix);
         }
     }
 
