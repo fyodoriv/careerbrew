@@ -6,8 +6,8 @@ import { TOKEN, TRACE_IN_SANDBOX, VISUAL_INSTANT, VISUAL_NOW } from "../playwrig
 
 // Shared steps for the visual tests (US-75). Each spec is one user story: it opens the story's key screens on the
 // seeded server and compares each with its approved picture, at desktop and at phone width (the two projects).
-// A state the seed does not have is a GET answer patched in the page, never a write to the server, so the tests
-// run side by side and in any order (the same rule as web/e2e/controls.spec.ts).
+// A state the seed does not have is a GET answer patched in the page. Review saves
+// its result, so only its pictures use the second seed.
 
 export { expect };
 export const TODAY = VISUAL_NOW.slice(0, 10);
@@ -89,7 +89,13 @@ export const test = base.extend<{ visual: void }>({
 
 // Opens a view (`today`, `interviews/Datadog`) in a fresh page load, signed in, and waits until it settles.
 export async function open(page: Page, hash: string): Promise<void> {
-  await page.goto(`/#/${hash}&token=${TOKEN}`);
+  let origin = "";
+  if (hash === "review") {
+    const port = process.env.CAREERBREW_REVIEW_PORT;
+    if (!port || !/^[1-9]\d{0,4}$/.test(port)) throw new Error("missing Review fixture port");
+    origin = `http://127.0.0.1:${port}`;
+  }
+  await page.goto(`${origin}/#/${hash}&token=${TOKEN}`);
   await expect(page.locator("main h1")).toBeVisible();
   await settle(page);
 }

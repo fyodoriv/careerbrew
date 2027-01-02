@@ -25,7 +25,7 @@ expect_tests "$out" a_work_turn_keeps_new_evidence_like_python new_day_results_m
 expect_tests "$out" with_notifications_on_only_news_moves_a_version no_cached_or_live_view_reads_a_file_the_versions_skip \
   every_live_route_with_an_argument_is_a_cached_view the_shown_draft_on_disk_is_no_input_of_the_day_log
 # 2. The seeded web app: two requests per view. Every cached view answers the second from memory,
-#    and no read moved the change version. Then an idle `day watch once` moves nothing, and every
+#    and only saving Review moved the change version. Then an idle `day watch once` moves nothing, and every
 #    cached view still answers from memory. Times are printed for the record, not asserted (machine load).
 native_build || fail "careerbrew-native did not build"  # api-timing serves the release program
 timing="$(xtask_tool api-timing)"

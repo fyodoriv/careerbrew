@@ -36,7 +36,7 @@ export default defineConfig({
   // {platform} is always linux (the check above): fonts render differently on each platform (docs/web.md, "Visual tests").
   // VISUAL_SNAPSHOTS points a run at other pictures (tests/e2e/us-75-visual-stories.sh checks a picture that differs).
   snapshotPathTemplate: `${process.env.VISUAL_SNAPSHOTS ?? "{testDir}/__screenshots__"}/{testFileName}/{arg}-{projectName}-{platform}{ext}`,
-  // A visual test never writes to the server (it patches GET answers instead), so tests run side by side.
+  // Review saves a result even on GET. Its seed is separate from the read-only views.
   fullyParallel: true,
   workers: Number(process.env.VISUAL_WORKERS ?? 3),
   retries: 0,
@@ -65,10 +65,10 @@ export default defineConfig({
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
     { name: "phone", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 } },
   ],
-  webServer: {
-    command: `bash ../tests/e2e/web-seed-and-serve.sh ${PORT}`,
+  webServer: [PORT, 0].map(port => ({
+    command: `bash ../tests/e2e/web-seed-and-serve.sh ${port}`,
     // As in playwright.config.ts: ready only when this run's own server prints its address.
-    wait: { stdout: new RegExp(`careerbrew web app( \\(native\\))?: http://127\\.0\\.0\\.1:${PORT}/`) },
+    wait: { stdout: new RegExp(`careerbrew web app( \\(native\\))?: http://127\\.0\\.0\\.1:${port || "(?<careerbrew_review_port>[0-9]+)"}/`) },
     // Empty values make the seed use a fresh temporary data root and key, whatever your shell exports, and keep the
     // public study deck on: the pictures never come from (or write to) your own private/ folder.
     env: {
@@ -78,5 +78,5 @@ export default defineConfig({
     },
     reuseExistingServer: false,
     timeout: 180_000, // a hang guard: the same seed as playwright.config.ts
-  },
+  })),
 });
