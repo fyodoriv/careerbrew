@@ -308,7 +308,9 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     let steps = || get(&state, "/api/setup")["connectors"][0]["steps"].to_string();
     let note = || get(&state, "/api/feed/health")["sources"][0]["note"].to_string();
     assert_eq!(steps().matches("careerbrew connect outlook").count(), 1);
-    assert!(!note().contains("careerbrew connect outlook"));
+    assert!(steps().contains("could not be read since"));
+    // Standup uses the same note without Today's separate reminder.
+    assert!(note().contains("careerbrew connect outlook"));
     fs::write(
         root.join("work/outlook-auth.json"),
         r#"{"reconnect":false}"#,
@@ -322,4 +324,20 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         fs::read_to_string(root.join("work/feed/source-errors.json")).unwrap(),
         saved
     );
+
+    // A different device refreshed last. The root flag is clear, but
+    // the failed first connection still needs its own concrete repair.
+    fs::write(root.join("work/connectors.yaml"),
+        "connectors:\n- {kind: outlook, auth: device, token: 'env:CB_SYNTH_OUTLOOK_STATUS'}\n- {kind: outlook, auth: device, token: 'env:CB_SYNTH_SECOND_STATUS'}\n").unwrap();
+    std::env::set_var("CB_SYNTH_SECOND_STATUS", "fixture");
+    for count in [1, 2] {
+        let mut row: Value = serde_json::from_str(&saved).unwrap();
+        row["one"]["of"] = json!(count);
+        fs::write(root.join("work/feed/source-errors.json"), row.to_string()).unwrap();
+        assert!(note().contains("careerbrew connect outlook"));
+        if count == 2 {
+            assert_eq!(steps().matches("careerbrew connect outlook").count(), 1);
+            assert_eq!(get(&state, "/api/setup")["connectors"][1]["ready"], true);
+        }
+    }
 }

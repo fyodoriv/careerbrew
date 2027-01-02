@@ -16,6 +16,15 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   });
   page.on("request", req => { requests.push(new URL(req.url()).pathname); });
   await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
+  await page.route("**/api/feed/health", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (expired) {
+      data.status = "error";
+      data.sources = [{ name: "outlook connector", health: "error", note: "could not be read since 2026-10-19 16:15 UTC (ReconnectNeeded). Run `careerbrew connect outlook`." }];
+    }
+    await route.fulfill({ response, json: data });
+  });
   await page.route("**/api/today", async route => {
     const response = await route.fetch();
     const data = await response.json();
@@ -35,6 +44,7 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   const alerts = page.getByRole("complementary", { name: "Work reminders" });
   await expect(alerts).toContainText("careerbrew connect outlook");
   await expect(alerts).toContainText("monthly AI budget");
+  await expect(page.getByRole("region", { name: "Work source health" })).toContainText("could not be read since");
   await expect(alerts.locator("input, textarea")).toHaveCount(0);
   expect(requests).not.toContain("/api/setup");
   expect(requests).not.toContain("/api/actions/day.budget");
