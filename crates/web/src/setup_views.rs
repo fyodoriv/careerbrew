@@ -100,11 +100,7 @@ impl Sources {
             self.managed = self.rows.len()..self.rows.len() + items.len();
         }
         for mut row in items {
-            if !managed
-                && row["kind"] == "outlook"
-                && row["auth"] == "device"
-                && row["token"] != DEFAULT_OUTLOOK
-            {
+            if !managed && row["kind"] == "outlook" {
                 self.feed_settings = true;
             }
             row["origin"] = json!(origin);
@@ -298,7 +294,12 @@ impl OutlookStep {
     }
 }
 
-fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> {
+fn outlook_reminder(
+    ctx: &Context,
+    configured: &Sources,
+    unread: &[careerbrew_feed::unread::Unread],
+    calendar_failed: bool,
+) -> Option<OutlookStep> {
     let feed = configured
         .rows
         .iter()
@@ -307,6 +308,31 @@ fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> 
         rows: devices,
         complete,
     } = GraphDevices::read(ctx);
+    // A flag left by a removed account says nothing about the device
+    // that remains. Keep independent mailbox and calendar repairs visible.
+    if unread
+        .iter()
+        .any(|row| removed_outlook(&configured.rows, row))
+    {
+        if !complete {
+            return Some(OutlookStep::Account("connections"));
+        }
+        if calendar_failed && feed {
+            return Some(if devices.iter().any(|(kind, _)| *kind == "calendar") {
+                OutlookStep::Account("connections")
+            } else {
+                OutlookStep::Feed
+            });
+        }
+        let (kind, _) = devices.first()?;
+        return Some(OutlookStep::Account(
+            if devices.iter().all(|(other, _)| other == kind) {
+                *kind
+            } else {
+                "connections"
+            },
+        ));
+    }
     if feed && configured.feed_settings {
         return Some(if devices.is_empty() {
             OutlookStep::Feed
@@ -338,7 +364,7 @@ pub(crate) fn today_setup(ctx: &Context, errors: &[String]) -> Option<(&'static 
     let reconnect = failed || outlook_status(ctx) == Some(true);
     let configured = sources(ctx, &careerbrew_vault::checkout::root()).unwrap_or_default();
     if reconnect {
-        let step = outlook_reminder(ctx, &configured);
+        let step = outlook_reminder(ctx, &configured, &crate::views::unread_sources(ctx), failed);
         // The calendar error itself can already supply a sign-in instruction.
         if failed || step.is_some() {
             return step.map(OutlookStep::field);
@@ -393,6 +419,17 @@ pub(crate) fn reconcile_feed(
     separate
 }
 
+// Positions in a smaller group cannot identify a surviving account.
+fn removed_outlook(configured: &[Value], row: &careerbrew_feed::unread::Unread) -> bool {
+    row.kind == "outlook"
+        && row.connect_command().is_some()
+        && configured
+            .iter()
+            .filter(|source| source["kind"] == "outlook" && source["origin"] == row.origin)
+            .count()
+            < row.of
+}
+
 fn reconcile_outlook(
     ctx: &Context,
     status: Option<bool>,
@@ -410,12 +447,7 @@ fn reconcile_outlook(
         .iter_mut()
         .filter(|row| row.kind == "outlook" && row.connect_command().is_some())
     {
-        // Positions in the old group cannot identify a surviving account.
-        let current = configured
-            .iter()
-            .filter(|source| source["kind"] == "outlook" && source["origin"] == row.origin)
-            .count();
-        if current < row.of || (refreshed && row.of == 1 && row.outlook_sign_in()) {
+        if removed_outlook(configured, row) || (refreshed && row.of == 1 && row.outlook_sign_in()) {
             row.request_fresh_pull();
         }
     }
@@ -510,6 +542,9 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     };
     let mut unread = crate::views::unread_sources(ctx);
     let configured = sources(ctx, &repo)?;
+    let reminder = reconnect
+        .then(|| outlook_reminder(ctx, &configured, &unread, false))
+        .flatten();
     reconcile_outlook(ctx, outlook, &configured.rows, &mut unread);
     let slot = |source: &Value| format!("{}/{}", source["origin"], source["kind"]);
     let mut counts = BTreeMap::<String, usize>::new();
@@ -517,9 +552,6 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         *counts.entry(slot(source)).or_default() += 1;
     }
     let mut places = BTreeMap::<String, usize>::new();
-    let reminder = reconnect
-        .then(|| outlook_reminder(ctx, &configured))
-        .flatten();
     let feed_step = matches!(reminder, Some(OutlookStep::Default | OutlookStep::Feed));
     // A shared flag cannot mark an unrelated connector unready. Its own
     // saved pull or missing credential can still identify the failed row.

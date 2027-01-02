@@ -221,7 +221,10 @@ entry directly. The connect command would replace every account for that tool.
 Feed warnings keep the failure and date and point to Setup when the saved
 command could replace another account. This includes a partial read of
 Slack thread replies. If an Outlook account was removed, pull again before
-using an old sign-in reminder. The first four warnings include Outlook
+using an old sign-in reminder. Setup leaves the remaining account alone.
+A separate mailbox or calendar keeps its own reminder. Renew manual
+Outlook sources in their feed settings. The terminal command writes
+to the managed connector file. The first four warnings include Outlook
 sign-in or, if none is due, the connection that needs Setup. A plugin
 credential command waits until the first repair clears.
 
