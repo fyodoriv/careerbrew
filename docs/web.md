@@ -91,6 +91,12 @@ Keep the CLI status and the existing updater intact.
 **Anchor.** [US-30](user-stories.md#us-30-update-careerbrews-code-while-it-runs), the idle watcher check in
 [US-64](../tests/e2e/us-64-fast-views.sh) and the crowded panel check in [US-124](../web/e2e/work-panel.spec.ts).
 
+The signed-in browser page checks for a watcher failure on the usual `/api/changes` poll.
+Only a recorded reload failure adds `watch_reload_failed: true`. The error text stays on the machine.
+Today shows one warning below Work sessions in the panel. Run `careerbrew day watch status` in a terminal for the reason.
+The page keeps the warning through a network outage and clears it on the next healthy result or at sign-out.
+Watcher writes alone do not change the view version or reload a draft.
+
 ### Today refresh regression (#1032)
 
 Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
