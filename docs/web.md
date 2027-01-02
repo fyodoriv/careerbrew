@@ -100,6 +100,18 @@ Watcher writes alone do not change the view version or reload a draft.
 The [original browser check](https://github.com/fyodoriv/careerbrew/actions/runs/53265252604) found zero warnings where it expected one.
 The [same check after the change](https://github.com/fyodoriv/careerbrew/actions/runs/53266191966) kept the worker visible and the draft intact through failure and recovery.
 
+#### An unreadable watcher result (US-30)
+
+**Hypothesis.** A failed read currently looks like a successful reload. A distinct unknown result should keep a confirmed warning visible without alarming a page that has no result yet.
+
+**Measurement.** Repeat the US-30 commands above. On a disposable panel fail a reload, damage the status file for one poll, then restore it. Check the authenticated poll through a real rejected update with a draft open.
+
+**Success.** One warning across a failed reload, an unreadable result and a network outage. Zero warnings on a new page without a known failure, after sign-out or after confirmed recovery. Zero lost drafts and zero raw reasons.
+
+**Pivot.** If a single unknown result clears a confirmed failure or opens a new warning, revise how the page tracks the last readable result.
+
+**Anchor.** [US-30 review](https://github.com/fyodoriv/careerbrew/pull/3525#issuecomment-8302009721) and the existing [watcher update story](../tests/e2e/us-30-hot-reload.sh).
+
 ### Today refresh regression (#1032)
 
 Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
