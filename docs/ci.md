@@ -183,6 +183,14 @@ gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
 - It is a report. It never fails the job (`continue-on-error`, 30 minutes of its own), and pushes and pull requests never start it.
 - Each share prints `e2e: N of M story file(s) pass without Python`, in the log and in the job summary. Add the two shares.
 
+#### Attribute blocked starts after the environment is cleared (#2246)
+
+- **Hypothesis** — The practice grader clears the story variable. A per-story file descriptor can identify the caller even then, so a blocked start costs only that story.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=xtask` before and after the fix. In `story_batches`, pair a clean story with one that ignores exit 127 in a nested process. Compare serial and parallel counts. Check the real shares with the command above.
+- **Success** — Both controls report 1 of 2 and exclude only the caller. Missing, conflicting or unknown identities give 0 of 2. Require zero false credits, zero unrelated failures and an intact `.venv` after every run.
+- **Pivot** — Stop after three attempts or one false credit. Keep blocking every start in this report, including learner Python.
+- **Anchor** — [Hosted baseline](https://github.com/fyodoriv/careerbrew/actions/runs/53317554873) and the [practice decision](https://github.com/fyodoriv/careerbrew/issues/2633).
+
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.
