@@ -322,6 +322,7 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     // saved pull or missing credential can still identify the failed row.
     let specific = reconnect && has_device && single_outlook(ctx, &configured);
     let mut instructed = false;
+    let mut first_device = None;
     let mut states = Vec::new();
     for source in configured {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
@@ -362,9 +363,26 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                 }
                 state["steps"].as_array_mut()?.push(json!(step));
             }
-            states.push(json::keys_first(to_j(&state)?, STATUS_KEYS));
+            if first_device.is_none() && source["kind"] == "outlook" && source["auth"] == "device" {
+                first_device = Some(states.len());
+            }
+            states.push(state);
         }
     }
+    // Older panels render only connector steps. Give them the shared
+    // instruction once without marking a particular connection as broken.
+    if reconnect && !instructed {
+        if let Some(index) = first_device {
+            states[index]["steps"].as_array_mut()?.push(json!(
+                "One Outlook connection needs sign-in. Run `careerbrew connect outlook` in your terminal."
+            ));
+            instructed = true;
+        }
+    }
+    let states = states
+        .iter()
+        .map(|state| Some(json::keys_first(to_j(state)?, STATUS_KEYS)))
+        .collect::<Option<Vec<_>>>()?;
     let mut fields = vec![
         (
             "role",
@@ -382,7 +400,7 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         ("policy", json::keys_first(to_j(&policy)?, POLICY_KEYS)),
         ("connectors", J::List(states)),
     ];
-    if reconnect && has_device && !instructed {
+    if reconnect && !instructed {
         fields.push(("outlook_reconnect", J::Bool(true)));
     }
     if let Some(warning) = budget_warning(ctx) {

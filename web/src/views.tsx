@@ -1370,7 +1370,7 @@ export function SetupView({ budgetWarning }: BudgetStatus = {}) {
                     {c.steps.length > 0 && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
-              ) : <Empty>None connected.</Empty>}
+              ) : !d.outlook_reconnect && <Empty>None connected.</Empty>}
             </Section>
         )}
       </State>
