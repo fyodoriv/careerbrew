@@ -125,6 +125,27 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Repeat the hosted checks above with the same saved failure in Standup, Today and Setup. Include two Outlook connections with different outcomes. Require one command in each affected view, one explanation in Setup, and zero failed sources hidden by another connection. Stop at one missing command, repeated instruction or concealed error. See [device refresh](../crates/sources/src/transport.rs) and [Standup](../web/src/standup.tsx).
 
+### Last review on Today (US-11)
+
+**Hypothesis.** A change of approach is easy to miss in the Review table.
+One link from Today when the last saved review recommends a change should make it one tap away.
+A visit to Today must never run a review or create another recommendation.
+
+**Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-11-review us-35-web-app"`
+and the hosted native checks. Open a narrow desktop panel with two saved pivot results.
+Check the link count, destination and saved history before and after an update.
+Try a later review without a pivot and an unreadable last record.
+
+**Success.** Exactly one link for one or more pivot results and none for a clean review.
+Zero calls to Review before the person follows the link, zero changed history lines,
+zero metric names in the reminder and zero changes to the draft or worker list.
+
+**Pivot.** Stop after one extra review, one duplicate reminder, one stale decision after recovery
+or one exposed metric. Check how the last record is read and how Today refreshes.
+
+**Anchor.** [US-11](user-stories.md#us-11-know-when-to-pivot) and
+[the saved review](../crates/reports/src/run.rs).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
