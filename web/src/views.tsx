@@ -658,8 +658,7 @@ function usageNotice(warning?: BudgetWarning | null) {
   }
 }
 
-function WorkReminders({ today, budgetWarning = today.budget_warning }: { today: Today } & BudgetStatus) {
-  const outlook = today.outlook_reconnect === true || today.plan.calendar_errors.includes(outlookNote);
+function WorkReminders({ today, outlook, budgetWarning = today.budget_warning }: { today: Today; outlook: boolean } & BudgetStatus) {
   const budget = usageNotice(budgetWarning);
   if (!outlook && !budget) return null;
   return (
@@ -704,17 +703,18 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
   const day = useDayLog();
   // The desktop panel (US-124) folds the decisions to previews, so the workers show on its first screen.
   const panel = !!capturePanel();
+  const outlook = !!q.data && (q.data.outlook_reconnect === true || q.data.plan.calendar_errors.includes(outlookNote));
   const sourceStatus = (
     <>
       {personal && <InterviewChanges />}
-      {q.data && <WorkReminders today={q.data} budgetWarning={budgetWarning} />}
+      {q.data && <WorkReminders today={q.data} outlook={outlook} budgetWarning={budgetWarning} />}
       {watchReloadFailed && (
         <p className="callout callout-warn" role="status">
           <strong>The day watcher could not update.</strong>{" "}
           Run <code>careerbrew day watch status</code> in the terminal to see why.
         </p>
       )}
-      <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
+      <FeedHealthNotice outlookStepShown={outlook} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
     </>
   );
   return (

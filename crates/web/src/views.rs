@@ -783,24 +783,18 @@ fn configured_health(ctx: &Context) -> Option<J> {
 }
 
 /// The connector sources that the last pull could not read in full.
-pub(crate) fn unread_sources(ctx: &Context, outlook: Option<bool>) -> Vec<Unread> {
+pub(crate) fn unread_sources(ctx: &Context) -> Vec<Unread> {
     let path = ctx.root.join(careerbrew_feed::unread::FILE);
     // A missing file is an empty list; a saved `null` is a damaged one.
     let none = careerbrew_setup::value::to_canon(&serde_json::json!({}));
     let saved = ctx.store().read_json(&path, none, false).ok();
     let saved = saved.map(|saved| careerbrew_setup::value::from_canon(&saved));
-    let mut rows = careerbrew_feed::unread::entries(saved.as_ref());
-    if outlook == Some(false) {
-        for row in &mut rows {
-            row.after_outlook_sign_in();
-        }
-    }
-    rows
+    careerbrew_feed::unread::entries(saved.as_ref())
 }
 
 /// Puts each unread connector source into the health list (#3332). With none,
 /// the answer is the same as without this step.
-fn name_unread(health: J, unread: &[Unread], reconnect: bool) -> Option<J> {
+fn name_unread(health: J, unread: &[Unread]) -> Option<J> {
     if unread.is_empty() {
         return Some(health);
     }
@@ -845,15 +839,7 @@ fn name_unread(health: J, unread: &[Unread], reconnect: bool) -> Option<J> {
             ("checked_at".into(), J::Null),
             ("age_seconds".into(), J::Null),
             ("max_age_minutes".into(), J::Int(0)),
-            (
-                "note".into(),
-                J::Str(if reconnect && source.outlook_sign_in() {
-                    // Today already gives the reconnect command above the health list.
-                    "The last pull could not read Outlook. Sign in before the next pull.".into()
-                } else {
-                    source.health_note()
-                }),
-            ),
+            ("note".into(), J::Str(source.health_note())),
         ])
     });
     rows.splice(0..0, added);
@@ -863,12 +849,12 @@ fn name_unread(health: J, unread: &[Unread], reconnect: bool) -> Option<J> {
 /// `GET /api/feed/health`: the work sources, and each connector source that
 /// the last pull could not read.
 pub fn feed_health_get(ctx: &Context) -> Option<J> {
-    let outlook = crate::setup_views::outlook_status(ctx);
-    name_unread(
-        source_health(ctx)?,
-        &unread_sources(ctx, outlook),
-        outlook == Some(true),
-    )
+    let mut unread = unread_sources(ctx);
+    if unread.iter().any(Unread::outlook_sign_in) {
+        let outlook = crate::setup_views::outlook_status(ctx);
+        crate::setup_views::reconcile_outlook(ctx, outlook, None, &mut unread);
+    }
+    name_unread(source_health(ctx)?, &unread)
 }
 
 /// rust-14, `health.snapshot` with no live source

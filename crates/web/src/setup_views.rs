@@ -141,6 +141,40 @@ pub(crate) fn outlook_status(ctx: &Context) -> Option<bool> {
     work_record(ctx, "work/outlook-auth.json")?["reconnect"].as_bool()
 }
 
+/// A successful refresh clears one flag for the whole data root. With
+/// several Outlook sources we cannot tell which one just recovered.
+pub(crate) fn reconcile_outlook(
+    ctx: &Context,
+    status: Option<bool>,
+    configured: Option<&[Value]>,
+    unread: &mut [careerbrew_feed::unread::Unread],
+) {
+    if status != Some(false) || !unread.iter().any(|row| row.outlook_sign_in()) {
+        return;
+    }
+    let loaded;
+    let configured = match configured {
+        Some(rows) => rows,
+        None => {
+            let Some(rows) = sources(ctx, &careerbrew_vault::checkout::root()) else {
+                return;
+            };
+            loaded = rows;
+            &loaded
+        }
+    };
+    let mut outlook = configured.iter().filter(|cfg| cfg["kind"] == "outlook");
+    if let Some(source) = outlook.next() {
+        if outlook.next().is_some() || source["origin"] != "user" || source["auth"] != "device" {
+            return;
+        }
+    }
+    // A removed connector also needs a new pull to retire the old failure.
+    for row in unread.iter_mut().filter(|row| row.of == 1) {
+        row.after_outlook_sign_in();
+    }
+}
+
 /// Same local month, expiry and projection as day budget. Only a fixed
 /// category reaches the browser and its response cache.
 pub(crate) fn budget_warning(ctx: &Context) -> Option<&'static str> {
@@ -228,8 +262,9 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         allowed,
         missing: &missing,
     };
-    let unread = crate::views::unread_sources(ctx, outlook);
+    let mut unread = crate::views::unread_sources(ctx);
     let configured = sources(ctx, &repo)?;
+    reconcile_outlook(ctx, outlook, Some(&configured), &mut unread);
     let slot = |source: &Value| format!("{}/{}", source["origin"], source["kind"]);
     let mut counts = BTreeMap::<String, usize>::new();
     for source in &configured {
@@ -251,13 +286,16 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                     && row.place == *place
                     && Some(row.of) == of
             });
-            // Device status already gives the same command for this connector.
-            let row = row.filter(|row| {
-                !(row.outlook_sign_in()
+            if let Some((row, mut step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
+                // Keep the failure and its date. Device status already supplies the command.
+                if row.outlook_sign_in()
                     && source["auth"] == "device"
-                    && (reconnect || state["secret_ok"] == false))
-            });
-            if let Some((row, step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
+                    && (reconnect || state["secret_ok"] == false)
+                {
+                    step = step
+                        .trim_end_matches(" Run: careerbrew connect outlook")
+                        .to_owned();
+                }
                 // A part that is missing is no setup fault.
                 if row.repair().is_some() {
                     state["ready"] = json!(false);
