@@ -266,7 +266,7 @@ export function DashboardView() {
 // are done or the owner hides the list (the `first_run_checklist` setting). While it first loads it shows nothing, so a
 // user who finished it never sees it flash. It is not live: the watcher step reads `day/watch.json`, which the change
 // version skips (rows_watch_idle.rs), so the list refreshes when Dashboard opens.
-function FirstRun() {
+function FirstRun({ connectionShown = false }: { connectionShown?: boolean }) {
   const q = useData(api.checklist, []);
   const act = useAct();
   const [hidden, setHidden] = useState(false);
@@ -282,8 +282,11 @@ function FirstRun() {
           <ol className="checklist">
             {d.steps.map((s) => (
               <li key={s.id} data-step={s.id} data-done={s.done ? "yes" : "no"}>
-                <span className={`tag ${s.done ? "tag-yes" : ""}`}>{s.done ? "done" : "to do"}</span> <a href={s.view}>{s.title}</a>
-                {!s.done && <div className="muted small">{s.why}. Or run <code>{s.command}</code></div>}
+                <span className={`tag ${s.done ? "tag-yes" : ""}`}>{s.done ? "done" : "to do"}</span>{" "}
+                {connectionShown && s.id === "connect" && !s.done ? "Work connection" : <>
+                  <a href={s.view}>{s.title}</a>
+                  {!s.done && <div className="muted small">{s.why}. Or run <code>{s.command}</code></div>}
+                </>}
               </li>
             ))}
           </ol>
@@ -671,12 +674,21 @@ function OutlookStep({ source }: { source?: Today["outlook_setup"] }) {
   return <p>Reconnect Outlook. Run <code>careerbrew connect outlook</code> in your terminal.</p>;
 }
 
+const connectionSteps = {
+  email: "Add the missing email address.",
+  base_url: "Add the site address.",
+  user: "Add the missing username.",
+  token: "Connect your account.",
+};
+
 function WorkReminders({ today, outlook, budgetWarning = today.budget_warning }: { today: Today; outlook: boolean } & BudgetStatus) {
   const budget = usageNotice(budgetWarning);
-  if (!outlook && !budget) return null;
+  const connection = !outlook && today.connection_setup;
+  if (!outlook && !budget && !connection) return null;
   return (
     <aside aria-label="Work reminders" className="callout callout-warn wrap-anywhere">
       {outlook && <OutlookStep source={today.outlook_setup} />}
+      {connection && <p>{connectionSteps[connection.missing]} <a href="#/setup">Finish {connection.tool} in Setup</a></p>}
       {budget && <p>{budget} <a href="#/setup">Check usage in Setup</a></p>}
     </aside>
   );
@@ -727,7 +739,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
           Run <code>careerbrew day watch status</code> in the terminal to see why.
         </p>
       )}
-      <FeedHealthNotice outlookStepShown={q.data?.outlook_setup === "feed" ? "feed" : outlook && !q.data?.outlook_setup} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
+      <FeedHealthNotice connectionShown={!!q.data?.connection_setup} outlookStepShown={q.data?.outlook_setup === "feed" ? "feed" : outlook && !q.data?.outlook_setup} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
     </>
   );
   return (
@@ -750,7 +762,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
           )}
         </State>
       </Section>
-      <FirstRun />
+      <FirstRun connectionShown={!!q.data?.connection_setup} />
       <Disclosure id="plan" title="Plan for today" lists={["results"]}>
       {q.data?.lesson_error ? (
         <Section title="Today's lesson">

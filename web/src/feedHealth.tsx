@@ -59,7 +59,7 @@ function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean | "feed"
   });
 }
 
-export function FeedHealthNotice({ data, loading = false, error = null, onRetry, outlookStepShown = false }: { data: FeedHealth | null; outlookStepShown?: boolean | "feed"; loading?: boolean; error?: string | null; onRetry?: () => void }) {
+export function FeedHealthNotice({ data, loading = false, error = null, onRetry, outlookStepShown = false, connectionShown = false }: { data: FeedHealth | null; outlookStepShown?: boolean | "feed"; connectionShown?: boolean; loading?: boolean; error?: string | null; onRetry?: () => void }) {
   const valid = data && data.version === 1 ? data : null;
   const message = error?.startsWith("This view is not available here:") ? `${error}. Fix: check the machine role in Setup.` : error;
   const failure = message && <BlockError label="work source health" error={message.replace(".. Fix:", ". Fix:")}
@@ -79,7 +79,7 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry,
     {valid.reason === "optional-gap" && <p>An optional source needs attention.</p>}
     {warning && valid.sources.length > 0 && <ul>{sourceNotes(valid.sources, outlookStepShown)}</ul>}
     {warning && valid.sources.length > 4 && <p>{valid.sources.length - 4} more sources are included in this check.</p>}
-    {warning && <RepairRequest status={valid.status} missingFile={missingFile} />}
+    {warning && (!connectionShown || valid.status !== "missing" || missingFile) && <RepairRequest status={valid.status} missingFile={missingFile} />}
     {valid.row_review.status !== "current" && <p>Row facts {valid.row_review.status === "due" ? `were supplied ${age(valid.row_review.age_seconds)}; review is due` : "have an unknown review time"}. In your work chat, ask for a review of the saved row facts before updating them. New activity does not review them.</p>}
   </section>;
 }

@@ -671,17 +671,34 @@ pub fn status(cfg: &Value) -> Result<Value> {
     )
 }
 
+fn missing_fields(cfg: &Value, needed: &[&'static str]) -> Vec<&'static str> {
+    needed
+        .iter()
+        .copied()
+        .filter(|key| !value_is_set(field(cfg, key)))
+        .collect()
+}
+
+/// The first missing setting, without contacting a tool or looking up a
+/// credential. Both strings come from the guide, never from a saved value.
+pub fn setup_gap(cfg: &Value) -> Option<(&'static str, &'static str)> {
+    let kind = field(cfg, "kind")?.as_str()?;
+    let guide = GUIDE.iter().find(|row| row.0 == kind)?;
+    if text(field(cfg, "token")).is_empty() {
+        return Some((guide.0, "token"));
+    }
+    missing_fields(cfg, guide.3)
+        .first()
+        .map(|key| (guide.0, *key))
+}
+
 /// `connectors.status(cfg)`: the setup state of one connector, with the steps
 /// that finish it. `reconnect` is the stored Outlook flag.
 pub fn status_with(cfg: &Value, secrets: &dyn Adapter, reconnect: bool) -> Result<Value> {
     let kind = text(field(cfg, "kind"));
     let guide = GUIDE.iter().find(|row| row.0 == kind);
     let needed: &[&str] = guide.map_or(&[], |row| row.3);
-    let missing = needed
-        .iter()
-        .filter(|key| !value_is_set(field(cfg, key)))
-        .map(|key| (*key).to_owned())
-        .collect::<Vec<_>>();
+    let missing = missing_fields(cfg, needed);
     let reference = text(field(cfg, "token"));
     let backend = if reference.is_empty() {
         None
@@ -739,6 +756,25 @@ fn value_is_set(value: Option<&Value>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setup_gap_uses_the_guide_without_testing_credentials() {
+        assert_eq!(setup_gap(&json!({"kind":"unknown"})), None);
+        assert_eq!(
+            setup_gap(&json!({"kind":"slack"})),
+            Some(("slack", "token"))
+        );
+        let mut jira = json!({"kind":"jira","token":"keychain:synthetic"});
+        assert_eq!(setup_gap(&jira), Some(("jira", "base_url")));
+        jira["base_url"] = json!("https://demo.example.com");
+        assert_eq!(setup_gap(&jira), Some(("jira", "email")));
+        jira["email"] = json!("demo@example.com");
+        assert_eq!(setup_gap(&jira), None);
+        assert_eq!(
+            setup_gap(&json!({"kind":"github","token":"env:SYNTHETIC","user":""})),
+            Some(("github", "user"))
+        );
+    }
 
     #[test]
     fn item_title_is_hidden_without_changing_the_id() {

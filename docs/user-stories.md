@@ -829,18 +829,19 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a new user, **I want** one connect flow in settings, **so that** every tool works without reading docs.
 - **Acceptance criteria**:
-  - Given a half-connected tool, when I open the panel, then Today shows one next connect step and Menu > Setup lists all of them. (**Not shipped** on Today: there is no step for a half-connected tool. Getting started shows only a general **Connect a work tool** step, until a tool is added.)
+  - Given a saved connection with a required field or token reference missing, when I open the panel, then Today shows one next step and links to Menu > Setup for the full list. If Outlook needs me to sign in, that step comes first. Each repair reveals the next missing step until the reminder clears.
   - Given `careerbrew connect jira`, when a field such as the email is missing, then it asks for it (or names the flag when not in a terminal).
   - Given a token that fails `/rest/api/3/myself`, when I connect, then it says FAIL with the fix and saves nothing.
   - Given a scoped Atlassian token, when the site URL refuses it, then careerbrew finds the cloud id and saves the `api.atlassian.com` gateway as the base URL.
   - Given connectors that are not working, when I open the Setup view, then each one lists the steps that finish it.
 - **Metric**: connectors saved that fail their first collect. **Target**: 0.
 - **Skill**: `skills/careerbrew-corporate-setup`
-- **Web views**: Setup
+- **Web views**: Today, Setup
 
 | Case | Test | Log event |
 |---|---|---|
 | happy and error | `tests/e2e/us-42-connect.sh` | `cli.run` |
+| two incomplete connections and live repair | `tests/e2e/us-35-web-app.sh` | `web.api` |
 
 ## US-43: Keep my data encrypted on disk
 

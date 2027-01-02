@@ -200,6 +200,17 @@ The [panel check](../web/e2e/work-panel.spec.ts) kept the worker visible and the
 
 ### Incomplete work connections on Today (US-42)
 
+Today checks the saved configuration in the same order as **Menu → Setup**.
+An Outlook sign-in request comes first. Otherwise Today shows one missing field
+or asks you to connect an account. Follow the link to see all steps in Setup.
+Saving a change to a work connection refreshes the open panel.
+While the link is visible, the getting started list keeps its progress count
+and the work feed keeps its health warning. Both omit the generic setup request.
+
+The reminder uses the connector guide without testing credentials. Only the tool
+label and the required field name enter the Today response and its server and
+browser caches. Open Setup to check a credential that has already been saved.
+
 **Hypothesis.** A saved connection with a missing field can look complete after the
 getting started step goes away. One link to Setup should make the next repair visible.
 

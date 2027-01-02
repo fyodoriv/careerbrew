@@ -280,16 +280,29 @@ fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> 
     (feed || !devices.is_empty()).then_some(OutlookStep::Default)
 }
 
-pub(crate) fn today_outlook(ctx: &Context, errors: &[String]) -> Option<(&'static str, J)> {
+pub(crate) fn today_setup(ctx: &Context, errors: &[String]) -> Option<(&'static str, J)> {
     // A later successful refresh can clear the flag in the same plan.
     let failed = errors
         .iter()
         .any(|e| e == careerbrew_day::meetings::RECONNECT);
-    if !failed && outlook_status(ctx) != Some(true) {
-        return None;
-    }
+    let reconnect = failed || outlook_status(ctx) == Some(true);
     let configured = sources(ctx, &careerbrew_vault::checkout::root()).unwrap_or_default();
-    outlook_reminder(ctx, &configured).map(OutlookStep::field)
+    if reconnect {
+        let step = outlook_reminder(ctx, &configured);
+        // The calendar error itself can already supply a sign-in instruction.
+        if failed || step.is_some() {
+            return step.map(OutlookStep::field);
+        }
+    }
+    // Full Setup may request a credential. Today reads configuration only.
+    let (kind, missing) = configured.rows.iter().find_map(connectors::setup_gap)?;
+    Some((
+        "connection_setup",
+        json::obj(vec![
+            ("tool", json::s(crate::labels::label(kind))),
+            ("missing", json::s(missing)),
+        ]),
+    ))
 }
 
 pub(crate) fn reconcile_feed(

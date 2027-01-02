@@ -280,6 +280,8 @@ test("US-42: Today points to one missing connection step and Setup keeps the lis
     await expect(repair).toHaveCount(1);
     await expect(repair).toHaveText("Finish Jira in Setup");
     await expect(page.getByText("Add the missing email address.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Connect a work tool" })).toHaveCount(0);
+    await expect(page.getByText(/Set up my Careerbrew work feed/)).toHaveCount(0);
     configure(true, false);
     await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
     configure(true, true);
