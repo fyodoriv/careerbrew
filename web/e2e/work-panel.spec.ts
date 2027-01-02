@@ -174,6 +174,62 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
   expect(sent).toEqual([]);
 });
 
+test("US-11: Today offers one decision for the last review without running another", async ({ page }) => {
+  let history = "";
+  const saved = (status: string) => JSON.stringify({
+    at: `${NOW.slice(0, 10)}T09:00:00+00:00`,
+    values: { synthetic_private: 4, estimate_ratio: 4 },
+    status: { synthetic_private: status, estimate_ratio: status },
+  }) + "\n";
+  const original = saved("KEEP") + saved("PIVOT");
+  const server = await isolatedServer(NOW, env => {
+    mkdirSync(env.CAREERBREW_HOME, { recursive: true });
+    writeFileSync(join(env.CAREERBREW_HOME, ".plaintext"), "");
+    writeFileSync(join(env.CAREERBREW_HOME, "settings.yaml"), "timezone: Etc/UTC\n");
+    history = join(env.CAREERBREW_HOME, "review.jsonl");
+    writeFileSync(history, original);
+  });
+  try {
+    const visits: string[] = [];
+    page.on("request", req => {
+      if (new URL(req.url()).pathname === "/api/review") visits.push(req.method());
+    });
+    await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [
+      { key: worker, label: "Check release", attention: "now", host: "orca" },
+    ] } }));
+    await page.route("**/api/inbox", route => route.fulfill({ json: { inbox: [
+      { id: "ask", type: "question", kind: "question", text: "What next?", status: "open" },
+    ] } }));
+    const first = page.waitForResponse("**/api/today");
+    const poll = page.waitForResponse("**/api/changes");
+    await page.goto(`${server.origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+    expect((await poll).status()).toBe(200);
+    const response = await first;
+    expect(response.status()).toBe(200);
+    expect(await response.text()).not.toContain("synthetic_private");
+    const notice = page.getByRole("complementary", { name: "Last review" });
+    await expect(notice).toHaveCount(1);
+    await expect(notice.getByRole("link")).toHaveAttribute("href", "#/review");
+    expect(readFileSync(history, "utf8")).toBe(original);
+    const questions = page.locator("details.decision").filter({ hasText: "Questions for you" });
+    await questions.locator("summary").first().click();
+    const draft = questions.getByRole("textbox", { name: /Answer: What next/ });
+    await draft.fill("An unsent draft");
+    writeFileSync(history, original + '"invalid record"\n');
+    await expect(notice).toContainText("could not be read");
+    await expect(notice.getByRole("link")).toHaveCount(0);
+    const recovered = original + saved("KEEP");
+    writeFileSync(history, recovered);
+    await expect(notice).toHaveCount(0);
+    await expect(draft).toHaveValue("An unsent draft");
+    await expect(page.getByRole("button", { name: "Check release" })).toHaveCount(1);
+    expect(readFileSync(history, "utf8")).toBe(recovered);
+    expect(visits).toEqual([]);
+  } finally {
+    await server.stop();
+  }
+});
+
 test("US-31: prep confirmation removes only the reviewed interview from Today", async ({ page }) => {
   const seed = process.env.CAREERBREW_WEB_SEED_BIN;
   const cli = join(seed ? dirname(seed) : fileURLToPath(new URL("../../target/debug", import.meta.url)), "careerbrew-native");

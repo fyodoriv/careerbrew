@@ -30,6 +30,7 @@ export type BudgetWarning = "near" | "projected" | "reached";
 interface OutlookReminder { outlook_reconnect?: boolean; outlook_setup?: "feed" | "mail" | "calendar" | "connections" }
 export interface Today extends OutlookReminder {
   connection_setup?: { tool: string; missing: "email" | "base_url" | "user" | "token" };
+  review_notice?: "pivot" | "unreadable";
   budget_warning?: BudgetWarning; plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson_error?: string; lesson?: { kind: string; title: string; why: string };
 }
 export interface FeedAsk { kind_label?: string; source_label?: string; id: string; source: string; kind: string; at: string; title: string; url: string; waiting_minutes: number; work_minutes: number; overdue: boolean }

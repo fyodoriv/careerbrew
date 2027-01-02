@@ -1,7 +1,7 @@
 //! The `/api/changes` version: `server.files_version(CHANGE_DIRS)`.
 //!
 //! A hash of file names, inodes, sizes and mtimes (never content) under the
-//! watched folders and the root goals, settings, plugin lock and mail files.
+//! watched folders and root goals, settings, mail, plugin lock and review files.
 
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
@@ -17,6 +17,7 @@ pub const CHANGE_DIRS: &[&str] = &[
     "goals.yaml",
     "settings.yaml",
     "mail.yaml",
+    "review.jsonl",
 ];
 
 /// Locks, the server's own state and the watcher's bookkeeping: no view input.
@@ -100,6 +101,12 @@ fn scan(base: &Path, prefix: &str, rows: &mut Vec<String>, skip_logs: bool) {
         let Ok(kind) = entry.file_type() else {
             continue;
         };
+        // Review history must be a regular file. A link to the original
+        // file and a dangling link must both invalidate a cached decision.
+        if prefix.is_empty() && name == "review.jsonl" && !kind.is_file() {
+            rows.push("invalid:review.jsonl\n".to_owned());
+            continue;
+        }
         // The reminder reader refuses links, even to the same inode.
         if kind.is_symlink()
             && matches!(
@@ -126,11 +133,15 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
     let mut rows = Vec::new();
     for dir in dirs {
         let base = root.join(dir);
-        if matches!(*dir, "mail.yaml" | "plugins.lock.json" | "plugins") && base.is_symlink() {
+        if matches!(
+            *dir,
+            "mail.yaml" | "review.jsonl" | "plugins.lock.json" | "plugins"
+        ) && base.is_symlink()
+        {
             rows.push(format!("linked:{dir}\n"));
         } else if matches!(
             *dir,
-            "goals.yaml" | "settings.yaml" | "mail.yaml" | "plugins.lock.json"
+            "goals.yaml" | "settings.yaml" | "mail.yaml" | "review.jsonl" | "plugins.lock.json"
         ) {
             row(&base, dir, "", &mut rows);
         } else if base.is_dir() {
