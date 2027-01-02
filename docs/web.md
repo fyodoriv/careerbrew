@@ -262,6 +262,13 @@ Repeat with only a manual token in `work/sources.yaml` and a Jira gap.
 Expect a single Outlook feed instruction until a successful pull, then
 the Jira step. A default connect would write the wrong file. Stop on one
 incorrect destination.
+Repeat the removal with a plugin device whose expired Keychain sign-in
+saved a credential command. The command differs from a managed sign-in
+but the failed group still shrank. In the hosted `feed_source_errors`
+suite check both values of the shared flag. Require a ready survivor,
+one dated pull instruction in each health view, zero retired credential
+or reconnect commands and an unchanged saved record. Stop on one
+mismatch. See the [feed repair writer](../crates/feed/src/unread.rs).
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.

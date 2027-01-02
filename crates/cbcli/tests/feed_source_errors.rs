@@ -570,6 +570,45 @@ fn an_old_shared_flag_does_not_reconnect_the_surviving_outlook_account() {
 }
 
 #[test]
+fn removing_a_plugin_outlook_device_retires_its_credential_command() {
+    let home = outlook_home(SURVIVOR);
+    let mut row = saved_entry("outlook");
+    row["origin"] = json!("plugin:sample");
+    row["error"] = json!("ReconnectNeeded");
+    row["fix"] = json!("careerbrew secret set sample.outlook");
+    let saved = json!({"removed": row}).to_string();
+    home.write(STATE, &saved);
+    for reconnect in [false, true] {
+        home.write(
+            "work/outlook-auth.json",
+            &json!({"reconnect": reconnect}).to_string(),
+        );
+        for path in ["/api/setup", "/api/feed/health", "/api/today"] {
+            let data = answer(&home, NINE, path);
+            let text = data.to_string();
+            assert!(
+                !text.contains("careerbrew connect outlook"),
+                "{path} {reconnect}"
+            );
+            assert!(
+                !text.contains("careerbrew secret set"),
+                "{path} {reconnect}"
+            );
+            assert!(data.get("outlook_reconnect").is_none() && data.get("outlook_setup").is_none());
+            if path == "/api/setup" {
+                assert_eq!(data["connectors"][0]["ready"], true);
+            } else {
+                let health = data.get("feed_health").unwrap_or(&data);
+                let note = health["sources"][0]["note"].as_str().unwrap();
+                assert!(note.contains("2026-10-20 09:00 UTC"));
+                assert_eq!(note.matches("careerbrew work feed pull").count(), 1);
+            }
+        }
+        assert_eq!(home.read(STATE), saved);
+    }
+}
+
+#[test]
 fn a_manual_outlook_source_is_renewed_in_its_own_file() {
     let home = outlook_home("{kind: jira}");
     home.write(
