@@ -92,7 +92,7 @@ export function track(links: Map<string, Link>, link: Link) {
   const next = { ...link, target: targetId(host, link.target) };
   const old = links.get(id);
   const alternate = alternateChatId(next);
-  let neighbour: Link | undefined;
+  const changes = new Map<string, Link>();
   if (alternate) {
     // Update the first registration, or use the free spelling if this ID
     // already belongs to an independent project or another app.
@@ -109,27 +109,32 @@ export function track(links: Map<string, Link>, link: Link) {
     const free = old && alternateChatId(old);
     if (old && free) {
       if (old.exactOnly || links.has(free)) throw new Error("Use a separate worker ID.");
-      neighbour = { ...old, id:free, exactOnly:true };
+      changes.set(free, { ...old, id:free, exactOnly:true });
+      for (const child of links.values()) {
+        if (child.parent === id) changes.set(child.id, { ...child, parent:free });
+      }
     } else {
       const peer = orcaPeer(links, id);
-      if (peer) neighbour = { ...peer, exactOnly:true };
+      if (peer) changes.set(peer.id, { ...peer, exactOnly:true });
     }
   }
 
   // Check the proposed chain before publishing either key. A moved worker
   // can be the new worker's parent.
+  changes.set(next.id, next);
   const proposed = new Map(links);
-  if (neighbour) proposed.set(neighbour.id, neighbour);
-  proposed.set(next.id, next);
+  for (const [key, value] of changes) proposed.set(key, value);
+  // Save the known parent's key, even if the child used its other spelling.
+  // A child arriving first keeps its requested ID until the parent appears.
+  if (parent) next.parent = registeredId(proposed, parent);
   const seen = new Set([next.id]);
-  for (let p = parent; p;) {
+  for (let p = next.parent; p;) {
     const key = registeredId(proposed, p);
     if (seen.has(key)) throw new Error("Circular worker relationship.");
     seen.add(key);
     p = proposed.get(key)?.parent;
   }
-  if (neighbour) links.set(neighbour.id, neighbour);
-  links.set(next.id, next);
+  for (const [key, value] of changes) links.set(key, value);
 }
 
 function attention(state: string, fallback: Activity): Activity {
