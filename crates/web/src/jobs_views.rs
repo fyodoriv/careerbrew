@@ -71,26 +71,38 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
     }
 }
 
-/// The personal Today reminder needs just the marked names. Reading the
-/// catalog here would open every prep file and omit unsourced companies.
-pub(crate) fn changed_interviews(ctx: &Context) -> Option<J> {
+/// Resolve marks without opening any company's prep history. The detail
+/// resolver prefers IDs, so a changed display name must link by the right ID.
+pub(crate) fn changed_interviews(ctx: &Context, dist: &Path) -> Option<J> {
     use careerbrew_vault::atomic::StoreError;
+
     let prep = ctx.root.join("prep");
     let empty = || json::obj(vec![("changed", J::List(Vec::new()))]);
-    match std::fs::symlink_metadata(&prep) {
+    let dir = match std::fs::symlink_metadata(&prep) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Some(empty()),
-        Ok(info) if info.is_dir() => {}
-        _ => return None,
+        Ok(_) => prep.canonicalize().ok()?,
+        Err(_) => return None,
+    };
+    if !dir.starts_with(ctx.root.canonicalize().ok()?) || !dir.is_dir() {
+        return None;
     }
     let raw = match ctx
         .store()
-        .read_text_nofollow(&prep.join("stale.json"), false)
+        .read_text_nofollow(&dir.join("stale.json"), false)
     {
         Ok(text) => text,
         Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => return Some(empty()),
         Err(_) => return None,
     };
     let marks: std::collections::BTreeMap<String, Value> = serde_json::from_str(&raw).ok()?;
+    if marks.is_empty() {
+        return Some(empty());
+    }
+    let companies = Know {
+        ctx,
+        knowledge: repo(dist)?.join("knowledge"),
+    }
+    .companies()?;
     let mut changed = Vec::new();
     for (key, mark) in marks {
         // Older marks have only the folded key and the reason.
@@ -99,7 +111,7 @@ pub(crate) fn changed_interviews(ctx: &Context) -> Option<J> {
             Some(value) => value.as_str()?,
             None => key.as_str(),
         };
-        if matches!(name, "" | "." | "..")
+        if name.is_empty()
             || name.trim_matches(is_space) != name
             || casefold(name) != key
             || ["reason", "at"]
@@ -108,9 +120,40 @@ pub(crate) fn changed_interviews(ctx: &Context) -> Option<J> {
         {
             return None;
         }
-        changed.push(json::s(name));
+        let (label, target) = reminder_target(&companies, &key, name)?;
+        if matches!(target, "" | "." | "..") || target.trim_matches(is_space) != target {
+            return None;
+        }
+        changed.push(json::obj(vec![
+            ("name", json::s(label)),
+            ("target", json::s(target)),
+        ]));
     }
     Some(json::obj(vec![("changed", J::List(changed))]))
+}
+
+fn reminder_target<'a>(
+    companies: &'a [(String, Pairs)],
+    key: &str,
+    name: &'a str,
+) -> Option<(&'a str, &'a str)> {
+    let mut exact = companies.iter().filter_map(|(id, company)| {
+        let label = match get(company, "name") {
+            Some(Canon::Str(label)) => label,
+            None => id,
+            _ => return None,
+        };
+        (casefold(label) == key).then_some((label.as_str(), id.as_str()))
+    });
+    match (exact.next(), exact.next()) {
+        (Some(link), None) => Some(link),
+        // A company without a saved loop uses the shared interview detail.
+        // An ambiguous name or an alias of another company is unsafe to link.
+        (None, None) if matches!(find_company(companies, name)?, CompanyMatch::Missing) => {
+            Some((name, name))
+        }
+        _ => None,
+    }
 }
 
 /// `GET /api/jobs/search`; None forwards.

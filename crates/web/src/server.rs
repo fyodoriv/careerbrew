@@ -1452,14 +1452,17 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                         Some(self.native_get(&path, Some(req)).expect("native GET route"))
                     }
                     Some(Ported(_)) if req.target == INTERVIEW_CHANGES => {
-                        let Some(names) = crate::jobs_views::changed_interviews(&self.ctx) else {
+                        let Some(links) =
+                            crate::jobs_views::changed_interviews(&self.ctx, &self.dist)
+                        else {
+                            self.api_error(t0, "interviews", "ValueError");
                             return Outcome::Answer(send_json(
                                 500,
                                 &json::error("Cannot read interview changes."),
                                 &[],
                             ));
                         };
-                        Some(names)
+                        Some(links)
                     }
                     Some(Ported(step)) => {
                         if let Some(view) = crate::response_cache::View::from_path(&path) {

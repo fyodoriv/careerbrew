@@ -182,8 +182,8 @@ test("US-31: prep confirmation removes only the reviewed interview from Today", 
     writeFileSync(join(root, ".plaintext"), "");
     writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
     writeFileSync(join(root, "prep/stale.json"), JSON.stringify({
-      "meadow labs": { company: "Meadow Labs", reason: "New technical round", at: "2026-11-01" },
-      "summit & field": { company: "Summit & Field", reason: "New first round", at: "2026-11-02" },
+      "meadow labs": { company: "Meadow Labs", reason: "New technical round", at: NOW.slice(0, 10) },
+      "summit & field": { company: "Summit & Field", reason: "New first round", at: NOW.slice(0, 10) },
     }));
     confirm = company => {
       execFileSync(cli, ["prep", "check", company, "--yes", "company:changed", "--json"], { env, stdio: "pipe" });

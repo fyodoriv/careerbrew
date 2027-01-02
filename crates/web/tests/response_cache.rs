@@ -260,7 +260,7 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     }
 }
 
-// The reminder reads only marks, even when the full catalog is unavailable.
+// The reminder returns current links without caching the catalog or the prep history.
 fn changed_interviews(state: &State, data: &Path) {
     let path = "/api/interviews?changed=1";
     let read = || ask(state, "GET", path);
@@ -278,14 +278,17 @@ fn changed_interviews(state: &State, data: &Path) {
     fs::write(&marks, r#"{"summit":{"company":"Summit","reason":"private"},"meadow labs":{"company":"Meadow Labs","at":"2026-11-01"}}"#).unwrap();
     assert_eq!(
         names(),
-        serde_json::json!({"changed": ["Meadow Labs", "Summit"]})
+        serde_json::json!({"changed": [{"name":"Meadow Labs","target":"Meadow Labs"}, {"name":"Summit","target":"Summit"}]})
     );
     let (status, _, catalog) = ask(state, "GET", "/api/interviews");
     assert_eq!(status, 200);
     let catalog: serde_json::Value = serde_json::from_str(&catalog).unwrap();
     assert!(catalog.get("changed").is_none());
     fs::write(&marks, r#"{"old name":{"reason":"changed"}}"#).unwrap();
-    assert_eq!(names(), serde_json::json!({"changed": ["old name"]}));
+    assert_eq!(
+        names(),
+        serde_json::json!({"changed": [{"name":"old name","target":"old name"}]})
+    );
     for damaged in [
         "{",
         r#"{"meadow":{"reason":{}}}"#,
