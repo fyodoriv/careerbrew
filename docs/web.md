@@ -324,6 +324,14 @@ The generated `day.start` repair form has a real-effect test in `web/e2e/mcp-rep
 
 The PM draft reload story waits for the matching save response and a fresh Day log before checking the saved text. Its controlled delay proves the reload does not outrun that test save; it does not promise that arbitrary navigation waits for a save.
 
+**Today filter stability (US-72).** Signing in opens Today and can read the seeded inbox before a filter test supplies its rows. Clicking the current tab can keep that first answer.
+
+- **Hypothesis.** Supplying the 14 suggestions before sign-in should make the filter independent of the first request's timing.
+- **Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites=us-72-every-control` and the full pull request gate. Check the [project filter case](../web/e2e/inbox.spec.ts) in both.
+- **Success.** Both runs show all four options with counts 14, 6, 5 and 3. Zero timeouts and no retries or longer waits.
+- **Pivot.** On one miss, capture which inbox response arrived first and check the view cache before changing any assertion.
+- **Anchor.** The [sign-in route](../web/src/api.ts) opens Today by default.
+
 The gate runs the functional Playwright suite in the two US-72 stories.
 `tests/e2e/us-72-every-control.sh` and `tests/e2e/us-72-more-controls.sh`
 use Playwright's two file-level shards. Each story has its own seeded server,
