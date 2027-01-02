@@ -580,7 +580,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Jobs
 - **As** an employee, **I want** to hear when a company's hiring or promotion process changes, **so that** my prep and case follow the new rules.
 - **Acceptance criteria**:
-  - Given a changed interview process, when I open Today on a personal machine, then one reminder links to that company in Jobs → Interviews. The detail shows what changed and when.
+  - Given a changed interview process, when I open the Today panel on a personal machine, then one reminder links to that company in Jobs → Interviews. The detail shows what changed and when.
   - Given several changed companies, when I expand the reminder, then I see one link per company and keep my unsent answer. When the machine role is unknown or corporate, Today makes no interview request.
   - Given an updated ladder, when `careerbrew changes` runs (or the watcher's hourly check), then the change is recorded, the promotion case is re-assessed, and today's plan is rebuilt.
   - Given a changed company loop or source page, when changes run, then the job strategy is rebuilt and that company's prep is marked stale.
