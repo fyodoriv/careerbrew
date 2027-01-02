@@ -169,13 +169,30 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     assert_eq!(poll(), failed);
     let mut unknown = healthy.clone();
     unknown["watch_reload_failed"] = serde_json::Value::Null;
-    for state in ["{", "[]", r#"{"version":"bad"}"#, r#"{"reload_error":[]}"#] {
+    for state in [
+        "{",
+        "[]",
+        r#"{"version":"bad"}"#,
+        r#"{"reload_error":[]}"#,
+        r#"{"state":"paused","reloads":[],"reload_error":null}"#,
+        r#"{"reloads":-1}"#,
+        r#"{"pid":"unknown"}"#,
+        r#"{"state":"broken"}"#,
+        r#"{"last_cycle":[]}"#,
+        r#"{"last_cycle":{"at":"bad"}}"#,
+        r#"{"last_cycle":{"cpu_ms":[]}}"#,
+    ] {
         fs::write(&watch, state).unwrap();
-        assert_eq!(poll(), unknown);
+        assert_eq!(poll(), unknown, "{state}");
     }
-    for state in [r#"{"reload_error":null}"#, r#"{"reloads":2}"#] {
+    for state in [
+        r#"{"reload_error":null}"#,
+        r#"{"reloads":2}"#,
+        r#"{"state":"paused","version":1}"#,
+        r#"{"state":"off","pid":null,"last_cycle":null}"#,
+    ] {
         fs::write(&watch, state).unwrap();
-        assert_eq!(poll(), healthy);
+        assert_eq!(poll(), healthy, "{state}");
     }
     fs::remove_file(watch).unwrap();
     assert_eq!(poll(), unknown);
