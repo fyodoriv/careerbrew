@@ -338,10 +338,16 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
             )
             .unwrap();
         };
+        let prior = get(&state, "/api/changes")["version"].clone();
         graph("CB_SYNTH_SECOND_STATUS");
+        let changed = get(&state, "/api/changes")["version"].clone();
+        assert_ne!(prior, changed, "{file}");
+        assert_eq!(get(&state, "/api/changes")["version"], changed);
         assert!(note().contains("careerbrew connect outlook"), "{file}");
         assert!(steps().contains("careerbrew connect outlook"), "{file}");
         graph("CB_SYNTH_OUTLOOK_STATUS");
+        assert_ne!(get(&state, "/api/changes")["version"], changed);
+        assert!(steps().contains("careerbrew work feed pull"), "{file}");
         assert!(note().contains("careerbrew work feed pull"), "{file}");
         fs::write(root.join(file), format!("{key}: []\n")).unwrap();
     }
@@ -386,13 +392,36 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     }
     fs::write(root.join("work/feed/source-errors.json"), "{}").unwrap();
     let setup = get(&state, "/api/setup");
-    assert_eq!(setup["outlook_reconnect"], true);
+    // A previously opened Setup only knows about the connector steps.
+    assert!(setup.get("outlook_reconnect").is_none());
     assert!(setup["connectors"]
         .as_array()
         .unwrap()
         .iter()
         .all(|c| c["ready"] == true));
-    assert!(!setup["connectors"]
-        .to_string()
-        .contains("careerbrew connect outlook"));
+    assert_eq!(
+        setup["connectors"]
+            .to_string()
+            .matches("careerbrew connect outlook")
+            .count(),
+        1
+    );
+
+    fs::write(root.join("work/connectors.yaml"), "connectors: []\n").unwrap();
+    for (file, key) in [
+        ("day/calendars.yaml", "calendars"),
+        ("mail.yaml", "accounts"),
+    ] {
+        fs::write(
+            root.join(file),
+            format!(
+                "{key}:\n- {{kind: graph, auth: device, token: 'env:CB_SYNTH_SECOND_STATUS'}}\n"
+            ),
+        )
+        .unwrap();
+        let setup = get(&state, "/api/setup");
+        assert_eq!(setup["outlook_reconnect"], true);
+        assert_eq!(setup["connectors"], json!([]));
+        fs::write(root.join(file), format!("{key}: []\n")).unwrap();
+    }
 }

@@ -201,3 +201,17 @@ it("855-4 a failed refresh labels the last answer, names the refresh error, and 
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(region).toHaveTextContent("need a fresh pull");
 });
+
+it("keeps both failed Outlook feeds and shows one repair across the view", () => {
+  const sources = ["outlook connector", "outlook connector 2"].map((name, index) => ({
+    ...current.sources[0], name, health: "error" as const,
+    note: "could not be read since day " + (index + 1) + ". Run `careerbrew connect outlook`.",
+  }));
+  const data: FeedHealth = { ...current, status: "error", reason: "connector-gap", sources };
+  const { rerender } = render(<FeedHealthNotice data={data} />);
+  expect(screen.getAllByText(/could not be read since/)).toHaveLength(2);
+  expect(screen.getAllByText(/careerbrew connect outlook/)).toHaveLength(1);
+  rerender(<FeedHealthNotice data={data} outlookStepShown />);
+  expect(screen.getAllByText(/could not be read since/)).toHaveLength(2);
+  expect(screen.queryByText(/careerbrew connect outlook/)).toBeNull();
+});
