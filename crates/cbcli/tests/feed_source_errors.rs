@@ -713,6 +713,13 @@ fn a_removed_workspace_leaves_no_fault_on_the_next_one() {
     home.write("work/connectors.yaml", &format!("connectors:\n{OTHER}"));
     let row = setup(&home, NINE);
     assert_eq!((&row["ready"], &row["steps"]), (&json!(true), &json!([])));
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let note = health["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("2026-10-20 09:00 UTC"));
+        assert_eq!(note.matches("careerbrew work feed pull").count(), 1);
+        assert!(!note.contains("Setup"));
+        assert!(!health.to_string().contains("careerbrew connect slack"));
+    }
 
     slack.signed_out();
     slack.run(&home, TEN, &["work", "feed", "pull"]);

@@ -406,6 +406,10 @@ test("US-42: a failed second account keeps its date and one safe repair", async 
 test("US-42: Outlook feed sign-in takes priority over a missing field", async ({ page }) => {
   let expired = true;
   let missing = true;
+  let credential = true;
+  await page.route(/\/api\/feed\/asks(\?|$)/, route => route.fulfill({ json: {
+    asks: [], total: 0, limit: 200, events: 0, overdue_hours: 24,
+  } }));
   await page.route("**/api/feed/health", async route => {
     const response = await route.fetch();
     const data = await response.json();
@@ -415,9 +419,13 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
         ...Array.from({ length: 4 }, (_, i) => ({ name: `Source ${i}`, health: "error" })),
         { name: "outlook connector", health: "error", note: "Sign in. Run `careerbrew connect outlook`." },
       ];
-    } else {
+    } else if (credential) {
       data.status = "error";
       data.sources = [{ name: "slack connector (plugin:sample)", health: "error", note: "Failed since 09:00 UTC. Run `careerbrew secret set synthetic.slack`." }];
+    } else {
+      data.status = "healthy";
+      data.reason = null;
+      data.sources = [];
     }
     await route.fulfill({ response, json: data });
   });
@@ -443,6 +451,12 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
     missing = false;
     await page.reload();
     await expect(warning).toContainText("careerbrew secret set synthetic.slack");
+    const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
+    await expect(asks).toContainText("No work feed yet");
+    await expect(asks).not.toContainText("careerbrew connect slack");
+    credential = false;
+    await page.reload();
+    await expect(asks).toContainText("careerbrew connect slack");
   } finally {
     await finishVisit(page);
   }

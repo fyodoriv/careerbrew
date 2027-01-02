@@ -271,6 +271,14 @@ suite check both values of the shared flag. Require a ready survivor,
 one dated pull instruction in each health view, zero retired credential
 or reconnect commands and an unchanged saved record. Stop on one
 mismatch. See the [feed repair writer](../crates/feed/src/unread.rs).
+In the same two suites, remove a failed Slack workspace before a
+new pull and clear the last missing field while a plugin token is
+expired. A smaller group makes Setup lose the old row. An empty feed
+can suggest connecting again while another repair is in view.
+Require one dated pull instruction and zero empty Setup links after
+removal. With no events, show one plugin repair and zero generic Slack
+commands. Restore the generic help once the warning clears. Stop on
+one missing or competing instruction.
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.
