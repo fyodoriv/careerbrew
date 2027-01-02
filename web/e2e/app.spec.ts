@@ -40,8 +40,6 @@ const views = [
   { name: "Setup", heading: "This machine", text: /Day watcher/ },
 ];
 
-const corporateCase = "corporate machine: the Job search group never shows and its endpoints are never called (issue #65)";
-
 test.beforeEach(async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && !TRACE_IN_SANDBOX.test(m.text()) && errors.push(m.text()));
@@ -51,7 +49,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   (page as unknown as { __errors: string[] }).__errors = errors;
   await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`));
   // The corporate case installs its role and request guard before the first navigation.
-  if (testInfo.title !== corporateCase) await page.goto(`/#token=${TOKEN}`);
+  if (!testInfo.tags.includes("@corporate-start")) await page.goto(`/#token=${TOKEN}`);
 });
 
 test.afterEach(async ({ page }) => {
@@ -213,7 +211,7 @@ test("Library: pages are grouped, filterable, and open", async ({ page }) => {
   await expect(page.locator(".reader .page")).toContainText("Start with requirements");
 });
 
-test(corporateCase, async ({ page }) => {
+test("corporate machine: the Job search group never shows and its endpoints are never called (issue #65)", { tag: "@corporate-start" }, async ({ page }) => {
   // The seeded server is personal. The page plays a corporate machine: /api/overview says so (held open to
   // check the sidebar while the role loads), and job-hunt endpoints answer 403 like the real server does.
   let release = () => {};
