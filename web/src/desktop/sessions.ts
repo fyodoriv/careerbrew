@@ -10,6 +10,9 @@ export type Link = {
   // This flag lives with the Orca link, including across daemon handovers.
   exactOnly?: true;
   parent?: string;
+  // The spelling used before resolving or moving this child's parent.
+  // Carry it with the link until the child detaches or changes parents.
+  parentAlias?: string;
   label: string;
   attention: Activity;
 };
@@ -95,7 +98,7 @@ export function track(links: Map<string, Link>, link: Link) {
   const changes = new Map<string, Link>();
   function moveChildren(from: string, to: string) {
     for (const child of links.values()) {
-      if (child.parent === from) changes.set(child.id, { ...child, parent:to });
+      if (child.parent === from) changes.set(child.id, { ...child, parent:to, parentAlias:from });
     }
   }
   if (alternate) {
@@ -130,9 +133,19 @@ export function track(links: Map<string, Link>, link: Link) {
   changes.set(next.id, next);
   const proposed = new Map(links);
   for (const [key, value] of changes) proposed.set(key, value);
-  // Save the known parent's key, even if the child used its other spelling.
-  // A child arriving first keeps its requested ID until the parent appears.
-  if (parent) next.parent = registeredId(proposed, parent);
+  // A status refresh may repeat the original spelling after a collision.
+  // Only the same worker can carry its previous binding across a refresh.
+  if (parent) {
+    const prior = links.get(next.id);
+    if (prior?.host === host && prior.target === next.target && prior.parent &&
+        (parent === prior.parent || parent === prior.parentAlias)) {
+      next.parent = prior.parent;
+      next.parentAlias = prior.parentAlias;
+    } else {
+      next.parent = registeredId(proposed, parent);
+      if (next.parent !== parent) next.parentAlias = parent;
+    }
+  }
   const seen = new Set([next.id]);
   for (let p = next.parent; p;) {
     const key = registeredId(proposed, p);
