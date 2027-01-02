@@ -103,6 +103,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Repeat the checks above. Require one sign-in instruction with no feed, one live version change after editing only the mailbox configuration and zero changes with the same files. Stop on one missing instruction or stale version. See the [live view inputs](../crates/web/src/version.rs).
 
+**Sign-in target hypothesis.** The reconnect flag can outlive a device connection. A separate Graph sign-in keeps its own credential when the default Outlook connection is renewed. Checking active connections before choosing a repair should prevent stale prompts and incorrect advice.
+
+**Measurement and thresholds.** Run the same hosted checks and US-37. On both Today and Setup require zero reconnect steps after the last device is removed with a stale flag. For a separate calendar or mailbox, show one instruction for that account, zero default sign-in commands and zero reference names. Verify the instruction clears on a successful refresh. Keep the default instruction for the normal Outlook connection. Stop on any mismatch. See [Outlook sign-in](integrations.md) and [the CLI writer](../crates/cbcli/src/steps/rust28c_policy.rs).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
