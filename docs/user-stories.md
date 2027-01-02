@@ -1710,18 +1710,21 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a user, **I want** Outlook sign-in from panel settings, **so that** my calendar and mail stay readable without a pasted token.
 - **Acceptance criteria**:
-  - Given an expired Outlook sign-in, when I open the panel, then Today shows one sign-in step that names the command and never asks for a password in the panel. (**Not shipped** on Today.)
+  - Given an expired default Outlook sign-in, when I open the panel, then Today shows one sign-in step above the folded plan. It names `careerbrew connect outlook` and never asks for a password. Opening the plan keeps one copy.
+  - Given a separate Outlook calendar or mailbox sign-in, Today and Setup direct me to that account’s settings. If another calendar succeeds in the same read, both views keep the failed sign-in step. When more than one connection could have failed, I can check the failed read before renewing it. Removing the last device connection clears the reminder on the next refresh.
+  - Given two Outlook feed connections or a work source with its own sign-in, the panel directs me to work feed settings. The failed feed keeps its date and a separate calendar or mailbox keeps its own repair step.
   - Given an app registration's client ID (the `outlook_client_id` setting or a company plugin's `connector_defaults.outlook.client_id`), when I run `careerbrew connect outlook`, then it shows a link and a code, waits for my sign-in, and keeps only the refresh token, in the Keychain; no token reaches a file, stdout, or the event log (test: `test_connect_signs_in_with_a_device_code_and_keeps_only_the_refresh_token`).
   - Given no client ID, when I connect, then it names the setting, and says a manual token must be one your admin issued or allows, and that it expires after about an hour (test: `test_connect_without_a_client_id_names_the_setting_and_the_manual_token`).
   - Given a signed-in connector, when careerbrew reads the calendar, mail, or feed, then it refreshes the access token first, once per hour per process, and keeps the new refresh token (test: `test_each_read_refreshes_the_token_once_and_keeps_the_rotated_one`).
   - Given Microsoft refuses the refresh token, when careerbrew reads, then Today, the day plan, the work feed, and Setup show one step, "Reconnect Outlook", not empty data; a new sign-in clears it (tests: `test_an_expired_sign_in_shows_one_reconnect_step_not_empty_data`, `test_a_new_sign_in_clears_the_reconnect_step`).
 - **Metric**: `connector.reconnect` events per signed-in connector per 30 days. **Target**: at most 1.
 - **Skill**: `skills/careerbrew-corporate-setup`
-- **Web views**: none (the reconnect step is text in Setup's existing connector steps and Today's existing calendar note)
+- **Web views**: Today, Setup
 
 | Case | Test | Log event |
 |---|---|---|
 | happy and error | `tests/e2e/us-81-outlook-sign-in.sh` | `connector.reconnect`, `connector.run` |
+| one warning and recovery in the panel | `web/e2e/work-notices.spec.ts`, `crates/web/tests/day_week_rows.rs` | existing page reads |
 
 ## US-82: See my ranked projects at a glance and change the ranking where I see it
 
@@ -3102,7 +3105,7 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
 - **Panel**: Menu
 - **As** an employee, **I want** my AI budget in settings with a warning only when it matters, **so that** I do not run out in the middle of work.
 - **Acceptance criteria**:
-  - Given usage near the limit, when I open the panel, then Today shows one short warning and Menu > Setup holds the detail. (**Not shipped** on Today.)
+  - Given a fresh reading at 90% of the limit or a projection above the limit, when I open the panel, then Today shows one short warning. Menu > Setup explains how to check the amounts in my terminal and reduce usage.
   - Given the usage my agent's own tool reports, when it runs `day budget --spent --limit --currency`, then the reading is saved encrypted, and careerbrew signs in nowhere and reads no token (e2e below).
   - Given a saved reading, when the work day starts, then it shows spent, limit and the projected end of the calendar month; with nothing saved, the start says nothing about it (e2e below; test: `day_start_shows_the_budget_and_warns_twice_a_month`).
   - Given a projection over the limit, when the work day starts, then one warning names two cheaper choices: fewer worker sessions, and a cheaper model at low effort for small workers; it shows once a month and once more from the 15th (test: `day_start_shows_the_budget_and_warns_twice_a_month`).
@@ -3111,13 +3114,14 @@ Agentbrew #3122 tests two planted cases in the shared review gate: a commit afte
   - Given the amounts, when anything is logged or saved outside the budget file, then they are not in it (test: `two_saved_points_show_the_projection_and_one_warning`).
 - **Metric**: months that reach the limit with no warning before (`careerbrew day budget`). **Target**: 0.
 - **Skill**: `skills/careerbrew-work-day`
-- **Web views**: none
+- **Web views**: Today, Setup
 - **Host contract**: dual-host-shared-memory
 
 | Case | Test | Log event |
 |---|---|---|
 | save, projection, warning, refusals | `tests/e2e/us-139-ai-budget.sh` | `cli.run` |
 | the lines and warnings at day start | `crates/cbcli/tests/step_rust28b.rs` | `day.start` |
+| one warning and recovery in the panel | `web/e2e/work-notices.spec.ts`, `crates/web/tests/day_week_rows.rs` | existing page reads |
 
 ## US-3051: Turn a chat thread into a meeting invite I approve
 

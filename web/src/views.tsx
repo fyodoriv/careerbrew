@@ -6,7 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { CSSProperties, ReactNode } from "react";
 import { api, ApiError, duration, hhmm, localDate, pct, type ProjectRow } from "./api";
-import type { FeedAsk, FocusBlock, PriorityRow, Horizon, Jobs, Meeting, Metric, Prep, Rating, ScheduleItem, Status, TierRow, WatchedProject } from "./api";
+import type { BudgetWarning, FeedAsk, Today, FocusBlock, PriorityRow, Horizon, Jobs, Meeting, Metric, Prep, Rating, ScheduleItem, Status, TierRow, WatchedProject } from "./api";
 import { About } from "./about";
 import { AgentActivity } from "./agents";
 import { explain, useAct } from "./act";
@@ -644,6 +644,44 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   );
 }
 
+// Keep the planner's exact reconnect note out of the folded calendar
+// when Today has already shown the same step above it.
+const outlookNote = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
+
+type BudgetStatus = { budgetWarning?: BudgetWarning | null };
+
+function usageNotice(warning?: BudgetWarning | null) {
+  switch (warning) {
+    case "near": return "You’ve used at least 90% of your monthly AI budget.";
+    case "projected": return "At this rate, you’ll exceed your monthly AI budget.";
+    case "reached": return "You’ve reached your monthly AI budget.";
+  }
+}
+
+function OutlookStep({ source }: { source?: Today["outlook_setup"] }) {
+  if (source === "feed") {
+    return <p>Renew the failed Outlook sign-in in your work feed settings.</p>;
+  }
+  if (source === "connections") {
+    return <p>Check which Outlook connection failed. Renew its sign-in in the settings for that mailbox, calendar or work feed. Then retry the read.</p>;
+  }
+  if (source) {
+    return <p>Renew the sign-in in your Outlook {source === "mail" ? "mailbox" : "calendar"} settings. Then retry the read.</p>;
+  }
+  return <p>Reconnect Outlook. Run <code>careerbrew connect outlook</code> in your terminal.</p>;
+}
+
+function WorkReminders({ today, outlook, budgetWarning = today.budget_warning }: { today: Today; outlook: boolean } & BudgetStatus) {
+  const budget = usageNotice(budgetWarning);
+  if (!outlook && !budget) return null;
+  return (
+    <aside aria-label="Work reminders" className="callout callout-warn wrap-anywhere">
+      {outlook && <OutlookStep source={today.outlook_setup} />}
+      {budget && <p>{budget} <a href="#/setup">Check usage in Setup</a></p>}
+    </aside>
+  );
+}
+
 // This component mounts only on a personal Today page. Re-read the marks
 // on each visit so confirming a change in prep removes the reminder.
 function InterviewChanges() {
@@ -670,7 +708,7 @@ function InterviewChanges() {
 }
 
 // Issue #146: decisions, the next step and workers, the plan, then the log (VIEW_BLOCKS in order.ts).
-export function TodayView({ personal = false, liveStale = false, watchReloadFailed = false }: { personal?: boolean; liveStale?: boolean; watchReloadFailed?: boolean } = {}) {
+export function TodayView({ personal = false, liveStale = false, watchReloadFailed = false, budgetWarning }: { personal?: boolean; liveStale?: boolean; watchReloadFailed?: boolean } & BudgetStatus = {}) {
   const [state] = useHashState();
   const focusUpdate = state.update === "draft";
   const health = useFeedHealth();
@@ -678,16 +716,18 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
   const day = useDayLog();
   // The desktop panel (US-124) folds the decisions to previews, so the workers show on its first screen.
   const panel = !!capturePanel();
+  const outlook = !!q.data && (!!q.data.outlook_setup || q.data.outlook_reconnect === true || q.data.plan.calendar_errors.includes(outlookNote));
   const sourceStatus = (
     <>
       {personal && <InterviewChanges />}
+      {q.data && <WorkReminders today={q.data} outlook={outlook} budgetWarning={budgetWarning} />}
       {watchReloadFailed && (
         <p className="callout callout-warn" role="status">
           <strong>The day watcher could not update.</strong>{" "}
           Run <code>careerbrew day watch status</code> in the terminal to see why.
         </p>
       )}
-      <FeedHealthNotice data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
+      <FeedHealthNotice outlookStepShown={q.data?.outlook_setup === "feed" ? "feed" : outlook && !q.data?.outlook_setup} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
     </>
   );
   return (
@@ -733,7 +773,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
               <Agenda meetings={d.plan.meetings} schedule={d.plan.schedule} />
               {d.plan.unplaced.length > 0 && <p className="muted small foot">Not today: {(d.plan.unplaced_titles ?? d.plan.unplaced).join(", ")}</p>}
               {d.plan.calendar_connected === false && <p className="callout callout-warn">{CALENDAR_SETUP}</p>}
-              {d.plan.calendar_errors.map((e) => <p key={e} className="callout callout-error">Calendar: {e}</p>)}
+              {d.plan.calendar_errors.filter(e => e !== outlookNote).map((e) => <p key={e} className="callout callout-error">Calendar: {e}</p>)}
             </Section>
             <div className="stack">
               <div className="stats">
@@ -1298,8 +1338,9 @@ const WATCH_ACTIONS: Record<string, { action: "on" | "off" | "pause" | "resume";
   off: [{ action: "on", label: "Turn on" }],
 };
 
-export function SetupView() {
-  const q = useData(api.setup);
+export function SetupView({ budgetWarning }: BudgetStatus = {}) {
+  const q = useData(api.setup, [], { live: true });
+  const budget = usageNotice(budgetWarning === undefined ? q.data?.budget_warning : budgetWarning);
   const d = q.data;
   const ov = useData(api.overview);
   const act = useAct();
@@ -1309,6 +1350,13 @@ export function SetupView() {
   return (
     <div className="grid">
       {/* Issue #146: what you act on first: the watcher, connectors that need setup, settings; then the facts. */}
+      {budget && (
+        <aside aria-label="Monthly AI budget" className="callout callout-warn wrap-anywhere">
+          <strong>{budget}</strong>
+          <p>Run <code>careerbrew day budget</code> in your terminal to see the last reading and month-end estimate.</p>
+          <p>Use fewer workers or choose a smaller model for routine tasks.</p>
+        </aside>
+      )}
       <State q={ov} label="the day watcher">
         {(o) => (
           <Section title="Day watcher" block="watcher" action={<span className={`badge badge-${o.watcher.state === "on" ? "keep" : o.watcher.state === "paused" ? "watch" : "nodata"}`}>{o.watcher.state_label ?? o.watcher.state}</span>}>
@@ -1323,6 +1371,7 @@ export function SetupView() {
       <State q={q} label="this machine's setup">
         {(d) => (
             <Section title="Connectors" block="connectors">
+              {(d.outlook_reconnect || d.outlook_setup) && <OutlookStep source={d.outlook_setup} />}
               {d.connectors.length ? (
                 <ul className="rows">{d.connectors.map((c, i) => (
                   <li key={i}>
@@ -1330,7 +1379,7 @@ export function SetupView() {
                     {c.steps.length > 0 && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
-              ) : <Empty>None connected.</Empty>}
+              ) : !d.outlook_reconnect && !d.outlook_setup && <Empty>None connected.</Empty>}
             </Section>
         )}
       </State>

@@ -307,6 +307,14 @@ Judge it after 40 quick runs and 20 train gates (issue #3047).
 - **Success**: the median `native-cli` run falls from 50 to 22 runner minutes or less, and at most 1 of 20 train gates is red only because of a skipped suite.
 - **Pivot**: go back to full runs when the median stays above 30 after 10 runs, or when 2 of 20 train gates are red only because of a skipped suite.
 
+### Watcher test timing (#3058)
+
+**Hypothesis.** In the off/on test, the simulated worker records its start before it replaces the state file. The final stop can read a truncated file. Waiting for the second completion marker should keep that last command independent of the simulated write.
+
+**Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=watch_loop` and the full gate. Keep the first off/on pair inside the held turn. Require two starts, two completed writes, one live watcher before the final stop and zero after it. Require a successful stop in both runs. Investigate one failure or a timeout without increasing the wait limit.
+
+**Anchor.** Run 53303048975, job 165073241876, failed at the final stop in [the watcher test](../crates/cbcli/tests/watch_loop.rs).
+
 ### Run only some suites
 
 A manual `native-cli` run with `suites=all` starts three jobs in parallel.

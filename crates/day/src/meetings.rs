@@ -1123,6 +1123,8 @@ pub fn load(
         Window(calendar::GraphWindow),
     }
     let mut calendars = Vec::new();
+    // Only this calendar read shares a failure across its token requests.
+    let mut reconnect_needed = false;
     for source in sources {
         match source {
             Source::Ics(text, me) => calendars.push(CalendarFeed::Ics(text, me)),
@@ -1140,7 +1142,7 @@ pub fn load(
                 }
                 let cfg = careerbrew_setup::value::from_canon(&Canon::Map(row));
                 let allowed = allowed_hosts.as_ref()?.as_deref();
-                match transport::outlook_bearer(&network, &cfg, allowed) {
+                match transport::outlook_bearer_in_read(&network, &cfg, allowed, reconnect_needed) {
                     Ok(token) if committed => {
                         let headers = graph_headers(&token);
                         let mut request = |url: &str| network.get_json(url, &headers, allowed);
@@ -1163,6 +1165,7 @@ pub fn load(
                     }
                     Ok(token) => calendars.push(CalendarFeed::Graph { token, device, api }),
                     Err(error) => {
+                        reconnect_needed |= error.class == "ReconnectNeeded";
                         let note = token_failure(&cfg, &error);
                         out.errors.push(note.clone());
                         calendars.push(CalendarFeed::Note(note));

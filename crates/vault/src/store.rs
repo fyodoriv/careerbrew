@@ -289,10 +289,14 @@ impl<'a> Store<'a> {
     }
 
     fn read_regular_bytes(path: &Path) -> Result<Vec<u8>, StoreError> {
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(path)?;
+        Self::regular_bytes(file)
+    }
+
+    fn regular_bytes(mut file: std::fs::File) -> Result<Vec<u8>, StoreError> {
         if !file.metadata()?.is_file() {
             return Err(StoreError::Codec("not-regular"));
         }
@@ -302,7 +306,43 @@ impl<'a> Store<'a> {
     }
 
     pub fn read_text_nofollow(&self, path: &Path, create_key: bool) -> Result<String, StoreError> {
-        let mut raw = Self::read_regular_bytes(path)?;
+        self.decode_text(path, Self::read_regular_bytes(path)?, create_key)
+    }
+
+    /// Read a relative record without following links below the configured root.
+    /// Each open holds the parent folder through the next lookup. Never create a key.
+    pub fn read_text_beneath(&self, relative: &Path) -> Result<String, StoreError> {
+        use rustix::fs::{open, openat, Mode, OFlags};
+        let flags = OFlags::RDONLY | OFlags::CLOEXEC;
+        let mut folder = open(&self.root, flags | OFlags::DIRECTORY, Mode::empty())
+            .map_err(std::io::Error::from)?;
+        let mut parts = relative.components();
+        let Some(Component::Normal(name)) = parts.next_back() else {
+            return Err(StoreError::Codec("relative-record"));
+        };
+        let flags = flags | OFlags::NOFOLLOW;
+        for part in parts {
+            let Component::Normal(part) = part else {
+                return Err(StoreError::Codec("relative-record"));
+            };
+            folder = openat(&folder, part, flags | OFlags::DIRECTORY, Mode::empty())
+                .map_err(std::io::Error::from)?;
+        }
+        let file = openat(&folder, name, flags | OFlags::NONBLOCK, Mode::empty())
+            .map_err(std::io::Error::from)?;
+        self.decode_text(
+            &self.root.join(relative),
+            Self::regular_bytes(file.into())?,
+            false,
+        )
+    }
+
+    fn decode_text(
+        &self,
+        path: &Path,
+        mut raw: Vec<u8>,
+        create_key: bool,
+    ) -> Result<String, StoreError> {
         if raw.starts_with(crate::MAGIC) {
             let key = self.key(create_key)?;
             raw = self.open_sealed_bytes(path, &key, &raw)?;

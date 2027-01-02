@@ -326,6 +326,7 @@ pub struct State {
     pub tab_key: String,
     pub dist: PathBuf,
     response_cache: crate::response_cache::ResponseCache,
+    budget_poll: Mutex<crate::setup_views::BudgetPoll>,
     /// The Python handler's private port; 0 while none answers.
     pub backend: Arc<AtomicU16>,
     /// Starts the handler on the first forwarded request; unset with no
@@ -553,6 +554,7 @@ impl State {
             tab_key: new_tab_key(),
             dist,
             response_cache: Default::default(),
+            budget_poll: Default::default(),
             backend: Arc::new(AtomicU16::new(0)),
             on_demand: OnceLock::new(),
             practice_runner: None,
@@ -1107,10 +1109,16 @@ impl State {
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
             // Watcher heartbeats must not invalidate the open views (US-64).
             "/api/changes" => {
-                let mut fields = vec![(
-                    "version",
-                    json::s(version::files_version(self.root(), version::CHANGE_DIRS)),
-                )];
+                let version = version::files_version(self.root(), version::CHANGE_DIRS);
+                let mut fields = vec![("version", json::s(&version))];
+                if req.and_then(|r| r.header("X-Careerbrew-Budget")) == Some("1") {
+                    let warning = self
+                        .budget_poll
+                        .lock()
+                        .expect("budget poll")
+                        .read(&self.ctx, &version);
+                    fields.push(("budget_warning", warning.map_or(J::Null, json::s)));
+                }
                 // Existing clients compare the entire reply. Only the panel asks for this field.
                 if req.and_then(|r| r.header("X-Careerbrew-Watcher")) == Some("1") {
                     fields.push((

@@ -71,6 +71,60 @@ On Today, Copy update and the PM box share one day log. A first visit shows no r
 
 The Goals date picker starts at today in the configured time zone for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
+### Outlook and monthly usage on Today (US-81, US-139)
+
+If the default Outlook sign-in has expired, run `careerbrew connect outlook` in the current app’s terminal. Today shows this step once above the plan, even if the calendar also requests it. Sign in there and return to Today. The panel asks for no password or code. After a successful sign-in, the next live refresh clears the old instruction in Setup. If a feed pull failed before sign-in, run `careerbrew work feed pull` to check the source again. The earlier failure stays visible until that pull succeeds. Standup keeps the command when sign-in is required. With separate feed, calendar or mailbox sign-ins, the shared flag cannot say which one recovered. Setup keeps the last failed feed’s repair until a new pull succeeds. If the only possible repair is the default one, Setup lists it once under the first Outlook connection. An older panel can still read that step.
+
+For multiple Outlook feed entries or a work source with its own sign-in, use the [work feed settings](integrations.md#outlook-sign-in). The default command could replace another connection. Today and Standup keep the dates of both failures with one repair step. Setup can also show separate calendar or mailbox guidance when a feed repair is present.
+
+Careerbrew counts the work feed connections across all settings files. If one calendar needs sign-in, a later calendar in the same read cannot clear the warning. A successful retry clears it. An unreadable mailbox file cannot hide a known calendar repair.
+
+If a calendar or mailbox uses its own sign-in, renew it in that account’s settings. The default command leaves that credential unchanged. If several connections could have failed, check which read failed first. Today and Setup clear the reminder when the last device connection is removed, even if the saved sign-in flag remains set. Editing the mailbox settings refreshes open views.
+
+The monthly budget reminder uses your saved readings and the same calendar and projection as `careerbrew day budget`. At 90% spent, or earlier if projected to exceed the limit, Today links to **Setup**. Setup explains how to check usage privately. The panel receives a category only. The next successful live refresh clears a recovered or expired warning, even if you leave Setup open. The reminders skip linked files and linked folders under the data root. No warning appears for a stale or unreadable reading. A quiet panel does not guarantee remaining funds.
+
+**Hypothesis.** A reconnect request in a folded plan can go unseen. The budget projection is easy to miss between work sessions. Showing a single step for each on Today should let the owner see both without opening a second page or exposing usage amounts.
+
+**Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=batch -f parts="checks native"` and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-35-web-app us-81-outlook-sign-in us-139-ai-budget"`. Check an isolated signed-in panel with a saved reconnect flag, the same calendar note, a fresh reading at 90% of the monthly limit, a projection over the limit, recovery and a stale reading. Compare the saved files before and after.
+
+**Success.** One terminal instruction for an expired Outlook sign-in, one budget warning when usage reaches 90% or the current projection exceeds the limit, zero warnings after recovery or for stale usage. No new requests on opening Today, zero usage amounts or sign-in codes in the responses, and zero changes to either record.
+
+**Pivot.** Stop on one duplicate step, one changed record, one missing or false warning, or one leaked value. Trace the source record and the freshness check before changing the threshold.
+
+**Anchor.** [Outlook](user-stories.md#us-81-sign-in-to-outlook-once-and-stay-connected-for-weeks), [monthly budget](user-stories.md#us-139-know-before-the-monthly-ai-budget-is-gone) and the [existing projection](../crates/workday/src/budget.rs).
+
+**Follow-up hypothesis.** A decimal product can round above the exact threshold. A file version alone cannot signal the end of a reading’s 72 hours. A path check followed by a second lookup can select a different folder. Allowing for product rounding, sending the current category with the existing live poll and reading relative to a pinned directory should correct these three cases.
+
+**Measurement and thresholds.** Repeat the two commands above. Include 18.09 of 20.10, 9.27 of 10.30 and a cent below each. Leave both views open through a change or expiry. Check a linked parent and a linked file. Require four correct decimal decisions, zero obsolete warnings after the first successful poll and zero reads through a link. Stop at one miss, one extra startup request or one escaped read. See the [freshness rule](../crates/workday/src/budget.rs) and [directory reads](../crates/reports/src/sink/file.rs).
+
+**Recovery hypothesis.** An old feed error can repeat the current Outlook step. The last pull can also predate a new sign-in. An unchanged file stamp can hide a change to a link. Matching the saved repair to the current Outlook state and distinguishing a linked path in the refresh version should keep the panel current.
+
+**Measurement and thresholds.** Use the same hosted commands. Leave Setup open after a simulated device sign-in with an unread Outlook source. Replace the budget record or its parent with a link to the same object. Require one reconnect instruction per view before recovery, zero after recovery and no budget warning at the next poll for either link. Stop on one duplicate, one missed current sign-in failure or one stale warning. Keep the last pull visible until a new pull succeeds. See [unread sources](../crates/feed/src/unread.rs) and the [refresh version](../crates/web/src/version.rs).
+
+**Connection scope hypothesis.** A successful device refresh clears a shared flag. Another calendar or mailbox can clear it while a feed still needs sign-in. A shared failure can also mark a healthy feed as broken. Use the last pull to identify a failed feed. Keep its repair if a different sign-in could have cleared the flag.
+
+**Measurement and thresholds.** Repeat the hosted commands above, including US-37. Check separate Graph calendar and mailbox references, two Outlook feeds with one failure, and a failure with no matching row. Expect one command per view, zero false failures on the healthy feed, and zero changes to the saved errors. Stop at the first mismatch. See [device refresh](../crates/sources/src/transport.rs) and the [calendar reader](../crates/day/src/meetings.rs).
+
+**Live scope hypothesis.** Setup can miss a standalone Graph sign-in when it checks only feeds. An open page can keep a stale instruction if only the mailbox configuration changes. Watch its metadata like the calendar configuration and show the shared instruction even with zero feed rows.
+
+**Measurement and thresholds.** Repeat the checks above. Require one sign-in instruction with no feed, one live version change after editing only the mailbox configuration and zero changes with the same files. Stop on one missing instruction or stale version. See the [live view inputs](../crates/web/src/version.rs).
+
+**Sign-in target hypothesis.** The reconnect flag can outlive a device connection. A separate Graph sign-in keeps its own credential when the default Outlook connection is renewed. Checking active connections before choosing a repair should prevent stale prompts and incorrect advice.
+
+**Measurement and thresholds.** Run the same hosted checks and US-37. On both Today and Setup require zero reconnect steps after the last device is removed with a stale flag. For a separate calendar or mailbox, show one instruction for that account, zero default sign-in commands and zero reference names. Verify the instruction clears on a successful refresh. Keep the default instruction for the normal Outlook connection. Stop on any mismatch. See [Outlook sign-in](integrations.md) and [the CLI writer](../crates/cbcli/src/steps/rust28c_policy.rs).
+
+**Independent repair hypothesis.** A saved feed failure can hide a separate calendar or mailbox repair. One successful calendar refresh can clear a different calendar’s flag. The default command rewrites Outlook entries in the connector file and leaves separate sources unchanged. Selecting the instruction from the current read and the connection’s settings should preserve each necessary repair.
+
+**Measurement and thresholds.** Repeat the hosted checks above. Require the standalone US-81 browser case in the selected run. Check one separately configured work source, a feed failure alongside an expired mailbox, two feeds and a calendar failure with a later successful refresh. Expect zero ineffective or destructive default commands, one instruction per distinct repair and zero changes to saved errors. Stop at any mismatch. See [the connector writer](../crates/cbcli/src/steps/rust28c_policy.rs) and [the refresh path](../crates/sources/src/transport.rs).
+
+**Calendar refresh hypothesis.** One successful token refresh clears the shared failure even if a different calendar just failed. Keeping the failure through the whole calendar read should make Today and Setup agree. Counting feeds across all files and reading calendar and mailbox settings independently should prevent a damaged or split configuration from choosing the wrong repair.
+
+**Measurement and thresholds.** Repeat the hosted checks above and the synthetic Outlook replay. Check both calendar orders, a clean retry, invalid mailbox settings with a valid calendar, and feeds split between files. Require one safe repair on Today and Setup during failure, zero after a successful retry, and zero extra token requests. Stop on one mismatch. See [calendar acquisition](../crates/day/src/meetings.rs) and [the sign-in marker](../crates/setup/src/oauth.rs).
+
+**Shared views hypothesis.** Standup lacks Today’s separate reminder. Removing the command in the shared response can leave it without a repair. A different device connection can clear a shared reconnect flag. Keeping the failure detail, suppressing only a duplicate visible command and requiring one matching connection before assuming recovery should preserve the right action.
+
+**Measurement and thresholds.** Repeat the hosted checks above with the same saved failure in Standup, Today and Setup. Include two Outlook connections with different outcomes. Require one command in each affected view, one explanation in Setup, and zero failed sources hidden by another connection. Stop at one missing command, repeated instruction or concealed error. See [device refresh](../crates/sources/src/transport.rs) and [Standup](../web/src/standup.tsx).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.

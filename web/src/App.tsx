@@ -51,7 +51,7 @@ export default function App() {
     dashboard: <DashboardView />,
     teach: <TeachView />,
     goals: <GoalsView />,
-    today: <TodayView personal={role === "personal"} liveStale={live.stale} watchReloadFailed={live.watchReloadFailed} />,
+    today: <TodayView personal={role === "personal"} liveStale={live.stale} watchReloadFailed={live.watchReloadFailed} budgetWarning={live.budgetWarning} />,
     workday: <WorkDayView />,
     standup: <StandupView />,
     notifications: <NotificationsView focus={route.param} />,
@@ -72,7 +72,7 @@ export default function App() {
     work: projectsPage ? <ProjectsView /> : <WorkView />,
     review: <ReviewView />,
     reports: <ReportsView id={route.param} />,
-    setup: <SetupView />,
+    setup: <SetupView budgetWarning={live.budgetWarning} />,
     actions: <ActionsView name={route.param} />,
   }[route.view];
   // Job-hunt views answer 403 on a corporate-role machine by design: hide them, skip their fetches (#52, #65).
