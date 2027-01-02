@@ -153,6 +153,16 @@ Review saves a result even on a GET. Expect the change version to move during
 Review and stay fixed across all other reads. Give Review pictures their own
 seed so they cannot add a recommendation to another picture. Stop on one
 unexpected version change or one different pixel.
+The [initial sample review](../xtask/src/bin/web-seed.rs) already recommends
+a change. Expect that link in Today pictures before anyone runs Review.
+
+**Fixture stability.** A request can start a separate
+[day log process](../crates/web/src/day_views.rs). The server can close
+while a last write still races with removal of its temporary directory.
+Measure with the hosted US-35 interview confirmation case and a disposable
+directory with a late writer. Expect zero cleanup errors on a single late
+write and zero directories left. Stop on one leak or a persistent write.
+Keep persistent errors visible.
 
 **Success.** Exactly one link for one or more pivot results and none for a clean review.
 Zero calls to Review before the person follows the link, zero changed history lines,

@@ -73,7 +73,9 @@ export async function isolatedServer(now: string, seedHome: (env: Record<string,
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
         if (!await waitForClose(2_000)) throw new Error("Native fixture did not close");
       }
-      rmSync(root, { recursive: true, force: true });
+      // A day log child can finish a write after the server exits.
+      // Retry only directory removal. A persistent failure still fails the test.
+      rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
     })();
     return stopping;
   };
