@@ -331,6 +331,13 @@ Require one dated pull instruction and zero empty Setup links after
 removal. With no events, show one plugin repair and zero generic Slack
 commands. Restore the generic help once the warning clears. Stop on
 one missing or competing instruction.
+Repeat with a second Slack workspace added after a failed pull. Setup
+cannot match a saved position when the group grows either. In the same
+hosted suites require one dated pull and zero stale Setup links in each
+health response. Stop at one failure. When a rate limit delays the next
+pull, expect one retry and zero generic connection tips until recovery.
+The [thread reader](../crates/feed/src/sources.rs) adds “again later”
+after the command.
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.
