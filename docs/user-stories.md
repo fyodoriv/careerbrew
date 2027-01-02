@@ -400,16 +400,17 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a user, **I want** outcome labels with their pivot action behind the menu, **so that** careerbrew changes course from real data.
 - **Acceptance criteria**:
-  - Given a metric past its pivot threshold, when I open the panel, then Today shows the pivot as one decision and Menu > History keeps the full review. (**Not shipped** on Today.)
+  - Given a metric past its pivot threshold in the last saved review, when I open the panel, then Today offers one decision. Menu > History and plans > Review runs the full review. A later clean result clears the reminder. A damaged last entry shows a warning.
   - Given a metric past its pivot threshold, when I run `review`, then it shows PIVOT and the action.
   - Given no data, when I run `review`, then it shows no-data, never zero.
 - **Metric**: share of metrics in KEEP. **Target**: >= 75%.
 - **Skill**: `skills/careerbrew-weekly-review`
-- **Web views**: Review
+- **Web views**: Today, Review
 
 | Case | Test | Log event |
 |---|---|---|
 | happy | `tests/e2e/us-11-review.sh` | `review.run` |
+| saved review, bad record and recovery | `tests/e2e/us-35-web-app.sh` | `web.api` |
 
 ## US-14: Connect Slack, Google Docs, Jira, GitHub, Zoom, and Outlook securely
 

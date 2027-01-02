@@ -28,6 +28,12 @@ Interview Vim writes owner-only plaintext Python practice files under `~/intervi
 
 ## Where data lives
 
+Today reads the last entry in the local `review.jsonl` history (US-11).
+Only a change or read-error flag enters the Today response, its server cache and the browser's view cache.
+These caches refresh when the history file changes. The flag carries no metric names, values or action text.
+Opening Today leaves the file unchanged. Opening Review, requesting a review or collecting weekly
+metrics can write a new entry. This includes `metrics weekly --dry-run`.
+
 | Data | Location | In git? |
 |---|---|---|
 | Code, prompts, skills, public knowledge (generic ladder, rubrics, question bank) | the repo | yes |

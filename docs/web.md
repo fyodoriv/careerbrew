@@ -125,6 +125,55 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Repeat the hosted checks above with the same saved failure in Standup, Today and Setup. Include two Outlook connections with different outcomes. Require one command in each affected view, one explanation in Setup, and zero failed sources hidden by another connection. Stop at one missing command, repeated instruction or concealed error. See [device refresh](../crates/sources/src/transport.rs) and [Standup](../web/src/standup.tsx).
 
+### Last review on Today (US-11)
+
+Today shows one link if the latest saved review recommends changing course, even if several metrics missed their thresholds.
+Follow the link to run a fresh Review and see the actions in **Menu → History and plans → Review**.
+Opening Today alone leaves the history untouched.
+An unreadable last record shows a warning. Earlier recommendations stay hidden.
+The shared saved-time reader checks that the timestamp specifies a time zone.
+Today rejects a link or folder in place of the history file, even after caching a result.
+Measurements must be numbers or null. A goal with `no-data` can have a null or absent
+measurement. A recorded number for that goal makes the entry inconsistent.
+Saving another review refreshes an open Today panel through its existing change poll.
+
+**Hypothesis.** A change of approach is easy to miss in the Review table.
+One link from Today when the last saved review recommends a change should make it one tap away.
+A visit to Today must never run a review or create another recommendation.
+
+**Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-11-review us-35-web-app"`
+and the hosted native checks. Open a narrow desktop panel with two saved pivot results.
+Check the link count, destination and saved history before and after an update.
+Try a later review without a pivot and an unreadable last record.
+With Today already open, replace the history with a link to the same file or a broken link.
+Check that a missing measurement with a recorded value also shows a warning and zero links.
+The [US-11 browser case](../web/e2e/work-panel.spec.ts) runs in the US-35 browser story.
+Run the hosted `us-64-fast-views` and `us-75-visual-stories` cases too.
+Review saves a result even on a GET. Expect the change version to move during
+Review and stay fixed across all other reads. Give Review pictures their own
+seed so they cannot add a recommendation to another picture. Stop on one
+unexpected version change or one different pixel.
+The [initial sample review](../xtask/src/bin/web-seed.rs) already recommends
+a change. Expect that link in Today pictures before anyone runs Review.
+
+**Fixture stability.** A request can start a separate
+[day log process](../crates/web/src/day_views.rs). The server can close
+while a last write still races with removal of its temporary directory.
+Measure with the hosted US-35 interview confirmation case and a disposable
+directory with a late writer. Expect zero cleanup errors on a single late
+write and zero directories left. Stop on one leak or a persistent write.
+Keep persistent errors visible.
+
+**Success.** Exactly one link for one or more pivot results and none for a clean review.
+Zero calls to Review before the person follows the link, zero changed history lines,
+zero metric names in the reminder and zero changes to the draft or worker list.
+
+**Pivot.** Stop after one extra review, one duplicate reminder, one stale decision after recovery
+or one exposed metric. Check how the last record is read and how Today refreshes.
+
+**Anchor.** [US-11](user-stories.md#us-11-know-when-to-pivot) and
+[the saved review](../crates/reports/src/run.rs).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.

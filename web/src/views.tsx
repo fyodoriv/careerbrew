@@ -720,6 +720,15 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
   const sourceStatus = (
     <>
       {personal && <InterviewChanges />}
+      {q.data?.review_notice && (
+        <aside aria-label="Last review" className="callout callout-warn wrap-anywhere">
+          {q.data.review_notice === "pivot" ? (
+            <p>Your last review suggested a change. <a href="#/review">Run Review to see what to adjust</a></p>
+          ) : (
+            <p>Your last review could not be read. Check the saved review history before running Review again.</p>
+          )}
+        </aside>
+      )}
       {q.data && <WorkReminders today={q.data} outlook={outlook} budgetWarning={budgetWarning} />}
       {watchReloadFailed && (
         <p className="callout callout-warn" role="status">

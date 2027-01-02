@@ -365,14 +365,28 @@ fn measure(seed: &Seed) -> Result<Report> {
     let _server = seed.start()?;
     let start = seed.wait_warm()?;
     let version = || seed.field("/api/changes", "version");
-    let initial = version()?;
+    let mut baseline = version()?;
+    let mut moved = false;
     let mut rows = vec![];
     let mut first = vec![];
     let warm = warm_views();
     let mut cached = vec![];
     for path in endpoints() {
+        // Review saves an outcome on each GET. Check the read-only views
+        // on either side independently so a write cannot hide a regression.
+        let saves_review = path == "/api/review";
+        if saves_review {
+            moved |= version()? != baseline;
+        }
         let a = seed.get(&path)?;
         let b = seed.get(&path)?;
+        if saves_review {
+            let saved = version()?;
+            if saved == baseline {
+                return Err("saving a review did not move the /api/changes version");
+            }
+            baseline = saved;
+        }
         let cache = format!("{}/{}", a.cache, b.cache);
         if warm.contains(&path) {
             first.push((path.clone(), a.cache));
@@ -389,7 +403,7 @@ fn measure(seed: &Seed) -> Result<Report> {
             cache,
         });
     }
-    let moved = version()? != initial;
+    moved |= version()? != baseline;
     let watch = || seed.cli(&["day", "watch", "once"]);
     seed.cli(&[
         "work",
