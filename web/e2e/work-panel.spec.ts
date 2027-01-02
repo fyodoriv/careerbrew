@@ -185,7 +185,7 @@ test("US-31: prep confirmation removes only the reviewed interview from Today", 
     // The first display name is the second company's ID. Confirmation must use the ID in the detail.
     const plugin = join(root, "plugins/sample");
     mkdirSync(plugin, { recursive: true });
-    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample", exec_allowed: false } } }));
+    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample" } } }));
     writeFileSync(join(plugin, "careerbrew-plugin.yaml"), "name: sample\nversion: 1.0.0\nprovides: {knowledge: [company-meadow.yaml, company-other.yaml]}\n");
     for (const [id, name] of [["meadow", "Summit & Field"], ["other", "Meadow"]]) {
       writeFileSync(join(plugin, `company-${id}.yaml`), `id: ${id}\nname: ${name}\n${id === "other" ? "aliases: [Acorn]\n" : ""}complete: true\nloop: [{step: recruiter-screen}]\n`);
@@ -317,7 +317,7 @@ test("US-42: a separate source and a plugin never replace a working connector", 
     writeFileSync(join(root, "work/connectors.yaml"), "connectors: [{kind: slack, token: 'env:SYNTHETIC_SLACK'}]\n");
     sources = join(root, "work/sources.yaml");
     writeFileSync(sources, "sources: [{kind: jira}]\n");
-    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample" } } }));
+    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample", exec_allowed: false } } }));
     writeFileSync(join(root, "plugins/sample/careerbrew-plugin.yaml"), "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n");
     plugin = join(root, "plugins/sample/sources.yaml");
     writeFileSync(plugin, "connectors: [{kind: slack}]\n");
@@ -336,6 +336,13 @@ test("US-42: a separate source and a plugin never replace a working connector", 
     await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
     writeFileSync(plugin, "connectors: [{kind: slack, token: 'env:SYNTHETIC_SLACK'}]\n");
     await expect(repair).toHaveCount(0, { timeout: 12000 });
+    writeFileSync(plugin, "connectors: [{kind: github, token: 'env:SYNTHETIC_SLACK'}, {kind: slack, token: 'env:SYNTHETIC_DISABLED'}]\n");
+    await page.goto(`${server.origin}/#/setup`);
+    await expect(list).toContainText("private");
+    await expect(list).toContainText("username");
+    await expect(list).toContainText("local credential");
+    await expect(list).not.toContainText("plugin maintainer");
+    await expect(list).not.toContainText("careerbrew connect");
   } finally {
     await server.stop();
   }
@@ -348,7 +355,10 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
     const data = await response.json();
     if (expired) {
       data.status = "error";
-      data.sources = [{ name: "outlook connector", health: "error", note: "Sign in. Run `careerbrew connect outlook`." }];
+      data.sources = [
+        ...Array.from({ length: 4 }, (_, i) => ({ name: `Source ${i}`, health: "error" })),
+        { name: "outlook connector", health: "error", note: "Sign in. Run `careerbrew connect outlook`." },
+      ];
     }
     await route.fulfill({ response, json: data });
   });

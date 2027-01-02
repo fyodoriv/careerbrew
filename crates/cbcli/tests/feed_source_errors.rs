@@ -404,7 +404,14 @@ fn a_second_slack_workspace_is_named_on_its_own() {
     let health = today(&home, NINE);
     assert_eq!(health["sources"].as_array().unwrap().len(), 1, "{health}");
     assert_eq!(health["sources"][0]["name"], "slack connector 2");
+    for message in [&health, &answer(&home, NINE, "/api/feed/health")] {
+        assert!(!message.to_string().contains("careerbrew connect slack"));
+        let note = message["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("2026-10-20 09:00 UTC"));
+        assert!(note.contains("Setup"));
+    }
     let rows = answer(&home, NINE, "/api/setup")["connectors"].clone();
+    assert!(!rows.to_string().contains("careerbrew connect slack"));
     assert_eq!(
         (&rows[0]["ready"], &rows[0]["steps"]),
         (&json!(true), &json!([])),

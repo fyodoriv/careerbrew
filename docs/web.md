@@ -233,6 +233,10 @@ with a missing Jira email and an incomplete Slack configuration.
 Repeat with the same tool in a plugin and the personal connector file.
 Verify that the repair targets the right file and a plugin update clears the notice.
 Expand Open asks and check an Outlook sign-in error from the feed alone.
+Put four other warnings above it. Check a second Slack account whose local
+credential is missing. Expect zero commands that replace multiple accounts
+in both Setup and feed health. A private username or credential must never
+be sent to a plugin maintainer.
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.
