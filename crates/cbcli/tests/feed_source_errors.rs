@@ -479,6 +479,16 @@ fn partial_thread_reads_keep_the_date_without_replacing_other_accounts() {
             "{path}"
         );
     }
+    home.write(
+        "work/connectors.yaml",
+        "connectors: [{kind: slack, token: 'env:CB_TEST_TOKEN'}]\n",
+    );
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let note = health["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("token_expired") && note.contains("2026-10-20 09:00 UTC"));
+        assert!(note.contains("careerbrew work feed pull"));
+        assert!(!note.contains("Setup") && !note.contains("careerbrew connect slack"));
+    }
 }
 
 // Today can read the remaining calendar. Give it a successful answer

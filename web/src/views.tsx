@@ -21,7 +21,7 @@ import { Unread } from "./search";
 import { cardKey, keepDates, withCode, withIds } from "./text";
 import { useData } from "./useData";
 import { FeedHealthNotice, SourceAge } from "./feedHealth";
-import { hasOutlookSignIn, hasSetupStep, useFeedHealth } from "./useFeedHealth";
+import { hasFeedRepair, hasOutlookSignIn, hasSetupStep, useFeedHealth } from "./useFeedHealth";
 import type { Loadable } from "./useData";
 import { useDayLog } from "./useDayLog";
 import { friendlyDay, shortDay } from "./dates";
@@ -731,7 +731,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
   const signIn = outlook || hasOutlookSignIn(health.data);
   const connection = signIn ? undefined : q.data?.connection_setup;
   const connectionShown = signIn || !!connection;
-  const repairing = connectionShown || hasSetupStep(health.data);
+  const repairing = connectionShown || hasSetupStep(health.data) || hasFeedRepair(health.data);
   const sourceStatus = (
     <>
       {personal && <InterviewChanges />}

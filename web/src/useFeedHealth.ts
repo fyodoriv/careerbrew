@@ -26,6 +26,13 @@ export function hasSetupStep(data: FeedHealth | null): boolean {
   return data?.version === 1 && warningShown(data) && data.sources.some(needsSetup);
 }
 
+// A visible repair takes the place of the empty feed's getting-started tip.
+export function hasFeedRepair(data: FeedHealth | null): boolean {
+  return data?.version === 1 && warningShown(data) && visibleSources(data.sources).some(
+    source => /Run `careerbrew (?:connect [a-z]+|secret set [\w.-]+|work feed pull)`\./.test(source.note ?? ""),
+  );
+}
+
 export function useFeedHealth() {
   const q = useData(api.feedHealth, [], { live: true, key: null });
   const { data, loading, error, reload } = q;

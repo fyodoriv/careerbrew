@@ -312,7 +312,7 @@ fn outlook_reminder(
     // that remains. Keep independent mailbox and calendar repairs visible.
     if unread
         .iter()
-        .any(|row| removed_outlook(&configured.rows, row))
+        .any(|row| row.kind == "outlook" && smaller_group(&configured.rows, row))
     {
         if !complete {
             return Some(OutlookStep::Account("connections"));
@@ -327,7 +327,7 @@ fn outlook_reminder(
         let (kind, _) = devices.first()?;
         return Some(OutlookStep::Account(
             if devices.iter().all(|(other, _)| other == kind) {
-                *kind
+                kind
             } else {
                 "connections"
             },
@@ -392,13 +392,13 @@ pub(crate) fn reconcile_feed(
         .filter(|row| row.connect_command().is_some())
         .map(|row| row.kind.clone())
         .collect();
-    if separate.is_empty() && !unread.iter().any(outlook_failure) {
+    if separate.is_empty() && !unread.iter().any(|row| row.repair().is_some()) {
         return separate;
     }
     let Some(configured) = sources(ctx, &careerbrew_vault::checkout::root()) else {
         return separate;
     };
-    reconcile_outlook(ctx, outlook_status(ctx), &configured.rows, unread);
+    reconcile_repairs(ctx, outlook_status(ctx), &configured.rows, unread);
     separate.retain(|kind| {
         if kind == "outlook" {
             return configured.feed_settings;
@@ -419,23 +419,18 @@ pub(crate) fn reconcile_feed(
     separate
 }
 
-// A plugin can save a Keychain repair instead of a connect command.
-// Both describe the source group as it was at the last pull.
-fn outlook_failure(row: &careerbrew_feed::unread::Unread) -> bool {
-    row.kind == "outlook" && row.repair().is_some()
-}
-
-// Positions in a smaller group cannot identify a surviving account.
-fn removed_outlook(configured: &[Value], row: &careerbrew_feed::unread::Unread) -> bool {
-    outlook_failure(row)
+// Neither a saved command nor a source position can identify a surviving
+// account when the group that owned the failure has shrunk.
+fn smaller_group(configured: &[Value], row: &careerbrew_feed::unread::Unread) -> bool {
+    (row.repair().is_some() || row.connect_command().is_some())
         && configured
             .iter()
-            .filter(|source| source["kind"] == "outlook" && source["origin"] == row.origin)
+            .filter(|source| source["kind"] == row.kind && source["origin"] == row.origin)
             .count()
             < row.of
 }
 
-fn reconcile_outlook(
+fn reconcile_repairs(
     ctx: &Context,
     status: Option<bool>,
     configured: &[Value],
@@ -447,7 +442,7 @@ fn reconcile_outlook(
             .any(careerbrew_feed::unread::Unread::outlook_sign_in)
         && single_outlook(ctx, configured);
     for row in unread {
-        if removed_outlook(configured, row) || (refreshed && row.of == 1 && row.outlook_sign_in()) {
+        if smaller_group(configured, row) || (refreshed && row.of == 1 && row.outlook_sign_in()) {
             row.request_fresh_pull();
         }
     }
@@ -545,7 +540,7 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     let reminder = reconnect
         .then(|| outlook_reminder(ctx, &configured, &unread, false))
         .flatten();
-    reconcile_outlook(ctx, outlook, &configured.rows, &mut unread);
+    reconcile_repairs(ctx, outlook, &configured.rows, &mut unread);
     let slot = |source: &Value| format!("{}/{}", source["origin"], source["kind"]);
     let mut counts = BTreeMap::<String, usize>::new();
     for source in &configured.rows {

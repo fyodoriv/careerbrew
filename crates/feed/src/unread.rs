@@ -233,6 +233,13 @@ impl Unread {
     pub fn request_fresh_pull(&mut self) {
         if let Some((_, fix)) = &mut self.error {
             "careerbrew work feed pull".clone_into(fix);
+        } else if self.kind == "slack" {
+            for note in &mut self.notes {
+                *note = note.replace(
+                    "Run `careerbrew connect slack`.",
+                    "Run `careerbrew work feed pull`.",
+                );
+            }
         }
     }
 
