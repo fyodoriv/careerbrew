@@ -583,6 +583,97 @@ fn the_run_without_python_counts_and_restores_the_venv() {
     assert!(root.join(".venv/bin/python").is_file());
 }
 
+// The caller swallows 127. A passing story alone cannot prove independence.
+fn blocked_start(serial: bool, launch: &str, outside: bool) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for folder in ["scripts", "tests/e2e", ".venv/bin"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/e2e.sh"),
+        root.join("scripts/e2e.sh"),
+    )
+    .unwrap();
+    fs::write(root.join(".venv/bin/python"), "original").unwrap();
+    fs::write(root.join("tests/e2e/us-01-clean.sh"), "true\n").unwrap();
+    let mark = if serial { "# e2e: serial: control" } else { "" };
+    let call = format!("{launch} .venv/bin/python synthetic-argument\necho $? > status\n");
+    let caller = if outside {
+        // A worker outside both stories cannot claim a story by name.
+        let wrapper = root.join("scripts/xargs");
+        fs::write(
+            &wrapper,
+            format!("#!/bin/sh\n{call}exec /usr/bin/xargs \"$@\"\n"),
+        )
+        .unwrap();
+        fs::set_permissions(wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+        "true\n".to_owned()
+    } else {
+        call
+    };
+    fs::write(
+        root.join("tests/e2e/us-02-caller.sh"),
+        format!("{mark}\n{caller}"),
+    )
+    .unwrap();
+    let out = Command::new("bash")
+        .arg("scripts/e2e.sh")
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", format!("{}/scripts:/usr/bin:/bin", root.display()))
+        .env("TMPDIR", root)
+        .env("CI", "true")
+        .env("HEAVY_RUN_HELD", "1")
+        .env("E2E_NO_PYTHON", "1")
+        .env("E2E_JOBS", if serial { "1" } else { "2" })
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(fs::read_to_string(root.join("status")).unwrap(), "127\n");
+    assert_eq!(
+        fs::read_to_string(root.join(".venv/bin/python")).unwrap(),
+        "original"
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(out.stderr.is_empty() && !text.contains("synthetic-argument"));
+    for name in ["us-01-clean", "us-02-caller"] {
+        assert!(text.contains(&format!("e2e: ok tests/e2e/{name}.sh ")));
+    }
+    text
+}
+
+#[test]
+fn cleared_environment_costs_only_the_calling_story() {
+    let reports = [true, false]
+        .map(|serial| blocked_start(serial, r#"env -i /bin/sh -c '"$@"' nested"#, false));
+    for text in &reports {
+        assert!(
+            text.contains("e2e: 1 of 2 story file(s) pass without Python"),
+            "{reports:?}"
+        );
+        assert!(text.contains("---- tests/e2e/us-02-caller.sh used Python: left out"));
+        assert_eq!(text.matches("used Python: left out").count(), 1);
+    }
+}
+
+#[test]
+fn an_unverified_start_invalidates_the_whole_share() {
+    for (launch, outside) in [
+        ("env -i", true),
+        ("E2E_STORY=us-01-clean", true),
+        ("E2E_STORY=us-01-clean", false),
+        ("E2E_STORY=us-99-unknown", false),
+        ("E2E_STORY=../synthetic-label", false),
+    ] {
+        let text = blocked_start(false, launch, outside);
+        assert!(text.contains("e2e: 0 of 2 story file(s) pass without Python"));
+        assert!(text.contains("no story file counts"));
+        assert!(!text.contains("synthetic-label"));
+    }
+}
+
 #[test]
 fn an_unlisted_hand_over_fails_the_story_that_drops_its_status() {
     use std::os::unix::fs::PermissionsExt;
