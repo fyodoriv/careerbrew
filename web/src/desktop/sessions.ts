@@ -90,24 +90,45 @@ export function track(links: Map<string, Link>, link: Link) {
     throw new Error("Invalid worker details.");
   }
   const next = { ...link, target: targetId(host, link.target) };
-  // Only an update with the verified Orca target can use an ambiguous ID.
-  // Keep the first key so that existing children and row handles still work.
-  if (alternateChatId(next)) next.id = orcaPeer(links, id)?.id ?? id;
-  const other = alternateChatId(next);
-  if (other && (links.has(other) || links.get(next.id)?.exactOnly)) next.exactOnly = true;
-
-  // Resolve the chain as it will look after insertion. The new key takes
-  // precedence over any alias, even when the parent has not arrived yet.
-  const seen = new Set([next.id]);
-  if (other && !next.exactOnly) seen.add(other);
-  for (let p = parent; p;) {
-    const key = registeredId(links, p);
-    if (seen.has(p) || seen.has(key)) throw new Error("Circular worker relationship.");
-    seen.add(key);
-    p = links.get(key)?.parent;
+  const old = links.get(id);
+  const alternate = alternateChatId(next);
+  let neighbour: Link | undefined;
+  if (alternate) {
+    // Update the first registration, or use the free spelling if this ID
+    // already belongs to an independent project or another app.
+    if (orcaPeer(links, id)) next.id = alternate;
+    else if (old && !alternateChatId(old)) {
+      if (links.has(alternate)) throw new Error("Use a separate worker ID.");
+      next.id = alternate;
+    }
+    const other = next.id === id ? alternate : id;
+    if (links.has(other) || links.get(next.id)?.exactOnly) next.exactOnly = true;
+  } else {
+    // An exact registration can arrive after Orca has used both spellings.
+    // Move the Orca link to the other key without losing its worker details.
+    const free = old && alternateChatId(old);
+    if (old && free) {
+      if (old.exactOnly || links.has(free)) throw new Error("Use a separate worker ID.");
+      neighbour = { ...old, id:free, exactOnly:true };
+    } else {
+      const peer = orcaPeer(links, id);
+      if (peer) neighbour = { ...peer, exactOnly:true };
+    }
   }
-  const peer = orcaPeer(links, next.id);
-  if (peer) links.set(peer.id, { ...peer, exactOnly: true });
+
+  // Check the proposed chain before publishing either key. A moved worker
+  // can be the new worker's parent.
+  const proposed = new Map(links);
+  if (neighbour) proposed.set(neighbour.id, neighbour);
+  proposed.set(next.id, next);
+  const seen = new Set([next.id]);
+  for (let p = parent; p;) {
+    const key = registeredId(proposed, p);
+    if (seen.has(key)) throw new Error("Circular worker relationship.");
+    seen.add(key);
+    p = proposed.get(key)?.parent;
+  }
+  if (neighbour) links.set(neighbour.id, neighbour);
   links.set(next.id, next);
 }
 

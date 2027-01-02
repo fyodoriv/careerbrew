@@ -74,7 +74,7 @@ In these examples `panel` means `node "$(careerbrew where)/web/src/desktop/work.
 4. Run `panel end ID` on worker closure or coordinator shutdown. This removes the display link only. Keep normal `work session` registration, handoff, archive and question checks. Repeated registration updates the same row. The panel reads `careerbrew work session list --json --all` and excludes ended and inactive old sessions.
 
 For an Orca chat registered with its own session ID, the panel accepts that ID with or without the `orca_session_id:` prefix. Either form updates or ends the same registration and finds the same parent. A new status replaces the previous one. The link still identifies the project if the Orca list is unavailable. The desktop daemon keeps these links for one data folder. Separate project IDs and links to other apps still use their exact IDs.
-If another registration uses the bare ID, use the prefixed Orca ID for a parent or an end command. The two links stay separate until the Orca link ends, even across a daemon handover. Closing the other app leaves its children at the top level. Retrying that close cannot remove the Orca chat.
+If another registration uses the bare ID, use the prefixed Orca ID for a parent or an end command. The two links stay separate until the Orca link ends, even across a daemon handover. If another app takes the bare ID after an Orca update, the service keeps the Orca status and parent under the prefixed ID. If both IDs are taken, give the new worker a separate ID. Closing the other app leaves its children at the top level. Retrying that close cannot remove the Orca chat.
 
 ## Interview Vim
 
