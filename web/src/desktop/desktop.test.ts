@@ -343,13 +343,13 @@ describe("Orca worker identities in the current panel", () => {
     }
   });
 
-  it("moves the parent with its children when a second app takes a key", async () => {
+  it.each([true, false])("keeps the original parent through a collision (child arrives first %s)", async childFirst => {
     for (const [first, second, taken, kept] of [[c, full, c, full], [full, c, full, c], [c, full, full, c], [full, c, c, full]]) {
       for (const named of [first, second]) {
         const handle = panel(undefined, "", reads);
         const other = { ...codex, id:taken };
-        await handle({ op:"track", link:{ ...parent, id:first } });
-        await handle({ op:"track", link:{ ...link, parent:named } });
+        const pair = [{ ...parent, id:first }, { ...link, parent:named }];
+        for (const worker of childFirst ? pair.reverse() : pair) await handle({ op:"track", link:worker });
         await handle({ op:"track", link:{ ...parent, id:second, label:"Updated" } });
         const check = async (service: ReturnType<typeof panel>) => {
           const current = await list(service);
@@ -374,9 +374,14 @@ describe("Orca worker identities in the current panel", () => {
 
   it("restores a valid parent chain even when the exact parent arrives last", async () => {
     const handle = panel(undefined, "", reads);
-    for (const worker of [{ ...link, parent:c }, orca, codex, { ...orca, parent:a }]) {
-      await handle({ op:"track", link:worker });
-    }
+    const child = { ...link, parent:c };
+    for (const worker of [child, orca, codex]) await handle({ op:"track", link:worker });
+    // The child found Orca before Codex arrived. A silent move would allow this cycle.
+    await expect(handle({ op:"track", link:{ ...orca, parent:a } })).rejects.toThrow("Circular");
+    // Explicitly point the child at the now registered Codex parent. The
+    // saved order is still child, Orca, Codex when the new daemon starts.
+    await handle({ op:"track", link:child });
+    await handle({ op:"track", link:{ ...orca, parent:a } });
     const before = await list(handle);
     expect(before.map(r => r.label)).toEqual(["Codex parent", "Review", "Coordinator"]);
     const { links } = await handle({ op:"retire" }) as { links:Link[] };
