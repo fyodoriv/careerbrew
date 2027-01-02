@@ -42,6 +42,7 @@ fn get(state: &State, target: &str) -> Value {
         method: "GET".into(),
         target: target.into(),
         headers: vec![
+            ("X-Careerbrew-Budget".into(), "1".into()),
             ("Host".into(), "127.0.0.1:8765".into()),
             ("X-Careerbrew-Token".into(), "synthetic".into()),
         ],
@@ -175,16 +176,20 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     }
 
     // Use the same process as the other homes so their clock pins cannot race.
-    for (amount, at, expected) in [
-        (89.99, "2026-10-19", None),
-        (90.0, "2026-10-19", Some("near")),
-        (100.0, "2026-10-19", Some("reached")),
-        (102.0, "2026-10-14", None),
-        (65.0, "2026-10-19", Some("projected")),
+    for (amount, limit, at, expected) in [
+        (89.99, 100.0, "2026-10-19", None),
+        (18.09, 20.10, "2026-10-19", Some("near")),
+        (18.08, 20.10, "2026-10-19", None),
+        (9.27, 10.30, "2026-10-19", Some("near")),
+        (9.26, 10.30, "2026-10-19", None),
+        (90.0, 100.0, "2026-10-19", Some("near")),
+        (100.0, 100.0, "2026-10-19", Some("reached")),
+        (102.0, 100.0, "2026-10-14", None),
+        (65.0, 100.0, "2026-10-19", Some("projected")),
     ] {
         let home = tempfile::tempdir().unwrap();
         let mut usage = vec![
-            json!({"at":format!("{at}T13:05:00+00:00"), "spent":amount,"limit":100,"currency":"CAD"}),
+            json!({"at":format!("{at}T13:05:00+00:00"), "spent":amount,"limit":limit,"currency":"CAD"}),
         ];
         if expected == Some("projected") {
             usage.push(
@@ -222,4 +227,43 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
             );
         }
     }
+
+    // The change version does not move when the reading passes 72 hours.
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("data");
+    let record =
+        json!({"usage":[{"at":"2026-10-16T17:16:00Z","spent":95,"limit":100,"currency":"CAD"}]})
+            .to_string();
+    let state = front(
+        home.path(),
+        "2026-10-19T17:16:00Z",
+        &[
+            ("settings.yaml", "timezone: Etc/UTC\n".to_owned()),
+            ("work/ai-budget.json", record),
+            (
+                "work/outlook-auth.json",
+                json!({"reconnect":true}).to_string(),
+            ),
+        ],
+    );
+    let before = get(&state, "/api/changes");
+    assert_eq!(before["budget_warning"], "near");
+    std::env::set_var("CAREERBREW_NOW", "2026-10-19T17:16:01Z");
+    let after = get(&state, "/api/changes");
+    assert_eq!(before["version"], after["version"]);
+    assert_eq!(after.get("budget_warning"), Some(&Value::Null));
+    assert!(!after.to_string().contains("CAD"));
+
+    // A replacement folder and a linked file must not supply a reminder.
+    std::env::set_var("CAREERBREW_NOW", "2026-10-19T17:15:59Z");
+    let work = root.join("work");
+    let saved = root.join("saved");
+    fs::rename(&work, &saved).unwrap();
+    std::os::unix::fs::symlink(&saved, &work).unwrap();
+    assert!(get(&state, "/api/setup").get("budget_warning").is_none());
+    fs::remove_file(&work).unwrap();
+    fs::create_dir(&work).unwrap();
+    let file = "ai-budget.json";
+    std::os::unix::fs::symlink(saved.join(file), work.join(file)).unwrap();
+    assert!(get(&state, "/api/setup").get("budget_warning").is_none());
 }

@@ -7,6 +7,13 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   const requests: string[] = [];
   const reconnect = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
   let expired = true;
+  let warning: string | null = "near";
+  await page.route("**/api/changes", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const optedIn = route.request().headers()["x-careerbrew-budget"] === "1";
+    await route.fulfill({ response, json: { ...data, version: "unchanged", budget_warning: optedIn ? warning : undefined } });
+  });
   page.on("request", req => { requests.push(new URL(req.url()).pathname); });
   await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
   await page.route("**/api/today", async route => {
@@ -34,8 +41,15 @@ test("US-81 and US-139: one step per alert, including after opening the plan", a
   await expect(page.getByText(/Other calendar note/)).toBeVisible();
   await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await alerts.getByRole("link").click();
+  // An expiry has no file write. Never reload Today or open Setup to clear it.
+  warning = null;
+  await expect(alerts.getByRole("link")).toHaveCount(0, { timeout: 12000 });
+  await expect(alerts).toContainText("careerbrew connect outlook");
+  warning = "near";
+  await alerts.getByRole("link").click({ timeout: 12000 });
   await expect(page.getByText("careerbrew day budget", { exact: true })).toBeVisible();
+  warning = null;
+  await expect(page.getByText("careerbrew day budget", { exact: true })).toHaveCount(0, { timeout: 12000 });
   expired = false;
   const fresh = page.waitForResponse(/\/api\/today$/);
   await page.getByRole("navigation", { name: "Views", exact: true }).getByRole("link", { name: "Today", exact: true }).click();
