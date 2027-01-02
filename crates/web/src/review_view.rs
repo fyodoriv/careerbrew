@@ -80,7 +80,7 @@ pub(crate) fn last_notice(store: &Store<'_>) -> Option<&'static str> {
 // A damaged last entry must not revive an older recommendation.
 fn saved_pivot(line: &str) -> Option<bool> {
     let row: serde_json::Value = serde_json::from_str(line).ok()?;
-    chrono::DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+    careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
     let values = row["values"].as_object()?;
     let mut pivot = false;
     for (metric, status) in row["status"].as_object()? {
@@ -100,6 +100,19 @@ fn saved_pivot(line: &str) -> Option<bool> {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_missing_measurement_cannot_have_a_value() {
+        let last = |values: &str| {
+            saved_pivot(&format!(
+                r#"{{"at":"2026-10-19T09:00:00+00:00","status":{{"a":"PIVOT","b":"no-data"}},"values":{values}}}"#
+            ))
+        };
+        assert_eq!(last(r#"{"a":4}"#), Some(true));
+        assert_eq!(last(r#"{"a":4,"b":null}"#), Some(true));
+        assert_eq!(last(r#"{"a":4,"b":7}"#), None);
+        assert_eq!(last(r#"{"a":4,"other":"broken"}"#), None);
+    }
 
     #[test]
     fn today_reads_only_the_latest_review_without_writing() {
@@ -132,6 +145,8 @@ mod tests {
             "null",
             r#"{"status":{"fake":"PIVOT"}}"#,
             &pivot.replace("PIVOT", "unknown"),
+            &pivot.replace("+00:00", ""),
+            &pivot.replace("2026-10-19", "bad"),
         ] {
             store
                 .write_text(&path, &format!("{pivot}\n{bad}\n"))

@@ -131,6 +131,7 @@ Today shows one link if the latest saved review recommends changing course, even
 Follow the link to run a fresh Review and see the actions in **Menu → History and plans → Review**.
 Opening Today alone leaves the history untouched.
 An unreadable last record shows a warning. Earlier recommendations stay hidden.
+The shared saved-time reader checks that the timestamp specifies a time zone.
 Saving another review refreshes an open Today panel through its existing change poll.
 
 **Hypothesis.** A change of approach is easy to miss in the Review table.
@@ -141,6 +142,8 @@ A visit to Today must never run a review or create another recommendation.
 and the hosted native checks. Open a narrow desktop panel with two saved pivot results.
 Check the link count, destination and saved history before and after an update.
 Try a later review without a pivot and an unreadable last record.
+With Today already open, replace the history with a link to the same file or a broken link.
+Check that a missing measurement with a recorded value also shows a warning and zero links.
 The [US-11 browser case](../web/e2e/work-panel.spec.ts) runs in the US-35 browser story.
 
 **Success.** Exactly one link for one or more pivot results and none for a clean review.

@@ -541,6 +541,52 @@ mod tests {
     use std::sync::Barrier;
 
     #[test]
+    fn a_link_to_the_same_review_invalidates_the_warm_decision() {
+        use std::fs;
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        fs::create_dir(&root).unwrap();
+        let file = root.join("review.jsonl");
+        let other = home.path().join("other");
+        let store = careerbrew_vault::store::Store::new(&root, false, &|_| unreachable!());
+        let cache = ResponseCache::default();
+        let read = || {
+            let key = (
+                "/api/today",
+                "minute".into(),
+                version::cache_version(&root),
+                Duration::from_secs(60),
+            );
+            cache
+                .cached(key, || {
+                    let notice = crate::review_view::last_notice(&store).unwrap_or("none");
+                    Some(Ok(notice.as_bytes().to_vec()))
+                })
+                .unwrap()
+                .unwrap()
+        };
+        assert_eq!(read().0, b"none");
+        std::os::unix::fs::symlink(&other, &file).unwrap();
+        assert_eq!(read().0, b"unreadable");
+        fs::remove_file(&file).unwrap();
+        fs::write(
+            &file,
+            r#"{"at":"2026-10-19T09:00:00+00:00","status":{"a":"PIVOT"},"values":{"a":3}}"#,
+        )
+        .unwrap();
+        let regular = version::files_version(&root, version::CHANGE_DIRS);
+        assert_eq!(read(), (b"pivot".to_vec(), false));
+        assert!(read().1);
+        fs::rename(&file, &other).unwrap();
+        std::os::unix::fs::symlink(&other, &file).unwrap();
+        assert_ne!(version::files_version(&root, version::CHANGE_DIRS), regular);
+        assert_eq!(read().0, b"unreadable");
+        fs::remove_file(&file).unwrap();
+        fs::rename(&other, &file).unwrap();
+        assert_eq!(read().0, b"pivot");
+    }
+
+    #[test]
     fn a_slow_subscription_does_not_block_the_stale_block() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
