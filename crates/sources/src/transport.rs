@@ -2614,6 +2614,17 @@ pub fn outlook_bearer(
     cfg: &Value,
     allowed: Option<&[String]>,
 ) -> Result<String> {
+    outlook_bearer_in_read(transport, cfg, allowed, false)
+}
+
+/// A successful refresh may clear the shared marker only if this read
+/// has not already found another sign-in that needs the owner's help.
+pub fn outlook_bearer_in_read(
+    transport: &Transport,
+    cfg: &Value,
+    allowed: Option<&[String]>,
+    prior_failure: bool,
+) -> Result<String> {
     let reference = crate::text(crate::field(cfg, "token"));
     if crate::text(crate::field(cfg, "auth")) != "device" {
         return secret(&reference);
@@ -2622,7 +2633,12 @@ pub fn outlook_bearer(
         transport,
         &reference,
         || refreshed(transport, cfg, &reference, allowed),
-        || Ok(careerbrew_setup::oauth::write_reconnect(false)?),
+        || {
+            if !prior_failure {
+                careerbrew_setup::oauth::write_reconnect(false)?;
+            }
+            Ok(())
+        },
     )
 }
 

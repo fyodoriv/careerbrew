@@ -93,16 +93,13 @@ struct Sources {
 
 impl Sources {
     fn append(&mut self, items: Vec<Value>, origin: &str, managed: bool) {
-        let mut outlook = 0;
         for mut row in items {
-            if row["kind"] == "outlook" {
-                outlook += 1;
-                if managed {
-                    self.feed_settings |= outlook > 1;
-                } else {
-                    self.feed_settings |=
-                        row["auth"] == "device" && row["token"] != DEFAULT_OUTLOOK;
-                }
+            if !managed
+                && row["kind"] == "outlook"
+                && row["auth"] == "device"
+                && row["token"] != DEFAULT_OUTLOOK
+            {
+                self.feed_settings = true;
             }
             row["origin"] = json!(origin);
             self.rows.push(row);
@@ -130,6 +127,13 @@ fn sources(ctx: &Context, repo: &Path) -> Option<Sources> {
             out.append(rows(ctx, &path, key, false)?, &origin, false);
         }
     }
+    // Count the combined list, including connections split across files.
+    out.feed_settings |= out
+        .rows
+        .iter()
+        .filter(|row| row["kind"] == "outlook")
+        .nth(1)
+        .is_some();
     Some(out)
 }
 
@@ -162,31 +166,52 @@ pub(crate) fn outlook_status(ctx: &Context) -> Option<bool> {
 }
 
 /// Compare names only for this response. Never resolve or return a credential.
-fn graph_devices(ctx: &Context) -> Option<Vec<(&'static str, String)>> {
-    use careerbrew_vault::atomic::StoreError;
-    let mut devices = Vec::new();
-    for (file, key, kind) in [
-        (careerbrew_day::meetings::FILE, "calendars", "calendar"),
-        ("mail.yaml", "accounts", "mail"),
-    ] {
+struct GraphDevices {
+    rows: Vec<(&'static str, String)>,
+    complete: bool,
+}
+
+impl GraphDevices {
+    fn read(ctx: &Context) -> Self {
+        let mut devices = Self {
+            rows: Vec::new(),
+            complete: true,
+        };
+        for (file, key, kind) in [
+            (careerbrew_day::meetings::FILE, "calendars", "calendar"),
+            ("mail.yaml", "accounts", "mail"),
+        ] {
+            // An unreadable file prevents a claim that every reference
+            // matches. Keep the known targets from the other file.
+            if devices.append(ctx, file, key, kind).is_none() {
+                devices.complete = false;
+            }
+        }
+        devices
+    }
+
+    fn append(&mut self, ctx: &Context, file: &str, key: &str, kind: &'static str) -> Option<()> {
+        use careerbrew_vault::atomic::StoreError;
         let text = match ctx.store().read_text_beneath(Path::new(file)) {
             Ok(text) => text,
-            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Some(()),
             Err(_) => return None,
         };
         let doc = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
         let doc = careerbrew_setup::value::from_canon(&doc);
         if doc.is_null() || (doc.is_object() && doc.get(key).is_none()) {
-            continue;
+            return Some(());
         }
         for row in doc[key].as_array()? {
-            row.as_object()?;
-            if row["kind"] == "graph" && row["auth"] == "device" {
-                devices.push((kind, row["token"].as_str().unwrap_or_default().to_owned()));
+            if !row.is_object() {
+                self.complete = false;
+            } else if row["kind"] == "graph" && row["auth"] == "device" {
+                self.rows
+                    .push((kind, row["token"].as_str().unwrap_or_default().to_owned()));
             }
         }
+        Some(())
     }
-    Some(devices)
 }
 
 /// Calendar, mail and feed refreshes share one boolean in this data root.
@@ -202,7 +227,8 @@ fn single_outlook(ctx: &Context, configured: &[Value]) -> bool {
     let Some(reference) = source["token"].as_str().filter(|s| !s.is_empty()) else {
         return false;
     };
-    graph_devices(ctx).is_some_and(|devices| devices.iter().all(|(_, token)| token == reference))
+    let devices = GraphDevices::read(ctx);
+    devices.complete && devices.rows.iter().all(|(_, token)| token == reference)
 }
 
 #[derive(Clone, Copy)]
@@ -227,7 +253,10 @@ fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> 
         .rows
         .iter()
         .any(|s| s["kind"] == "outlook" && s["auth"] == "device");
-    let devices = graph_devices(ctx).unwrap_or_default();
+    let GraphDevices {
+        rows: devices,
+        complete,
+    } = GraphDevices::read(ctx);
     if feed && configured.feed_settings {
         return Some(if devices.is_empty() {
             OutlookStep::Feed
@@ -244,6 +273,9 @@ fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> 
             *kind
         };
         return Some(OutlookStep::Account(target));
+    }
+    if !complete {
+        return Some(OutlookStep::Account("connections"));
     }
     (feed || !devices.is_empty()).then_some(OutlookStep::Default)
 }

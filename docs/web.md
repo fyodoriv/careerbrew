@@ -77,6 +77,8 @@ If the default Outlook sign-in has expired, run `careerbrew connect outlook` in 
 
 For multiple Outlook feed entries or a work source with its own sign-in, use the [work feed settings](integrations.md#outlook-sign-in). The default command could replace another connection. Today and Standup keep the dates of both failures with one repair step. Setup can also show separate calendar or mailbox guidance when a feed repair is present.
 
+Careerbrew counts the work feed connections across all settings files. If one calendar needs sign-in, a later calendar in the same read cannot clear the warning. A successful retry clears it. An unreadable mailbox file cannot hide a known calendar repair.
+
 If a calendar or mailbox uses its own sign-in, renew it in that account’s settings. The default command leaves that credential unchanged. If several connections could have failed, check which read failed first. Today and Setup clear the reminder when the last device connection is removed, even if the saved sign-in flag remains set. Editing the mailbox settings refreshes open views.
 
 The monthly budget reminder uses your saved readings and the same calendar and projection as `careerbrew day budget`. At 90% spent, or earlier if projected to exceed the limit, Today links to **Setup**. Setup explains how to check usage privately. The panel receives a category only. The next successful live refresh clears a recovered or expired warning, even if you leave Setup open. The reminders skip linked files and linked folders under the data root. No warning appears for a stale or unreadable reading. A quiet panel does not guarantee remaining funds.
