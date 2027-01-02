@@ -132,6 +132,9 @@ Follow the link to run a fresh Review and see the actions in **Menu → History 
 Opening Today alone leaves the history untouched.
 An unreadable last record shows a warning. Earlier recommendations stay hidden.
 The shared saved-time reader checks that the timestamp specifies a time zone.
+Today rejects a link or folder in place of the history file, even after caching a result.
+Measurements must be numbers or null. A goal with `no-data` can have a null or absent
+measurement. A recorded number for that goal makes the entry inconsistent.
 Saving another review refreshes an open Today panel through its existing change poll.
 
 **Hypothesis.** A change of approach is easy to miss in the Review table.

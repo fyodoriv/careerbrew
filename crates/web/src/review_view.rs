@@ -82,10 +82,13 @@ fn saved_pivot(line: &str) -> Option<bool> {
     let row: serde_json::Value = serde_json::from_str(line).ok()?;
     careerbrew_vault::clock::aware_at(row["at"].as_str()?)?;
     let values = row["values"].as_object()?;
+    if values.values().any(|v| !v.is_null() && !v.is_number()) {
+        return None;
+    }
     let mut pivot = false;
     for (metric, status) in row["status"].as_object()? {
         match status.as_str()? {
-            "no-data" => {}
+            "no-data" if values.get(metric).is_none_or(serde_json::Value::is_null) => {}
             state @ ("PIVOT" | "WATCH" | "KEEP") => {
                 values.get(metric)?.as_number()?;
                 pivot |= state == "PIVOT";

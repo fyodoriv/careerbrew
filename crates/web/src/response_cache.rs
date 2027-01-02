@@ -569,6 +569,10 @@ mod tests {
         std::os::unix::fs::symlink(&other, &file).unwrap();
         assert_eq!(read().0, b"unreadable");
         fs::remove_file(&file).unwrap();
+        assert_eq!(read().0, b"none");
+        fs::create_dir(&file).unwrap();
+        assert_eq!(read().0, b"unreadable");
+        fs::remove_dir(&file).unwrap();
         fs::write(
             &file,
             r#"{"at":"2026-10-19T09:00:00+00:00","status":{"a":"PIVOT"},"values":{"a":3}}"#,

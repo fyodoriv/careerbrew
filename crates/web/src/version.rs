@@ -1,7 +1,7 @@
 //! The `/api/changes` version: `server.files_version(CHANGE_DIRS)`.
 //!
 //! A hash of file names, inodes, sizes and mtimes (never content) under the
-//! watched folders and the root goals, settings and mail files, with the same skip rules.
+//! watched folders and the root goals, settings, mail and review files.
 
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
@@ -99,6 +99,12 @@ fn scan(base: &Path, prefix: &str, rows: &mut Vec<String>, skip_logs: bool) {
         let Ok(kind) = entry.file_type() else {
             continue;
         };
+        // Review history must be a regular file. A link to the original
+        // file and a dangling link must both invalidate a cached decision.
+        if prefix.is_empty() && name == "review.jsonl" && !kind.is_file() {
+            rows.push("invalid:review.jsonl\n".to_owned());
+            continue;
+        }
         // The reminder reader refuses links, even to the same inode.
         if kind.is_symlink()
             && matches!(
