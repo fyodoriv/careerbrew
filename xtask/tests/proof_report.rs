@@ -16,12 +16,21 @@ fn fixture() -> tempfile::TempDir {
 }
 fn compare(path: &Path, args: &[&str], code: i32) {
     let expected = if args[0] == "metrics" {
-        Command::new("bash")
+        let mut shell = Command::new("bash")
             .arg("scripts/metrics.sh")
             .current_dir(path)
             .env("LC_ALL", "C")
             .output()
-            .unwrap()
+            .unwrap();
+        // Intentional difference (#2252): Rust retired the growth counter.
+        // Only the exact zero row can differ in this empty checkout.
+        if let Some(report) = shell
+            .stdout
+            .strip_prefix(b"product python lines (*.py outside tests/): 0\n")
+        {
+            shell.stdout = report.to_vec();
+        }
+        shell
     } else {
         let mut old = oracle::expected("proof", path);
         old.stdout = String::from_utf8(old.stdout)

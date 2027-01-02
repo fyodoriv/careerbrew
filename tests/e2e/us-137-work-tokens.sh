@@ -45,7 +45,7 @@ for role in personal corporate; do
   json="$(cb work tokens --json)"
   expect "$json" '"median_new_tokens":330' "$role: the median"
   # Start a fresh server per role so it reads this home and the same dated chats.
-  CAREERBREW_NATIVE_PYTHON=off web_api_start --story-clock
+  web_api_start --story-clock
   web="$(web_api POST /api/actions/work.tokens '{"values":{"json":true}}' |
     jq -er 'select(.exit == 0) | .output')" || fail "$role: work.tokens web action failed"
   web_api_stop

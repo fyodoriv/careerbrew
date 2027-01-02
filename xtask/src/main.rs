@@ -16,7 +16,6 @@ mod inventory;
 mod learnings_table;
 mod metrics;
 mod push_context;
-mod python_growth;
 mod release_rules;
 mod replay;
 mod repository_checks;
@@ -132,9 +131,6 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|a| a == "crate-layers") {
         return crate_layers::command(&args[1..]);
     }
-    if args == ["python-growth"] {
-        return python_growth::command();
-    }
     // `scripts/check.sh` asks here, so the rule lives in `project.rs` alone.
     if args == ["python-retired"] {
         return if careerbrew_xtask::project::python_retired(std::path::Path::new(".")) {
@@ -220,7 +216,6 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
     eprintln!("       cargo xtask handover-ledger [--refusals]");
     eprintln!("       cargo xtask python-need [--write]");
-    eprintln!("       cargo xtask python-growth");
     eprintln!("       cargo xtask check-unit-test-map");
     eprintln!("       cargo xtask check-release-additions");
     eprintln!("       cargo xtask check-sources | check-stories | ai-coverage | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
