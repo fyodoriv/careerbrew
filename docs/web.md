@@ -95,6 +95,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Use the same hosted commands. Leave Setup open after a simulated device sign-in with an unread Outlook source. Replace the budget record or its parent with a link to the same object. Require one reconnect instruction per view before recovery, zero after recovery and no budget warning at the next poll for either link. Stop on one duplicate, one missed current sign-in failure or one stale warning. Keep the last pull visible until a new pull succeeds. See [unread sources](../crates/feed/src/unread.rs) and the [refresh version](../crates/web/src/version.rs).
 
+**Connection scope hypothesis.** A successful device refresh clears a shared flag. Another calendar or mailbox can clear it while a feed still needs sign-in. A shared failure can also mark a healthy feed as broken. Use the last pull to identify a failed feed. Keep its repair if a different sign-in could have cleared the flag.
+
+**Measurement and thresholds.** Repeat the hosted commands above, including US-37. Check separate Graph calendar and mailbox references, two Outlook feeds with one failure, and a failure with no matching row. Expect one command per view, zero false failures on the healthy feed, and zero changes to the saved errors. Stop at the first mismatch. See [device refresh](../crates/sources/src/transport.rs) and the [calendar reader](../crates/day/src/meetings.rs).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
