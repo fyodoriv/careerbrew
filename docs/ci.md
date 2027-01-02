@@ -197,6 +197,10 @@ The stand-in records only a count mark and returns 127. If it cannot verify the 
 - **Pivot** — Stop after three attempts or one false credit. Keep blocking every start in this report, including learner Python.
 - **Anchor** — [Hosted baseline](https://github.com/fyodoriv/careerbrew/actions/runs/53317554873) and the [practice decision](https://github.com/fyodoriv/careerbrew/issues/2633).
 
+The [#3529 review](https://github.com/fyodoriv/careerbrew/pull/3529) adds two cases to the same prediction and pivot.
+Isolating shell startup and checking an inherited descriptor without Linux procfs should each preserve the 1 of 2 result.
+Run both controls in the hosted `xtask` measurement above. Require 1 of 6 in the existing [macOS nightly](../.github/workflows/macos-nightly.yml) control and zero credit for unverified starts.
+
 A draft skips `readiness` (#2310), so each push to a draft takes one job slot, not two.
 `ready_for_review` starts `readiness` and the whole gate, so no pull request merges without it.
 The pre-push hook still scans each push for private text and secrets before it leaves the machine.
