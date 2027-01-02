@@ -283,8 +283,8 @@ test("US-42: Today points to one missing connection step and Setup keeps the lis
     await expect(page.getByRole("link", { name: "Connect a work tool" })).toHaveCount(0);
     await expect(page.getByText(/Set up my Careerbrew work feed/)).toHaveCount(0);
     const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
-    await asks.locator("summary").click();
-    await expect(asks).toContainText("No work feed yet");
+    await asks.locator(":scope > summary").click();
+    await expect(asks.getByText(/No work feed yet/)).toBeVisible();
     await expect(asks).not.toContainText("careerbrew connect slack");
     configure(true, false);
     await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
