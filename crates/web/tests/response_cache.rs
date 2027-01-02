@@ -248,9 +248,67 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     set("web_cache_seconds: 300");
     cache("/api/jobs/search");
     assert_eq!(cache("/api/jobs/search"), "hit");
+    changed_interviews(&state, &data);
     fs::write(data.join("machine.yaml"), "role: corporate\n").unwrap();
-    for target in ["/api/jobs/search", "/api/indie"] {
+    for target in [
+        "/api/jobs/search",
+        "/api/indie",
+        "/api/interviews?changed=1",
+    ] {
         let (status, _, body) = get(target);
         assert_eq!(status, 403, "{target}: {body}");
     }
+}
+
+// The reminder reads only marks, even when the full catalog is unavailable.
+fn changed_interviews(state: &State, data: &Path) {
+    let path = "/api/interviews?changed=1";
+    let read = || ask(state, "GET", path);
+    let names = || {
+        let (status, cache, body) = read();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(cache, None);
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()
+    };
+    let marks = data.join("prep/stale.json");
+    let none = serde_json::json!({"changed": []});
+    assert_eq!(names(), none);
+    assert!(!marks.exists());
+    fs::create_dir_all(data.join("prep")).unwrap();
+    fs::write(&marks, r#"{"summit":{"company":"Summit","reason":"private"},"meadow labs":{"company":"Meadow Labs","at":"2026-11-01"}}"#).unwrap();
+    assert_eq!(
+        names(),
+        serde_json::json!({"changed": ["Meadow Labs", "Summit"]})
+    );
+    let (status, _, catalog) = ask(state, "GET", "/api/interviews");
+    assert_eq!(status, 200);
+    let catalog: serde_json::Value = serde_json::from_str(&catalog).unwrap();
+    assert!(catalog.get("changed").is_none());
+    for damaged in [
+        "{",
+        "[]",
+        r#"{"meadow":{"company":"Elsewhere"}}"#,
+        r#"{"meadow":false}"#,
+    ] {
+        fs::write(&marks, damaged).unwrap();
+        assert_eq!(read().0, 500);
+    }
+    fs::write(&marks, "{}").unwrap();
+    assert_eq!(names(), none);
+    fs::remove_file(&marks).unwrap();
+    std::os::unix::fs::symlink(data.join("outside.json"), &marks).unwrap();
+    assert_eq!(read().0, 500);
+    fs::remove_file(marks).unwrap();
+    let request = Request {
+        method: "GET".into(),
+        target: path.into(),
+        headers: vec![("Host".into(), "127.0.0.1:8765".into())],
+        http09: false,
+    };
+    let Outcome::Answer(answer) = state.handle(&request, b"") else {
+        panic!("forwarded a guarded request");
+    };
+    assert_eq!(answer.status, 401);
+    fs::write(data.join("machine.yaml"), "role: [").unwrap();
+    assert_eq!(read().0, 500);
 }
