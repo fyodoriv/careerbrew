@@ -313,7 +313,7 @@ Judge it after 40 quick runs and 20 train gates (issue #3047).
 
 **Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=watch_loop` and the full gate. Keep the first off/on pair inside the held turn. Require two starts, two completed writes, one live watcher before the final stop and zero after it. Require a successful stop in both runs. Investigate one failure or a timeout without increasing the wait limit.
 
-**Anchor.** [The failed shutdown assertion](https://github.com/fyodoriv/careerbrew/actions/runs/53303048975/job/165073241876) and [the worker fixture](../crates/cbcli/tests/watch_loop.rs).
+**Anchor.** Run 53303048975, job 165073241876, failed at the final stop in [the watcher test](../crates/cbcli/tests/watch_loop.rs).
 
 ### Run only some suites
 

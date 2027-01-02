@@ -121,6 +121,10 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Repeat the hosted checks above and the synthetic Outlook replay. Check both calendar orders, a clean retry, invalid mailbox settings with a valid calendar, and feeds split between files. Require one safe repair on Today and Setup during failure, zero after a successful retry, and zero extra token requests. Stop on one mismatch. See [calendar acquisition](../crates/day/src/meetings.rs) and [the sign-in marker](../crates/setup/src/oauth.rs).
 
+**Shared views hypothesis.** Standup lacks Today’s separate reminder. Removing the command in the shared response can leave it without a repair. A different device connection can clear a shared reconnect flag. Keeping the failure detail, suppressing only a duplicate visible command and requiring one matching connection before assuming recovery should preserve the right action.
+
+**Measurement and thresholds.** Repeat the hosted checks above with the same saved failure in Standup, Today and Setup. Include two Outlook connections with different outcomes. Require one command in each affected view, one explanation in Setup, and zero failed sources hidden by another connection. Stop at one missing command, repeated instruction or concealed error. See [device refresh](../crates/sources/src/transport.rs) and [Standup](../web/src/standup.tsx).
+
 ### Review changed interviews from Today (US-31)
 
 On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
@@ -136,10 +140,6 @@ A signed-in Today page requests `/api/interviews?changed=1` once per visit after
 **Pivot.** Stop on one corporate request, one wrong company or one duplicate reminder. Recheck the role guard and the saved prep record before changing any display threshold.
 
 **Anchor.** [US-31](user-stories.md#us-31-pivot-when-the-company-or-its-promotion-process-changes) and the [interview detail](../crates/web/src/jobs_views.rs).
-
-**Shared views hypothesis.** Standup lacks Today’s separate reminder. Removing the command in the shared response can leave it without a repair. A different device connection can clear a shared reconnect flag. Keeping the failure detail, suppressing only a duplicate visible command and requiring one matching connection before assuming recovery should preserve the right action.
-
-**Measurement and thresholds.** Repeat the hosted checks above with the same saved failure in Standup, Today and Setup. Include two Outlook connections with different outcomes. Require one command in each affected view, one explanation in Setup, and zero failed sources hidden by another connection. Stop at one missing command, repeated instruction or concealed error. See [device refresh](../crates/sources/src/transport.rs) and [Standup](../web/src/standup.tsx).
 
 ### A watcher update on Today (US-30)
 
