@@ -71,6 +71,48 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
     }
 }
 
+/// The personal Today reminder needs just the marked names. Reading the
+/// catalog here would open every prep file and omit unsourced companies.
+pub(crate) fn changed_interviews(ctx: &Context) -> Option<J> {
+    use careerbrew_vault::atomic::StoreError;
+    let prep = ctx.root.join("prep");
+    let empty = || json::obj(vec![("changed", J::List(Vec::new()))]);
+    match std::fs::symlink_metadata(&prep) {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Some(empty()),
+        Ok(info) if info.is_dir() => {}
+        _ => return None,
+    }
+    let raw = match ctx
+        .store()
+        .read_text_nofollow(&prep.join("stale.json"), false)
+    {
+        Ok(text) => text,
+        Err(StoreError::Io(e)) if e.kind() == ErrorKind::NotFound => return Some(empty()),
+        Err(_) => return None,
+    };
+    let marks: std::collections::BTreeMap<String, Value> = serde_json::from_str(&raw).ok()?;
+    let mut changed = Vec::new();
+    for (key, mark) in marks {
+        // Older marks have only the folded key and the reason.
+        let fields = mark.as_object()?;
+        let name = match fields.get("company") {
+            Some(value) => value.as_str()?,
+            None => key.as_str(),
+        };
+        if matches!(name, "" | "." | "..")
+            || name.trim_matches(is_space) != name
+            || casefold(name) != key
+            || ["reason", "at"]
+                .iter()
+                .any(|k| fields.get(*k).is_some_and(|v| !v.is_string()))
+        {
+            return None;
+        }
+        changed.push(json::s(name));
+    }
+    Some(json::obj(vec![("changed", J::List(changed))]))
+}
+
 /// `GET /api/jobs/search`; None forwards.
 pub fn search(ctx: &Context, dist: &Path, terms: &[String]) -> Option<J> {
     std::panic::catch_unwind(AssertUnwindSafe(|| {

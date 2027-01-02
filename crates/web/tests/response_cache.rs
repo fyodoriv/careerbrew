@@ -284,8 +284,12 @@ fn changed_interviews(state: &State, data: &Path) {
     assert_eq!(status, 200);
     let catalog: serde_json::Value = serde_json::from_str(&catalog).unwrap();
     assert!(catalog.get("changed").is_none());
+    fs::write(&marks, r#"{"old name":{"reason":"changed"}}"#).unwrap();
+    assert_eq!(names(), serde_json::json!({"changed": ["old name"]}));
     for damaged in [
         "{",
+        r#"{"meadow":{"reason":{}}}"#,
+        r#"{"meadow":{"at":123}}"#,
         "[]",
         r#"{"meadow":{"company":"Elsewhere"}}"#,
         r#"{"meadow":false}"#,
@@ -309,6 +313,8 @@ fn changed_interviews(state: &State, data: &Path) {
         panic!("forwarded a guarded request");
     };
     assert_eq!(answer.status, 401);
+    fs::write(data.join("machine.yaml"), "role: unknown").unwrap();
+    assert_eq!(read().0, 403);
     fs::write(data.join("machine.yaml"), "role: [").unwrap();
     assert_eq!(read().0, 500);
 }

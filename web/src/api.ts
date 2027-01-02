@@ -629,6 +629,7 @@ export const api = {
   jobSearch: view<JobSearch>("/api/jobs/search"),
   professionSwitch: view<ProfessionSwitch>("/api/jobs/profession"),
   askProfession: (body: Record<string, unknown>) => call<ProfessionSwitch>("/api/jobs/profession", { method: "POST", body: JSON.stringify(body) }),
+  changedInterviews: () => call<{ changed?: string[] }>("/api/interviews?changed=1"),
   interviews: view<Interviews>("/api/interviews"),
   interview: (company: string) => call<InterviewDetail>(`/api/interviews/${encodeURIComponent(company)}`),
   work: view<Work>("/api/work"),

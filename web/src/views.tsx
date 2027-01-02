@@ -644,8 +644,32 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
   );
 }
 
+// This component mounts only on a personal Today page. Re-read the marks
+// on each visit so confirming a change in prep removes the reminder.
+function InterviewChanges() {
+  const { data, error } = useData(api.changedInterviews);
+  if (error) return <p className="callout" role="status">Could not check interview changes. Reopen Today to try again.</p>;
+  const names = data?.changed;
+  if (!names?.length) return null;
+  const link = (name: string) => `#/interviews/${encodeURIComponent(name)}`;
+  return (
+    <aside aria-label="Interview changes" className="callout callout-warn wrap-anywhere">
+      {names.length === 1 ? (
+        <a href={link(names[0])}>Review the updated interview process for {names[0]}</a>
+      ) : (
+        <details>
+          <summary>Review interview changes at {names.length} companies</summary>
+          <ul className="list">
+            {names.map(name => <li key={name}><a href={link(name)}>{name}</a></li>)}
+          </ul>
+        </details>
+      )}
+    </aside>
+  );
+}
+
 // Issue #146: decisions, the next step and workers, the plan, then the log (VIEW_BLOCKS in order.ts).
-export function TodayView({ liveStale = false, watchReloadFailed = false }: { liveStale?: boolean; watchReloadFailed?: boolean } = {}) {
+export function TodayView({ personal = false, liveStale = false, watchReloadFailed = false }: { personal?: boolean; liveStale?: boolean; watchReloadFailed?: boolean } = {}) {
   const [state] = useHashState();
   const focusUpdate = state.update === "draft";
   const health = useFeedHealth();
@@ -655,6 +679,7 @@ export function TodayView({ liveStale = false, watchReloadFailed = false }: { li
   const panel = !!capturePanel();
   const sourceStatus = (
     <>
+      {personal && <InterviewChanges />}
       {watchReloadFailed && (
         <p className="callout callout-warn" role="status">
           <strong>The day watcher could not update.</strong>{" "}

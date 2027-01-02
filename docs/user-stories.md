@@ -580,18 +580,20 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Jobs
 - **As** an employee, **I want** to hear when a company's hiring or promotion process changes, **so that** my prep and case follow the new rules.
 - **Acceptance criteria**:
-  - Given a changed company loop, when I open the panel, then Today asks me to review it and the company under Jobs is marked stale. (**Not shipped:** Today has no review ask. The stale mark shows in Interviews, under Jobs.)
+  - Given a changed interview process, when I open Today on a personal machine, then one reminder links to that company in Jobs → Interviews. The detail shows what changed and when.
+  - Given several changed companies, when I expand the reminder, then I see one link per company and keep my unsent answer. When the machine role is unknown or corporate, Today makes no interview request.
   - Given an updated ladder, when `careerbrew changes` runs (or the watcher's hourly check), then the change is recorded, the promotion case is re-assessed, and today's plan is rebuilt.
   - Given a changed company loop or source page, when changes run, then the job strategy is rebuilt and that company's prep is marked stale.
   - If the watcher cannot write the strategy or prep marks, it records the source error and finishes the cycle. The old snapshot keeps the change available for the next check.
   - Given a stale mark, when I run the prep check for that company, then the first gap is `company:changed`; answering it yes clears the mark.
 - **Metric**: `promo_coverage` in `careerbrew review` (always graded against the current ladder). **Target**: >= 0.8.
 - **Skill**: `skills/careerbrew-weekly-review`
-- **Web views**: Interviews
+- **Web views**: Today, Interviews
 
 | Case | Test | Log event |
 |---|---|---|
 | happy | `tests/e2e/us-31-changes.sh` | `changes.pivot` |
+| personal reminder and role guard | `tests/e2e/us-35-web-app.sh` | `web.api` |
 
 ## US-32: Keep company and hiring information fresh, including AI policies
 

@@ -73,6 +73,10 @@ The Goals date picker starts at today in the configured time zone for new or cha
 
 ### Review changed interviews from Today (US-31)
 
+On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
+
+A signed-in Today page requests `/api/interviews?changed=1` once per visit after the role resolves to personal. It keeps the returned names in the mounted view only. Older servers return the regular catalog without the `changed` field, so the panel shows no reminder. If the check fails, Today says it could not check and offers a retry by reopening the view.
+
 **Hypothesis.** A changed interview process is easy to miss because the warning is inside the company detail. A single reminder on a personal Today panel should take the owner to that detail without a second copy of the interview plan.
 
 **Measurement.** Run the hosted native checks and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-31-changes us-35-web-app"`. In an isolated panel, open Today with zero, one and two changed companies. Check the company link, clear the marks and reopen Today. Trace personal requests with a corporate or unknown role.

@@ -6,3 +6,9 @@ test("US-31: a loop whose process changed says so", async ({ page }) => {
   await open(page, "interviews/Datadog");
   await shot(page.locator(".callout-error", { hasText: "Process changed" }), "process-changed");
 });
+
+test("US-31: one review link on a personal Today page", async ({ page }) => {
+  await page.route(/\/api\/interviews\?changed=1$/, route => route.fulfill({ json: { changed: ["Meadow Labs"] } }));
+  await open(page, "today");
+  await shot(page.getByRole("complementary", { name: "Interview changes" }), "review-interview");
+});
