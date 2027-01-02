@@ -91,6 +91,13 @@ fn scan(base: &Path, prefix: &str, rows: &mut Vec<String>, skip_logs: bool) {
         let Ok(kind) = entry.file_type() else {
             continue;
         };
+        // The reminder reader refuses links, even to the same inode.
+        if kind.is_symlink()
+            && prefix == "work/"
+            && matches!(name.as_str(), "ai-budget.json" | "outlook-auth.json")
+        {
+            rows.push(format!("linked:{prefix}{name}\n"));
+        }
         if kind.is_dir() {
             if !skip_logs || name != "logs" {
                 scan(&path, &format!("{prefix}{name}/"), rows, false);
@@ -109,6 +116,9 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
         if matches!(*dir, "goals.yaml" | "settings.yaml") {
             row(&base, dir, "", &mut rows);
         } else if base.is_dir() {
+            if *dir == "work" && base.is_symlink() {
+                rows.push("linked:work/\n".into());
+            }
             scan(&base, &format!("{dir}/"), &mut rows, false);
         }
     }

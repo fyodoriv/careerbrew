@@ -134,8 +134,11 @@ fn work_record(ctx: &Context, name: &str) -> Option<Value> {
 }
 
 pub(crate) fn outlook_reconnect(ctx: &Context) -> bool {
-    work_record(ctx, "work/outlook-auth.json")
-        .is_some_and(|record| record["reconnect"].as_bool() == Some(true))
+    outlook_status(ctx) == Some(true)
+}
+
+pub(crate) fn outlook_status(ctx: &Context) -> Option<bool> {
+    work_record(ctx, "work/outlook-auth.json")?["reconnect"].as_bool()
 }
 
 /// Same local month, expiry and projection as day budget. Only a fixed
@@ -217,14 +220,15 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         ),
         _ => return None,
     };
-    let reconnect = outlook_reconnect(ctx);
+    let outlook = outlook_status(ctx);
+    let reconnect = outlook == Some(true);
     let unresolved = std::cell::RefCell::new(Vec::new());
     let missing = |kind: &str| unresolved.borrow_mut().push(kind.to_owned());
     let secrets = connectors::MachineSecrets {
         allowed,
         missing: &missing,
     };
-    let unread = crate::views::unread_sources(ctx);
+    let unread = crate::views::unread_sources(ctx, outlook);
     let configured = sources(ctx, &repo)?;
     let slot = |source: &Value| format!("{}/{}", source["origin"], source["kind"]);
     let mut counts = BTreeMap::<String, usize>::new();
@@ -246,6 +250,12 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                     && source["origin"] == row.origin
                     && row.place == *place
                     && Some(row.of) == of
+            });
+            // Device status already gives the same command for this connector.
+            let row = row.filter(|row| {
+                !(row.outlook_sign_in()
+                    && source["auth"] == "device"
+                    && (reconnect || state["secret_ok"] == false))
             });
             if let Some((row, step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
                 // A part that is missing is no setup fault.

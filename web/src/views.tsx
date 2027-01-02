@@ -1300,7 +1300,7 @@ const WATCH_ACTIONS: Record<string, { action: "on" | "off" | "pause" | "resume";
 };
 
 export function SetupView({ budgetWarning }: BudgetStatus = {}) {
-  const q = useData(api.setup);
+  const q = useData(api.setup, [], { live: true });
   const budget = usageNotice(budgetWarning === undefined ? q.data?.budget_warning : budgetWarning);
   const d = q.data;
   const ov = useData(api.overview);
