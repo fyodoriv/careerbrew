@@ -24,6 +24,18 @@ describe("sign-in across restarts (issue #141)", () => {
   afterEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
   const reply = (status: number, body: unknown) => vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
 
+  it("discards the legacy catalog before Today can retain it", async () => {
+    vi.stubGlobal("fetch", reply(200, { companies: [{ name: "Synthetic", prep_score: 73 }], patterns: {} }));
+    await expect(api.changedInterviews()).resolves.toEqual([]);
+  });
+
+  it("rejects malformed reminder data", async () => {
+    for (const changed of ["not a list", [false], [{ name: "Synthetic", target: [] }]]) {
+      vi.stubGlobal("fetch", reply(200, { changed }));
+      await expect(api.changedInterviews()).rejects.toThrow();
+    }
+  });
+
   it("a 401 from any view tells the app it is signed out", async () => {
     sessionStorage.setItem("careerbrew-token", "rotated");
     vi.stubGlobal("fetch", reply(401, { error: "missing or wrong token" }));

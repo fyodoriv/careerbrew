@@ -303,6 +303,37 @@ fn changed_interviews(state: &State, data: &Path) {
     std::os::unix::fs::symlink(data.join("outside.json"), &marks).unwrap();
     assert_eq!(read().0, 500);
     fs::remove_file(marks).unwrap();
+    let prep = data.join("prep");
+    fs::rename(&prep, data.join("linked-prep")).unwrap();
+    std::os::unix::fs::symlink("linked-prep", &prep).unwrap();
+    fs::remove_file(data.join(".plaintext")).unwrap();
+    std::env::set_var("CAREERBREW_ENCRYPT", "on");
+    let file = prep.join("stale.json");
+    Context::from_env()
+        .unwrap()
+        .store()
+        .write_text(&file, r#"{"meadow labs":{"company":"Meadow Labs"}}"#)
+        .unwrap();
+    assert!(fs::read(&file)
+        .unwrap()
+        .starts_with(careerbrew_vault::MAGIC));
+    assert_eq!(names()["changed"].as_array().unwrap().len(), 1);
+    fs::remove_file(&prep).unwrap();
+    std::os::unix::fs::symlink(data.parent().unwrap(), &prep).unwrap();
+    assert_eq!(read().0, 500);
+    fs::remove_file(&prep).unwrap();
+    fs::rename(data.join("linked-prep"), &prep).unwrap();
+    fs::write(data.join(".plaintext"), "").unwrap();
+    let log = fs::read_to_string(data.join("logs/events.jsonl")).unwrap();
+    assert!(log.lines().any(|line| {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        row["event"] == "web.api"
+            && row["route"] == "interviews"
+            && row["status"] == "error"
+            && row["error"] == "ValueError"
+    }));
+    assert!(!log.contains("Meadow Labs"));
+
     let request = Request {
         method: "GET".into(),
         target: path.into(),

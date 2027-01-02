@@ -1,4 +1,8 @@
-import { renameSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isolatedServer } from "./pm-slack-fixture";
 import { expect, test } from "@playwright/test";
 import { NOW, TOKEN } from "../playwright.config";
 
@@ -169,48 +173,59 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
   expect(sent).toEqual([]);
 });
 
-// Use the existing company detail. Merely opening a reminder cannot confirm a change.
-test("US-31: Today links to each changed interview and drops confirmed changes", async ({ page, context }) => {
-  const changed = ["Meadow Labs"];
-  const query = /\/api\/interviews\?changed=1$/;
-  await page.route(query, route => route.fulfill({ json: { changed } }));
-  await page.route("**/api/interviews/Meadow%20Labs", route => route.fulfill({ json: {
-    company: "Meadow Labs", known: false, loop: [], values: [], source_list: {},
-    stale: { reason: "New technical round", at: "2026-11-01" },
-  } }));
-  await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
-  await page.route("**/api/inbox", route => route.fulfill({ json: { inbox: [
-    { id: "ask", type: "question", kind: "question", text: "What next?", status: "open" },
-  ] } }));
-  await page.goto(`/?panel=${windowKey}#/today&token=${TOKEN}`);
-  const notice = page.getByRole("complementary", { name: "Interview changes" });
-  await expect(notice).toHaveCount(1);
-  await expect(notice.getByRole("link")).toHaveAccessibleName(/Meadow Labs/);
-  await notice.getByRole("link").click();
-  await expect(page.getByRole("heading", { name: "Interview loop: Meadow Labs" })).toBeVisible();
-  await expect(page.getByText(/Process changed on .*New technical round/)).toBeVisible();
-  const nav = page.getByRole("navigation", { name: "Views", exact: true });
-  changed.push("Summit & Field");
-  await nav.getByRole("link", { name: "Today" }).click();
-  await expect(notice).toHaveCount(1);
-  const questions = page.locator("details.decision").filter({ hasText: "Questions for you" });
-  await questions.locator("summary").first().click();
-  const draft = questions.getByRole("textbox", { name: /Answer: What next/ });
-  await draft.fill("An unsent draft");
-  await notice.locator("summary").click();
-  await expect(notice.getByRole("link")).toHaveText(changed);
-  await expect(notice.getByRole("link").last()).toHaveAttribute("href", "#/interviews/Summit%20%26%20Field");
-  await expect(draft).toHaveValue("An unsent draft");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await nav.getByRole("link", { name: "Practice" }).click();
-  await expect(page.getByRole("region", { name: "Interview Vim" })).toBeVisible();
-  changed.length = 0;
-  const cleared = page.waitForResponse(query);
-  await nav.getByRole("link", { name: "Today" }).click();
-  expect(await (await cleared).json()).toEqual({ changed: [] });
-  await expect(questions).toBeVisible();
-  await expect(notice).toHaveCount(0);
-  expect(context.pages()).toHaveLength(1);
+test("US-31: prep confirmation removes only the reviewed interview from Today", async ({ page }) => {
+  const cli = fileURLToPath(new URL("../../target/release/careerbrew-native", import.meta.url));
+  let confirm: (company: string) => void;
+  const server = await isolatedServer(NOW, env => {
+    const root = env.CAREERBREW_HOME;
+    mkdirSync(join(root, "prep"), { recursive: true });
+    writeFileSync(join(root, ".plaintext"), "");
+    writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
+    writeFileSync(join(root, "prep/stale.json"), JSON.stringify({
+      "meadow labs": { company: "Meadow Labs", reason: "New technical round", at: "2026-11-01" },
+      "summit & field": { company: "Summit & Field", reason: "New first round", at: "2026-11-02" },
+    }));
+    confirm = company => {
+      execFileSync(cli, ["prep", "check", company, "--yes", "company:changed", "--json"], { env, stdio: "pipe" });
+    };
+  });
+  try {
+    const query = /\/api\/interviews\?changed=1$/;
+    await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [] } }));
+    await page.route("**/api/inbox", route => route.fulfill({ json: { inbox: [
+      { id: "ask", type: "question", kind: "question", text: "What next?", status: "open" },
+    ] } }));
+    await page.goto(`${server.origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+    const notice = page.getByRole("complementary", { name: "Interview changes" });
+    await expect(notice).toHaveCount(1);
+    const questions = page.locator("details.decision").filter({ hasText: "Questions for you" });
+    await questions.locator("summary").first().click();
+    const draft = questions.getByRole("textbox", { name: /Answer: What next/ });
+    await draft.fill("An unsent draft");
+    await notice.locator("summary").click();
+    await expect(notice.getByRole("link")).toHaveText(["Meadow Labs", "Summit & Field"]);
+    await expect(notice.getByRole("link").last()).toHaveAttribute("href", "#/interviews/Summit%20%26%20Field");
+    await expect(draft).toHaveValue("An unsent draft");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await notice.getByRole("link", { name: "Meadow Labs" }).click();
+    await expect(page.getByRole("heading", { name: "Interview loop: Meadow Labs" })).toBeVisible();
+    await expect(page.getByText(/Process changed on .*New technical round/)).toBeVisible();
+    const today = page.getByRole("navigation", { name: "Views", exact: true }).getByRole("link", { name: "Today" });
+    confirm!("Meadow Labs");
+    await today.click();
+    await expect(notice.getByRole("link")).toHaveAccessibleName(/Summit & Field/);
+    await notice.getByRole("link").click();
+    await expect(page.getByText(/Process changed on .*New first round/)).toBeVisible();
+    confirm!("Summit & Field");
+    const cleared = page.waitForResponse(query);
+    await today.click();
+    expect(await (await cleared).json()).toEqual({ changed: [] });
+    await expect(questions).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    expect(page.context().pages()).toHaveLength(1);
+  } finally {
+    await server.stop();
+  }
 });
 
 test("US-31: an unknown machine role makes no interview request", async ({ page }) => {
