@@ -277,6 +277,38 @@ describe("Orca worker identities in the current panel", () => {
     }
   });
 
+  it("recognizes the same project without a live Orca list and respects its end", () => {
+    for (const [stored, other] of [[full, c], [c, full]]) {
+      const links = new Map<string, Link>();
+      track(links, { ...parent, id:stored });
+      const same = { ...project, id:other };
+      expect(rows([same], links, []).map(r => r.label)).toEqual(["Coordinator"]);
+      expect(rows([{ ...same, state:"ended" }], links, [])).toEqual([]);
+    }
+  });
+
+  it("leaves an exact Codex registration intact when its Orca neighbour returns", async () => {
+    const handle = panel(undefined, "", reads);
+    await handle({ op:"track", link:{ ...link, id:c, target:c } });
+    await handle({ op:"track", link:{ ...parent, id:full } });
+    const before = await list(handle);
+    await handle({ op:"track", link:{ ...parent, label:"Updated" } });
+    expect(await list(handle)).toEqual([before[0], { ...before[1], label:"Updated" }]);
+    await handle({ op:"end", id:full });
+    expect(await list(handle)).toEqual([before[0]]);
+  });
+
+  it("rejects cycles through either spelling before storing a link", () => {
+    const links = new Map<string, Link>();
+    expect(() => track(links, { ...parent, parent:full })).toThrow("Circular");
+    track(links, { ...link, parent:full });
+    expect(() => track(links, { ...parent, parent:a })).toThrow("Circular");
+    expect([...links.keys()]).toEqual([a]);
+    track(links, parent);
+    expect(() => track(links, { ...parent, id:full, parent:a })).toThrow("Circular");
+    expect(links.get(c)?.parent).toBeUndefined();
+  });
+
   it("does not alias a Codex UUID or an independent project ID to an Orca target", async () => {
     for (const separate of [{ ...link, id:c, target:c }, { ...parent, target:b }]) {
       const handle = panel(undefined, "", reads);
