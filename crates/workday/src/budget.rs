@@ -204,15 +204,27 @@ fn row(point: &Point) -> Value {
     })
 }
 
+fn usage(data: &Value) -> Option<Vec<Point>> {
+    data.get("usage")?.as_array()?.iter().map(parsed).collect()
+}
+
+/// Project a read-only snapshot. Viewing it never consumes a day-start warning.
+pub fn saved_outlook<Z: TimeZone>(data: &Value, now: DateTime<Z>) -> Option<Outlook> {
+    let points = usage(data)?;
+    if points
+        .iter()
+        .any(|p| p.limit <= 0.0 || p.spent < 0.0 || currency(&p.currency).is_none())
+    {
+        return None;
+    }
+    Some(outlook(&points, now))
+}
+
 /// The stored points and the warnings already shown. A file of another shape
 /// is an error, so that no write replaces what this cannot read.
 fn stored(root: &Path) -> Result<(Vec<Point>, Value)> {
     let data = read_json(root, FILE, json!({"usage": []})).map_err(|_| damaged())?;
-    let points = data
-        .get("usage")
-        .and_then(Value::as_array)
-        .and_then(|rows| rows.iter().map(parsed).collect::<Option<Vec<_>>>())
-        .ok_or_else(damaged)?;
+    let points = usage(&data).ok_or_else(damaged)?;
     let warned = data.get("warned").cloned().unwrap_or_else(|| json!({}));
     Ok((points, warned))
 }

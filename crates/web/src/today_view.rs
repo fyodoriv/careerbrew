@@ -3,8 +3,8 @@
 //!
 //! The view returns None for any input it does not read as Python does, and
 //! the front then forwards the request. Beyond the inputs of `GET /api/week`,
-//! those are the health inputs of `GET /api/feed/health`. Every input is
-//! read before saving a plan.
+//! those are the health inputs of `GET /api/feed/health` and optional work
+//! reminders. A bad usage or sign-in record leaves its reminder out.
 
 use crate::json::{self, J};
 use crate::plan_views::{load, plan_wall_time, Labels, Loaded};
@@ -417,6 +417,8 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
         next.extend(added.into_iter().filter(|(key, _)| *key != "project"));
     }
 
+    let reconnect = crate::setup_views::outlook_reconnect(ctx);
+    let budget = crate::setup_views::budget_warning(ctx);
     let health = views::feed_health_get(ctx)?;
     let Some(J::List(sources)) = field(&health, "sources") else {
         return None;
@@ -480,6 +482,12 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
         ("summary", summary),
         ("feed_health", health),
     ];
+    if reconnect {
+        out.push(("outlook_reconnect", J::Bool(true)));
+    }
+    if let Some(warning) = budget {
+        out.push(("budget_warning", json::s(warning)));
+    }
     match lesson {
         Some(Some(lesson)) => out.push(("lesson", lesson)),
         Some(None) => {}

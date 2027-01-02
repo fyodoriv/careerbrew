@@ -73,6 +73,10 @@ The Goals date picker starts at today in the configured time zone for new or cha
 
 ### Outlook and monthly usage on Today (US-81, US-139)
 
+If a sign-in has expired, run `careerbrew connect outlook` in the current app’s terminal. Today shows this step once above the plan, even if the calendar also requests it. Sign in there and return to Today. The panel asks for no password or code.
+
+The monthly budget reminder uses your saved readings and the same calendar and projection as `careerbrew day budget`. At 90% spent, or earlier if projected to exceed the limit, Today links to **Setup**. Setup explains how to check usage privately. The panel receives a category only. No warning appears for a stale or unreadable reading. A quiet panel does not guarantee remaining funds.
+
 **Hypothesis.** A reconnect request in a folded plan can go unseen. The budget projection is easy to miss between work sessions. Showing a single step for each on Today should let the owner see both without opening a second page or exposing usage amounts.
 
 **Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=batch -f parts="checks native"` and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-35-web-app us-81-outlook-sign-in us-139-ai-budget"`. Check an isolated signed-in panel with a saved reconnect flag, the same calendar note, a fresh reading at 90% of the monthly limit, a projection over the limit, recovery and a stale reading. Compare the saved files before and after.

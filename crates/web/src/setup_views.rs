@@ -2,8 +2,7 @@
 //! merged policy and the state of each connector, through the libraries the
 //! `machine`, `plugin` and `connectors` commands use.
 //!
-//! The body is Python's, byte for byte. Python does not redact this view, so
-//! this one does not either.
+//! The native view can add a monthly warning category. It omits amounts.
 //!
 //! The server turns None into a setup error naming the records to inspect.
 
@@ -126,6 +125,48 @@ fn plugin_row(plugin: &plugins::Installed) -> Option<Value> {
     }))
 }
 
+// Only read existing records in this data root. A missing or unreadable
+// optional record must not prevent a work session from opening.
+fn work_record(ctx: &Context, name: &str) -> Option<Value> {
+    let path = ctx.root.join(name);
+    let parent = path.parent()?.canonicalize().ok()?;
+    if !parent.starts_with(ctx.root.canonicalize().ok()?) {
+        return None;
+    }
+    let text = ctx
+        .store()
+        .read_text_nofollow(&parent.join(path.file_name()?), false)
+        .ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+pub(crate) fn outlook_reconnect(ctx: &Context) -> bool {
+    work_record(ctx, "work/outlook-auth.json")
+        .is_some_and(|record| record["reconnect"].as_bool() == Some(true))
+}
+
+/// Same local month, expiry and projection as day budget. Only a fixed
+/// category reaches the browser and its response cache.
+pub(crate) fn budget_warning(ctx: &Context) -> Option<&'static str> {
+    use careerbrew_workday::budget::{self, Outlook};
+    let data = work_record(ctx, budget::FILE)?;
+    let now = careerbrew_teacher::now_local(&ctx.root)
+        .with_timezone(&careerbrew_tutor::local_zone(&ctx.root));
+    let outlook = budget::saved_outlook(&data, now)?;
+    let Outlook::Known { point, .. } = &outlook else {
+        return None;
+    };
+    if point.spent >= point.limit {
+        Some("reached")
+    } else if outlook.over() {
+        Some("projected")
+    } else if point.spent >= 0.9 * point.limit {
+        Some("near")
+    } else {
+        None
+    }
+}
+
 /// The answer, and the kind of each secret that did not resolve.
 fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     let repo = careerbrew_vault::checkout::root();
@@ -186,7 +227,7 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
             states.push(json::keys_first(to_j(&state)?, STATUS_KEYS));
         }
     }
-    let body = json::obj(vec![
+    let mut fields = vec![
         (
             "role",
             json::s(careerbrew_setup::machine::role().ok()?.as_str()),
@@ -202,8 +243,11 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         ),
         ("policy", json::keys_first(to_j(&policy)?, POLICY_KEYS)),
         ("connectors", J::List(states)),
-    ]);
-    Some((body, unresolved.take()))
+    ];
+    if let Some(warning) = budget_warning(ctx) {
+        fields.push(("budget_warning", json::s(warning)));
+    }
+    Some((json::obj(fields), unresolved.take()))
 }
 
 #[cfg(test)]

@@ -26,7 +26,8 @@ export interface FeedHealth {
   row_review: { status: "current" | "due" | "unknown"; checked_at: string | null; age_seconds: number | null; max_age_minutes: 60 };
 }
 // `lesson` is here only when the `daily_lesson` setting is on and something is due (issue #279).
-export interface Today { plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson_error?: string; lesson?: { kind: string; title: string; why: string } }
+export type BudgetWarning = "near" | "projected" | "reached";
+export interface Today { outlook_reconnect?: boolean; budget_warning?: BudgetWarning; plan: Plan; next: NextStep; results: ResultRow[]; summary: Record<string, number>; lesson_error?: string; lesson?: { kind: string; title: string; why: string } }
 export interface FeedAsk { kind_label?: string; source_label?: string; id: string; source: string; kind: string; at: string; title: string; url: string; waiting_minutes: number; work_minutes: number; overdue: boolean }
 // `limit`: the most asks one answer may hold (server.ASKS_LIMIT); past it, the rest are only in the terminal (issue #275).
 export interface FeedAsks { asks: FeedAsk[]; total: number; limit: number; events: number; overdue_hours: number; closed_today?: number }
@@ -226,7 +227,7 @@ export interface Handovers { incomplete?: boolean; calls: number; handed: number
 export interface RunItem { id: string; label: string; evidence?: string; why?: string; command: string }
 export interface RunSummary { status_label?: string; id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }
 export interface ConnectorStatus { kind_label?: string; origin_label?: string; kind: string; origin: string; secret: string | null; secret_ok: boolean | null; missing: string[]; ready: boolean; steps: string[] }
-export interface Setup { role_label?: string; role: string; plugins: { name: string; version: string; extends: string | null; exec: boolean; provides: string[] }[]; policy: Record<string, unknown>; connectors: ConnectorStatus[] }
+export interface Setup { budget_warning?: BudgetWarning; role_label?: string; role: string; plugins: { name: string; version: string; extends: string | null; exec: boolean; provides: string[] }[]; policy: Record<string, unknown>; connectors: ConnectorStatus[] }
 export interface Overview { role: string; plugins: { name: string }[]; watcher: { state: string; state_label?: string; running: boolean; reloads: number; today: Record<string, number> } }
 
 export interface Exercise { id: string; order: number; pattern: string; difficulty: string; title: string; statement: string; signature: string; lesson: string; starter: string; hints: string[]; tests: { args: unknown; expected: unknown; note: string }[]; worked_example?: { title: string; statement: string; solution: string }; watch_out?: string[] }

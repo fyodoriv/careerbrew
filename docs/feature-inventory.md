@@ -95,6 +95,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 - **Panel** — Menu (settings)
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
+- Today shows one Outlook reconnect command above the plan. Setup keeps the connector steps.
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
 - `plugin list --json` reports Python use and scan coverage. Checkup also flags user LaunchAgents that need the launcher.
@@ -354,6 +355,7 @@ A dated day log keeps a saved log or builds the requested day if its log is miss
 
 - **Panel** — Today
 - **Actions** — `day.run`, `day.update`, `day.check`, `day.start`, `day.active`, `day.history`, `day.render`, `day.question.add`, `day.question.list`, `day.question.recheck`, `day.question.close`, `day.question.due`, `day.loop`, `day.budget`
+- A monthly AI budget warning on Today links to Setup for the command to check amounts privately.
 - **Watch loop** — `day loop pass`, `run`, and `catch-up` use the Rust executor in [supported configurations](plugins.md#work-steps).
 - **Web views** — `workday`
 - **Questions** — `day question due --json` returns rechecked asks at 09:00 and 16:00. `day question add plan` accepts `--urgent leak` or `--urgent main-broken` (after an hour). `day question list --all` includes closed questions. `day question recheck --json` shows saved fields to the owner and to agents with permission to read business data. Restricted JSON hides question text and command recheck reasons. `day question close --already-done <id>` records that the work was already done and reports an event log failure if the close was saved.
