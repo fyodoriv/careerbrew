@@ -1087,6 +1087,23 @@ it("replaces a daemon that runs other code and keeps its links and windows, not 
   });
 }, 30000);
 
+it("keeps a chain from an older daemon that did not mark shared IDs", async () => {
+  await upgrade(async ({ to, spawnFrom, labels }) => {
+    const server = listen(to.path, async input => input.op !== "retire" ? { build:"old", vimLock:true } : {
+      retired: true,
+      links: [
+        { ...link, parent:c },
+        { ...link, host:"orca", id:"orca_session_id:" + c, target:c, parent:a, label:"Coordinator" },
+        { ...link, id:c, target:c, label:"Codex parent" },
+      ],
+      windows: [],
+    });
+    await new Promise(done => server.on("listening", done));
+    await daemon(to, spawnFrom(__dirname));
+    expect(await labels()).toEqual(["Codex parent", "Review", "Coordinator"]);
+  });
+}, 30000);
+
 it("restores only valid state, and keeps a daemon that cannot hand over", async () => {
   await upgrade(async ({ to, children, spawnFrom, labels }) => {
     const listening = async (handle: ReturnType<typeof panel>) => {
