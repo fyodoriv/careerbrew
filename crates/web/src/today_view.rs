@@ -488,6 +488,9 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
     if let Some(warning) = budget {
         out.push(("budget_warning", json::s(warning)));
     }
+    if let Some(notice) = crate::review_view::last_notice(&ctx.store()) {
+        out.push(("review_notice", json::s(notice)));
+    }
     match lesson {
         Some(Some(lesson)) => out.push(("lesson", lesson)),
         Some(None) => {}

@@ -176,7 +176,7 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
 test("US-11: Today offers one decision for the last review without running another", async ({ page }) => {
   let history = "";
   const saved = (status: string) => JSON.stringify({
-    at: "2026-10-19T09:00:00+00:00",
+    at: `${NOW.slice(0, 10)}T09:00:00+00:00`,
     values: { synthetic_private: 4, estimate_ratio: 4 },
     status: { synthetic_private: status, estimate_ratio: status },
   }) + "\n";

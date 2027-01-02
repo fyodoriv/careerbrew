@@ -605,7 +605,7 @@ Native task changes report damaged records and invalid lock paths with a repair 
 
 - **Panel** — Menu (history)
 - **Actions** — `review`, `metrics.weekly`, `metrics.time-saved`, `time.baseline`
-- **Web views** — `review`
+- **Web views** — `review`, `today` (one link when the last review suggests a change)
 - **Stories** — `US-11`, `US-31`, `US-86`
 - **Skills** — `careerbrew-weekly-review`
 

@@ -15,6 +15,7 @@ pub const CHANGE_DIRS: &[&str] = &[
     "goals.yaml",
     "settings.yaml",
     "mail.yaml",
+    "review.jsonl",
 ];
 
 /// Locks, the server's own state and the watcher's bookkeeping: no view input.
@@ -124,9 +125,12 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
     let mut rows = Vec::new();
     for dir in dirs {
         let base = root.join(dir);
-        if *dir == "mail.yaml" && base.is_symlink() {
-            rows.push("linked:mail.yaml\n".into());
-        } else if matches!(*dir, "goals.yaml" | "settings.yaml" | "mail.yaml") {
+        if matches!(*dir, "mail.yaml" | "review.jsonl") && base.is_symlink() {
+            rows.push(format!("linked:{dir}\n"));
+        } else if matches!(
+            *dir,
+            "goals.yaml" | "settings.yaml" | "mail.yaml" | "review.jsonl"
+        ) {
             row(&base, dir, "", &mut rows);
         } else if base.is_dir() {
             if matches!(*dir, "work" | "day") && base.is_symlink() {

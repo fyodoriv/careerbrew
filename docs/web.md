@@ -127,6 +127,12 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 ### Last review on Today (US-11)
 
+Today shows one link if the latest saved review recommends changing course, even if several metrics missed their thresholds.
+Follow the link to run a fresh Review and see the actions in **Menu → History and plans → Review**.
+Opening Today alone leaves the history untouched.
+An unreadable last record shows a warning. Earlier recommendations stay hidden.
+Saving another review refreshes an open Today panel through its existing change poll.
+
 **Hypothesis.** A change of approach is easy to miss in the Review table.
 One link from Today when the last saved review recommends a change should make it one tap away.
 A visit to Today must never run a review or create another recommendation.

@@ -9,6 +9,7 @@ use crate::views::Answer;
 use careerbrew_reports::review::{get, Clock, Num, Reader};
 use careerbrew_reports::run::{evaluate, record, Row};
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
 use std::path::Path;
 
@@ -57,4 +58,90 @@ pub fn read(ctx: &Context, repo: &Path) -> Option<Answer> {
         return Some(Err((500, "the review could not be saved".into())));
     }
     Some(Ok(obj(vec![("metrics", J::List(rows))])))
+}
+
+/// Today reads the last saved decision. Calling `read` would run a review
+/// and write a new history entry each time the server warms Today.
+pub(crate) fn last_notice(store: &Store<'_>) -> Option<&'static str> {
+    use careerbrew_vault::atomic::StoreError;
+    let history = match store.read_text_beneath(Path::new("review.jsonl")) {
+        Ok(text) => text,
+        Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(_) => return Some("unreadable"),
+    };
+    let last = history.lines().rfind(|line| !line.trim().is_empty())?;
+    match saved_pivot(last) {
+        Some(true) => Some("pivot"),
+        Some(false) => None,
+        None => Some("unreadable"),
+    }
+}
+
+// A damaged last entry must not revive an older recommendation.
+fn saved_pivot(line: &str) -> Option<bool> {
+    let row: serde_json::Value = serde_json::from_str(line).ok()?;
+    chrono::DateTime::parse_from_rfc3339(row["at"].as_str()?).ok()?;
+    let values = row["values"].as_object()?;
+    let mut pivot = false;
+    for (metric, status) in row["status"].as_object()? {
+        match status.as_str()? {
+            "no-data" => {}
+            state @ ("PIVOT" | "WATCH" | "KEEP") => {
+                values.get(metric)?.as_number()?;
+                pivot |= state == "PIVOT";
+            }
+            _ => return None,
+        }
+    }
+    Some(pivot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn today_reads_only_the_latest_review_without_writing() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("data");
+        fs::create_dir(&root).unwrap();
+        let key = home.path().join("key");
+        let keys = |create| careerbrew_vault::synthetic::key_for_data(&root, &key, create);
+        let store = Store::new(&root, true, &keys);
+        let path = root.join("review.jsonl");
+        assert_eq!(last_notice(&store), None);
+        assert!(!path.exists() && !key.exists());
+        let pivot =
+            r#"{"at":"2026-10-19T09:00:00+00:00","status":{"ratio":"PIVOT"},"values":{"ratio":3}}"#;
+        let clear = pivot.replace("PIVOT", "WATCH");
+        store
+            .write_text(&path, &format!("{clear}\n{pivot}\n"))
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        assert_eq!(last_notice(&store), Some("pivot"));
+        assert_eq!(fs::read(&path).unwrap(), before);
+        store
+            .write_text(&path, &format!("{pivot}\n{clear}\n"))
+            .unwrap();
+        assert_eq!(last_notice(&store), None);
+        for bad in [
+            "{",
+            "[]",
+            "42",
+            "null",
+            r#"{"status":{"fake":"PIVOT"}}"#,
+            &pivot.replace("PIVOT", "unknown"),
+        ] {
+            store
+                .write_text(&path, &format!("{pivot}\n{bad}\n"))
+                .unwrap();
+            assert_eq!(last_notice(&store), Some("unreadable"));
+        }
+        let other = home.path().join("other");
+        fs::rename(&path, &other).unwrap();
+        fs::write(&other, pivot).unwrap();
+        std::os::unix::fs::symlink(&other, &path).unwrap();
+        assert_eq!(last_notice(&store), Some("unreadable"));
+    }
 }
