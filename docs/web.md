@@ -339,6 +339,13 @@ health response. Stop at one failure. When a rate limit delays the next
 pull, expect one retry and zero generic connection tips until recovery.
 The [thread reader](../crates/feed/src/sources.rs) adds “again later”
 after the command.
+Two failed workspaces can need the same pull after one is removed.
+Both dated explanations should stay visible. In the hosted web unit
+suite, count pull instructions across the whole warning and after
+reversing the order. Check the same change on a disposable panel.
+Require two dates and one shared command. Keep “again later” when
+either row asks for a delay. Stop at one duplicate or lost explanation.
+See [the list of visible failures](../web/src/feedHealth.tsx).
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.
