@@ -6,6 +6,9 @@ export type Link = {
   id: string;
   host: Host;
   target: string;
+  // Once two registrations clash, a retry must never use the other ID.
+  // This flag lives with the Orca link, including across daemon handovers.
+  exactOnly?: true;
   parent?: string;
   label: string;
   attention: Activity;
@@ -58,11 +61,16 @@ function alternateChatId(row: Row) {
   if (row.id === full) return row.target;
 }
 
-export function registeredId(entries: ReadonlyMap<string, Row>, id: string) {
-  if (entries.has(id)) return id;
+function orcaPeer(links: ReadonlyMap<string, Link>, id: string) {
   const raw = id.replace(/^orca_session_id:/, "");
-  const other = entries.get(raw === id ? "orca_session_id:" + id : raw);
-  return other && alternateChatId(other) === id ? other.id : id;
+  const other = links.get(raw === id ? "orca_session_id:" + id : raw);
+  return other && alternateChatId(other) === id ? other : undefined;
+}
+
+export function registeredId(links: ReadonlyMap<string, Link>, id: string) {
+  if (links.has(id)) return id;
+  const other = orcaPeer(links, id);
+  return other && !other.exactOnly ? other.id : id;
 }
 
 export function track(links: Map<string, Link>, link: Link) {
@@ -72,18 +80,24 @@ export function track(links: Map<string, Link>, link: Link) {
     throw new Error("Invalid worker details.");
   }
   const next = { ...link, target: targetId(host, link.target) };
+  // Only an update with the verified Orca target can use an ambiguous ID.
+  // Keep the first key so that existing children and row handles still work.
+  if (alternateChatId(next)) next.id = orcaPeer(links, id)?.id ?? id;
   const other = alternateChatId(next);
-  // Keep the original key for children and for an open panel during updates.
-  const peer = other && links.get(other);
-  if (peer && alternateChatId(peer) === id) next.id = peer.id;
+  if (other && (links.has(other) || links.get(next.id)?.exactOnly)) next.exactOnly = true;
+
+  // Resolve the chain as it will look after insertion. The new key takes
+  // precedence over any alias, even when the parent has not arrived yet.
   const seen = new Set([next.id]);
-  if (other && !links.has(other)) seen.add(other);
+  if (other && !next.exactOnly) seen.add(other);
   for (let p = parent; p;) {
     const key = registeredId(links, p);
-    if (seen.has(key)) throw new Error("Circular worker relationship.");
+    if (seen.has(p) || seen.has(key)) throw new Error("Circular worker relationship.");
     seen.add(key);
     p = links.get(key)?.parent;
   }
+  const peer = orcaPeer(links, next.id);
+  if (peer) links.set(peer.id, { ...peer, exactOnly: true });
   links.set(next.id, next);
 }
 
@@ -111,7 +125,8 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Pick
     }
     const link = links.get(registered);
     const raw = id.replace(/^orca_session_id:/, "");
-    const place = link && link.host !== "orca" ? undefined : local.get(link?.target ?? raw);
+    const separate = link ? link.host !== "orca" : orcaPeer(links, id)?.exactOnly;
+    const place = separate ? undefined : local.get(link?.target ?? raw);
     const host = link?.host ?? (place ? "orca" :
       id.startsWith("local_") && uuid.test(id.slice(6)) ? "claude" : undefined);
     // A restricted listing replaces the project with an eight-digit digest.
@@ -152,7 +167,8 @@ export function rows(projects: Project[], links: Map<string, Link>, places: Pick
   // Resolve both parent spellings once. An exact row always wins.
   for (const r of active.values()) {
     const other = alternateChatId(r);
-    if (other && !active.has(other)) aliases.set(other, aliases.get(r.id) ?? r.id);
+    if (!other || links.get(r.id)?.exactOnly || links.has(other) || active.has(other) || closed.has(other)) continue;
+    aliases.set(other, aliases.get(r.id) ?? r.id);
   }
   const result: Row[] = [];
   const seen = new Set<string>();
