@@ -135,6 +135,7 @@ A visit to Today must never run a review or create another recommendation.
 and the hosted native checks. Open a narrow desktop panel with two saved pivot results.
 Check the link count, destination and saved history before and after an update.
 Try a later review without a pivot and an unreadable last record.
+The [US-11 browser case](../web/e2e/work-panel.spec.ts) runs in the US-35 browser story.
 
 **Success.** Exactly one link for one or more pivot results and none for a clean review.
 Zero calls to Review before the person follows the link, zero changed history lines,
