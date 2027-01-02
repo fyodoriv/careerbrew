@@ -417,7 +417,7 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
         next.extend(added.into_iter().filter(|(key, _)| *key != "project"));
     }
 
-    let reconnect = crate::setup_views::outlook_reconnect(ctx);
+    let outlook = crate::setup_views::today_outlook(ctx);
     let budget = crate::setup_views::budget_warning(ctx);
     let health = views::feed_health_get(ctx)?;
     let Some(J::List(sources)) = field(&health, "sources") else {
@@ -482,8 +482,8 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
         ("summary", summary),
         ("feed_health", health),
     ];
-    if reconnect {
-        out.push(("outlook_reconnect", J::Bool(true)));
+    if let Some(step) = outlook {
+        out.push(step);
     }
     if let Some(warning) = budget {
         out.push(("budget_warning", json::s(warning)));

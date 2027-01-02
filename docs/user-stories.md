@@ -1710,7 +1710,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Panel**: Menu
 - **As** a user, **I want** Outlook sign-in from panel settings, **so that** my calendar and mail stay readable without a pasted token.
 - **Acceptance criteria**:
-  - Given an expired Outlook sign-in, when I open the panel, then Today shows one sign-in step above the folded plan. It names `careerbrew connect outlook` and never asks for a password. Opening the plan keeps one copy.
+  - Given an expired default Outlook sign-in, when I open the panel, then Today shows one sign-in step above the folded plan. It names `careerbrew connect outlook` and never asks for a password. Opening the plan keeps one copy.
+  - Given a separate Outlook calendar or mailbox sign-in, Today and Setup direct me to that account’s settings. When more than one connection could have failed, I can check the failed read before renewing it. Removing the last device connection clears the reminder on the next refresh.
   - Given an app registration's client ID (the `outlook_client_id` setting or a company plugin's `connector_defaults.outlook.client_id`), when I run `careerbrew connect outlook`, then it shows a link and a code, waits for my sign-in, and keeps only the refresh token, in the Keychain; no token reaches a file, stdout, or the event log (test: `test_connect_signs_in_with_a_device_code_and_keeps_only_the_refresh_token`).
   - Given no client ID, when I connect, then it names the setting, and says a manual token must be one your admin issued or allows, and that it expires after about an hour (test: `test_connect_without_a_client_id_names_the_setting_and_the_manual_token`).
   - Given a signed-in connector, when careerbrew reads the calendar, mail, or feed, then it refreshes the access token first, once per hour per process, and keeps the new refresh token (test: `test_each_read_refreshes_the_token_once_and_keeps_the_rotated_one`).

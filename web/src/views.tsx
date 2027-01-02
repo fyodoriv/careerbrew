@@ -658,7 +658,13 @@ function usageNotice(warning?: BudgetWarning | null) {
   }
 }
 
-function OutlookStep() {
+function OutlookStep({ source }: { source?: Today["outlook_setup"] }) {
+  if (source === "connections") {
+    return <p>Check which Outlook connection failed. Renew its sign-in in the settings for that mailbox, calendar or work feed. Then retry the read.</p>;
+  }
+  if (source) {
+    return <p>Renew the sign-in in your Outlook {source === "mail" ? "mailbox" : "calendar"} settings. Then retry the read.</p>;
+  }
   return <p>Reconnect Outlook. Run <code>careerbrew connect outlook</code> in your terminal.</p>;
 }
 
@@ -667,7 +673,7 @@ function WorkReminders({ today, outlook, budgetWarning = today.budget_warning }:
   if (!outlook && !budget) return null;
   return (
     <aside aria-label="Work reminders" className="callout callout-warn wrap-anywhere">
-      {outlook && <OutlookStep />}
+      {outlook && <OutlookStep source={today.outlook_setup} />}
       {budget && <p>{budget} <a href="#/setup">Check usage in Setup</a></p>}
     </aside>
   );
@@ -707,7 +713,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
   const day = useDayLog();
   // The desktop panel (US-124) folds the decisions to previews, so the workers show on its first screen.
   const panel = !!capturePanel();
-  const outlook = !!q.data && (q.data.outlook_reconnect === true || q.data.plan.calendar_errors.includes(outlookNote));
+  const outlook = !!q.data && (!!q.data.outlook_setup || q.data.outlook_reconnect === true || q.data.plan.calendar_errors.includes(outlookNote));
   const sourceStatus = (
     <>
       {personal && <InterviewChanges />}
@@ -718,7 +724,7 @@ export function TodayView({ personal = false, liveStale = false, watchReloadFail
           Run <code>careerbrew day watch status</code> in the terminal to see why.
         </p>
       )}
-      <FeedHealthNotice outlookStepShown={outlook} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
+      <FeedHealthNotice outlookStepShown={outlook && !q.data?.outlook_setup} data={health.data} loading={health.loading} error={health.error} onRetry={health.reload} />
     </>
   );
   return (
@@ -1362,7 +1368,7 @@ export function SetupView({ budgetWarning }: BudgetStatus = {}) {
       <State q={q} label="this machine's setup">
         {(d) => (
             <Section title="Connectors" block="connectors">
-              {d.outlook_reconnect && <OutlookStep />}
+              {(d.outlook_reconnect || d.outlook_setup) && <OutlookStep source={d.outlook_setup} />}
               {d.connectors.length ? (
                 <ul className="rows">{d.connectors.map((c, i) => (
                   <li key={i}>
@@ -1370,7 +1376,7 @@ export function SetupView({ budgetWarning }: BudgetStatus = {}) {
                     {c.steps.length > 0 && <ol className="small">{c.steps.map((s, n) => <li key={n}>{s}</li>)}</ol>}
                   </li>
                 ))}</ul>
-              ) : !d.outlook_reconnect && <Empty>None connected.</Empty>}
+              ) : !d.outlook_reconnect && !d.outlook_setup && <Empty>None connected.</Empty>}
             </Section>
         )}
       </State>
