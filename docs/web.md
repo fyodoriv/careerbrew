@@ -71,6 +71,26 @@ On Today, Copy update and the PM box share one day log. A first visit shows no r
 
 The Goals date picker starts at today in the configured time zone for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
+### A watcher update on Today (US-30)
+
+**Hypothesis.** A failed watcher update can leave the old code running without a warning on Today.
+The watcher records the failure in `day/watch.json`, which the live version correctly skips on idle cycles.
+Reporting just the failure on the existing change poll should show one warning without reloading the draft.
+
+**Measurement.** On the branch run `gh workflow run ci.yml --ref <branch> -f part=batch -f parts="checks native"`
+and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-30-hot-reload us-35-web-app"`.
+Exercise a failed reload, a repeated poll and recovery with a draft in the 360 by 780 panel.
+
+**Success.** One warning by the first successful poll after failure, zero after recovery,
+zero private error strings in the response, zero changed drafts and zero view refreshes due to idle watcher writes.
+The waiting worker remains visible with all three decision lists folded.
+
+**Pivot.** If any warning repeats, an edit changes, or one idle cycle refreshes the views, separate the notice from view invalidation.
+Keep the CLI status and the existing updater intact.
+
+**Anchor.** [US-30](user-stories.md#us-30-update-careerbrews-code-while-it-runs), the idle watcher check in
+[US-64](../tests/e2e/us-64-fast-views.sh) and the crowded panel check in [US-124](../web/e2e/work-panel.spec.ts).
+
 ### Today refresh regression (#1032)
 
 Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
