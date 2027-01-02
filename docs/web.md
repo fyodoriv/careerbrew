@@ -252,6 +252,13 @@ note. An old position can point at a different account after removal.
 Keep the failure date, offer a fresh pull for a stale position and check
 for zero replacement commands. Defer a plugin credential command while
 Today shows a field repair. Stop on one lost date or competing repair.
+Repeat after removing the second device while the shared Outlook flag
+still requests a sign-in. Expect zero reconnect prompts for the remaining
+device in Today and Setup. A separate mailbox must keep its own prompt.
+Repeat with only a manual token in `work/sources.yaml` and a Jira gap.
+Expect a single Outlook feed instruction until a successful pull, then
+the Jira step. A default connect would write the wrong file. Stop on one
+incorrect destination.
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.

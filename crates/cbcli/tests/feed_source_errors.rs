@@ -503,6 +503,64 @@ fn a_removed_outlook_account_needs_a_pull_before_another_sign_in() {
     }
 }
 
+#[test]
+fn an_old_shared_flag_does_not_reconnect_the_surviving_outlook_account() {
+    let home = home("{kind: outlook, auth: device, token: 'env:CB_TEST_TOKEN'}");
+    let mut row = saved_entry("outlook");
+    row["place"] = json!(2);
+    row["of"] = json!(2);
+    row["error"] = json!("ReconnectNeeded");
+    home.write(STATE, &json!({"removed": row}).to_string());
+    home.write("work/outlook-auth.json", r#"{"reconnect":true}"#);
+    for path in ["/api/setup", "/api/today"] {
+        let data = answer(&home, NINE, path);
+        assert!(
+            !data.to_string().contains("careerbrew connect outlook"),
+            "{path}"
+        );
+        assert!(
+            data.get("outlook_setup").is_none() && data.get("outlook_reconnect").is_none(),
+            "{path}"
+        );
+        if path == "/api/setup" {
+            assert_eq!(data["connectors"][0]["ready"], true);
+        } else {
+            assert!(data["feed_health"]
+                .to_string()
+                .contains("careerbrew work feed pull"));
+        }
+    }
+    home.write(
+        "mail.yaml",
+        "accounts: [{kind: graph, auth: device, token: 'env:CB_OTHER_MAIL'}]\n",
+    );
+    let setup = answer(&home, NINE, "/api/setup");
+    assert_eq!(setup["outlook_setup"], "mail");
+    assert_eq!(setup["connectors"][0]["ready"], true);
+}
+
+#[test]
+fn a_manual_outlook_source_is_renewed_in_its_own_file() {
+    let home = home("{kind: jira}");
+    home.write(
+        "work/sources.yaml",
+        "sources: [{kind: outlook, token: 'env:CB_TEST_TOKEN'}]\n",
+    );
+    let mut row = saved_entry("outlook");
+    row["error"] = json!("HTTPError");
+    home.write(STATE, &json!({"manual": row}).to_string());
+    for path in ["/api/today", "/api/setup", "/api/feed/health"] {
+        let text = answer(&home, NINE, path).to_string();
+        assert!(!text.contains("careerbrew connect outlook"), "{path}");
+        assert_eq!(text.matches("work feed settings").count(), 1, "{path}");
+        assert!(text.contains("2026-10-20 09:00 UTC"));
+    }
+    home.write(STATE, "{}");
+    let recovered = answer(&home, NINE, "/api/today");
+    assert_eq!(recovered["connection_setup"]["tool"], "Jira");
+    assert!(!recovered.to_string().contains("work feed settings"));
+}
+
 /// A complete entry of the saved list, as a pull writes it.
 fn saved_entry(kind: &str) -> Value {
     json!({"origin": "user", "kind": kind, "place": 1, "of": 1,
