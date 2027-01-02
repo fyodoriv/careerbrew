@@ -343,6 +343,35 @@ describe("Orca worker identities in the current panel", () => {
     }
   });
 
+  it("moves the parent with its children when a second app takes a key", async () => {
+    for (const [first, second, taken, kept] of [[c, full, c, full], [full, c, full, c], [c, full, full, c], [full, c, c, full]]) {
+      for (const named of [first, second]) {
+        const handle = panel(undefined, "", reads);
+        const other = { ...codex, id:taken };
+        await handle({ op:"track", link:{ ...parent, id:first } });
+        await handle({ op:"track", link:{ ...link, parent:named } });
+        await handle({ op:"track", link:{ ...parent, id:second, label:"Updated" } });
+        const check = async (service: ReturnType<typeof panel>) => {
+          const current = await list(service);
+          const owner = current.find(r => r.label === "Updated");
+          expect(owner).toBeDefined();
+          expect(current.find(r => r.label === "Review")?.parent).toBe(owner!.key);
+        };
+        await check(handle);
+        await handle({ op:"track", link:other });
+        await check(handle);
+        const { links } = await handle({ op:"retire" }) as { links:Link[] };
+        const replacement = panel(undefined, "", reads);
+        for (const worker of links) await replacement({ op:"track", link:worker });
+        await check(replacement);
+        await replacement({ op:"end", id:taken });
+        await check(replacement);
+        await replacement({ op:"end", id:kept });
+        expect((await list(replacement)).map(r => [r.label, r.parent])).toEqual([["Review", undefined]]);
+      }
+    }
+  });
+
   it("restores a valid parent chain even when the exact parent arrives last", async () => {
     const handle = panel(undefined, "", reads);
     for (const worker of [{ ...link, parent:c }, orca, codex, { ...orca, parent:a }]) {
