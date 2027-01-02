@@ -308,11 +308,11 @@ fn outlook_reminder(
         rows: devices,
         complete,
     } = GraphDevices::read(ctx);
-    // A flag left by a removed account says nothing about the device
-    // that remains. Keep independent mailbox and calendar repairs visible.
+    // A shared flag cannot identify an account after the group changes.
+    // Keep independent mailbox and calendar repairs visible.
     if unread
         .iter()
-        .any(|row| row.kind == "outlook" && smaller_group(&configured.rows, row))
+        .any(|row| row.kind == "outlook" && group_size_changed(&configured.rows, row))
     {
         if !complete {
             return Some(OutlookStep::Account("connections"));
@@ -419,15 +419,14 @@ pub(crate) fn reconcile_feed(
     separate
 }
 
-// Neither a saved command nor a source position can identify a surviving
-// account when the group that owned the failure has shrunk.
-fn smaller_group(configured: &[Value], row: &careerbrew_feed::unread::Unread) -> bool {
+// Setup can match a saved position only while the group has the same size.
+fn group_size_changed(configured: &[Value], row: &careerbrew_feed::unread::Unread) -> bool {
     (row.repair().is_some() || row.connect_command().is_some())
         && configured
             .iter()
             .filter(|source| source["kind"] == row.kind && source["origin"] == row.origin)
             .count()
-            < row.of
+            != row.of
 }
 
 fn reconcile_repairs(
@@ -442,7 +441,9 @@ fn reconcile_repairs(
             .any(careerbrew_feed::unread::Unread::outlook_sign_in)
         && single_outlook(ctx, configured);
     for row in unread {
-        if smaller_group(configured, row) || (refreshed && row.of == 1 && row.outlook_sign_in()) {
+        if group_size_changed(configured, row)
+            || (refreshed && row.of == 1 && row.outlook_sign_in())
+        {
             row.request_fresh_pull();
         }
     }

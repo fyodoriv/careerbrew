@@ -273,9 +273,10 @@ Slack thread replies. If an Outlook account was removed, pull again before
 using an old sign-in reminder. Setup leaves the remaining account alone.
 The same rule retires a plugin’s saved credential command when its
 Outlook source disappears. A fresh pull replaces the saved record.
-After removing a workspace, pull again before using an old instruction,
+After adding or removing a workspace, pull again before using an old instruction,
 even for a partial Slack read. Open asks and the checklist hide the
-generic connection tip while a specific repair is visible.
+generic connection tip while a specific repair is visible, including a
+request to retry later.
 A separate mailbox or calendar keeps its own reminder. Renew manual
 Outlook sources in their feed settings. The terminal command writes
 to the managed connector file. The first four warnings include Outlook
