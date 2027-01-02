@@ -14,6 +14,7 @@ import { promisify } from "node:util";
 import { alive, checkout, claudeTarget, dataRoot, desktopDir, launch, orca, privateDir, workspace } from "./host.ts";
 import { draftFile, draftScope, edit, exercise } from "./interview.ts";
 import { BUILD, serve } from "./server.ts";
+import { replayLinks } from "./sessions.ts";
 
 export { dataRoot, privateDir };
 
@@ -92,7 +93,7 @@ async function restore(to: Target, { links, windows }: Handover) {
       return { op: "window", key, host, tree };
     });
   }
-  for (const link of Array.isArray(links) ? links : []) await send(() => ({ op: "track", link }));
+  for (const link of Array.isArray(links) ? replayLinks(links) : []) await send(() => ({ op: "track", link }));
   if (lost || !Array.isArray(links) || !Array.isArray(windows)) {
     console.error("Some panel links were not restored. Register those workers again.");
   }

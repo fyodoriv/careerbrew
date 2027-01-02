@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { command, locations, navigate } from "./host.ts";
 import { exercise, validExercise, type Window } from "./interview.ts";
-import { rows, track, type Link, type Row } from "./sessions.ts";
+import { registeredId, rows, track, type Link, type Row } from "./sessions.ts";
 
 const random = () => randomBytes(16).toString("hex");
 const key32 = /^[a-f0-9]{32}$/;
@@ -112,7 +112,7 @@ export function panel(open: typeof exercise = exercise, identity = "", reads = s
       track(links, input.link as Link);
       cache = undefined;
     } else if (input.op === "end") {
-      links.delete(String(input.id));
+      links.delete(registeredId(links, String(input.id)));
       cache = undefined;
     } else if (input.op === "list") {
       const current = await snapshot();
