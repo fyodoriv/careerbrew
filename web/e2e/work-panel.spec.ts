@@ -95,7 +95,14 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
     { key: worker, parent: project, label: "Check release", attention: "now", host: "orca" },
   ] } }));
   const origin = port ? `http://127.0.0.1:${port}` : "";
+  const nextWatcherResult = async () => {
+    const response = await page.waitForResponse("**/api/changes");
+    expect(response.status()).toBe(200);
+    return (await response.json() as { watch_reload_failed?: boolean | null }).watch_reload_failed;
+  };
+  const initial = nextWatcherResult();
   await page.goto(`${origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+  expect(await initial).toBe(false);
 
   const block = (title: string) => page.locator("details.decision").filter({ has: page.locator("summary", { hasText: title }) });
   const asked = block("Open asks (25)");
@@ -145,7 +152,9 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
   await page.evaluate(() => window.scrollTo(0, 0));
   await expect(sessions.getByRole("listitem").filter({ hasText: "Needs you" })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const repeat = nextWatcherResult();
   await poll();
+  expect(await repeat).toBe(true);
   await expect(warning).toHaveCount(1);
   if (watcher) renameSync(watcher + ".restore", watcher);
   failed = false;

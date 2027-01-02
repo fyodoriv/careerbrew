@@ -53,8 +53,8 @@ cp "$NATIVE" "$watcher.restore" || fail "stage a working update"
   HOME="$CAREERBREW_CLIENT_HOME" CAREERBREW_WEB_DIST="$ROOT/web/dist" CAREERBREW_SERVE_TOKEN=e2e-token-not-secret "$NATIVE" serve --port "$port" >"$SCRATCH/serve.log" 2>&1 &
   served=$!
   trap 'kill "$served" 2>/dev/null || true; wait "$served" 2>/dev/null || true' EXIT
-  curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 -H "X-Careerbrew-Token: e2e-token-not-secret" \
-    "http://127.0.0.1:$port/api/changes" | jq -e '.watch_reload_failed == false' >/dev/null
+  # Wait for the page. The browser checks the authenticated poll and its response.
+  curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 "http://127.0.0.1:$port/" >/dev/null
   out="$(env -u CAREERBREW_HOME -u CAREERBREW_CODE_DIR CAREERBREW_US30_PORT="$port" CAREERBREW_US30_BIN="$watcher" npx playwright test --reporter=line -g work_page_needs_you_first)" || { echo "$out"; exit 1; }
   expect "$out" "1 passed" "the signed-in watcher warning kept the open draft"
 )
