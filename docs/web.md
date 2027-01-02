@@ -97,6 +97,9 @@ Today shows one warning below Work sessions in the panel. Run `careerbrew day wa
 The page keeps the warning through a network outage and clears it on the next healthy result or at sign-out.
 Watcher writes alone do not change the view version or reload a draft.
 
+The [original browser check](https://github.com/fyodoriv/careerbrew/actions/runs/53265252604) found zero warnings where it expected one.
+The [same check after the change](https://github.com/fyodoriv/careerbrew/actions/runs/53266191966) kept the worker visible and the draft intact through failure and recovery.
+
 ### Today refresh regression (#1032)
 
 Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.
