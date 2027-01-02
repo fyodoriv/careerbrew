@@ -585,9 +585,19 @@ fn the_run_without_python_counts_and_restores_the_venv() {
 
 // The caller swallows 127. A passing story alone cannot prove independence.
 fn blocked_start(serial: bool, launch: &str, outside: bool) -> String {
+    blocked_start_in(serial, launch, outside, true)
+}
+
+fn blocked_start_in(serial: bool, launch: &str, outside: bool, procfs: bool) -> String {
     use std::os::unix::fs::PermissionsExt;
     let s = Stories::new(false);
     let root = s.root();
+    if !procfs {
+        // Exercise the macOS case on Linux without changing the host or the real runner.
+        let script = root.join("scripts/e2e.sh");
+        let source = fs::read_to_string(&script).unwrap();
+        fs::write(script, source.replace("/proc/", "/missing-proc/")).unwrap();
+    }
     fs::create_dir_all(root.join(".venv/bin")).unwrap();
     fs::write(root.join(".venv/bin/python"), "original").unwrap();
     s.story("us-01-clean.sh", "true");
@@ -632,11 +642,46 @@ fn blocked_start(serial: bool, launch: &str, outside: bool) -> String {
 }
 
 #[test]
+fn shell_startup_cannot_hide_a_blocked_start() {
+    let text = blocked_start(
+        false,
+        r#"echo 'exit 127' > startup
+BASH_ENV="$PWD/startup""#,
+        false,
+    );
+    assert!(
+        text.contains("e2e: 1 of 2 story file(s) pass without Python"),
+        "{text}"
+    );
+    assert!(text.contains("---- tests/e2e/us-02-caller.sh used Python: left out"));
+}
+
+#[test]
+fn the_inherited_descriptor_works_without_procfs() {
+    let text = blocked_start_in(false, "env -i", false, false);
+    assert!(
+        text.contains("e2e: 1 of 2 story file(s) pass without Python"),
+        "{text}"
+    );
+    assert!(text.contains("---- tests/e2e/us-02-caller.sh used Python: left out"));
+    for (launch, outside) in [
+        ("E2E_STORY=us-01-clean", false),
+        ("E2E_STORY=us-01-clean", true),
+        (r#"env -i /bin/bash -c 'exec 198>&-; "$@"' nested"#, false),
+    ] {
+        let text = blocked_start_in(false, launch, outside, false);
+        assert!(text.contains("e2e: 0 of 2 story file(s) pass without Python"));
+        assert!(text.contains("no story file counts"));
+    }
+}
+
+#[test]
 fn cleared_environment_costs_only_the_calling_story() {
     let reports = [
         blocked_start(true, r#"env -i /bin/sh -c '"$@"' nested"#, false),
         blocked_start(false, r#"env -i /bin/sh -c '"$@"' nested"#, false),
-        // A launcher may close nonstandard descriptors before spawning a child.
+        // Only Linux exposes the worker's descriptor after a launcher closes its copy.
+        #[cfg(target_os = "linux")]
         blocked_start(
             false,
             r#"env -i /bin/bash -c 'exec 198>&-; "$@"' nested"#,
