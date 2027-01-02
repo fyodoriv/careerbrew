@@ -93,6 +93,11 @@ export function track(links: Map<string, Link>, link: Link) {
   const old = links.get(id);
   const alternate = alternateChatId(next);
   const changes = new Map<string, Link>();
+  function moveChildren(from: string, to: string) {
+    for (const child of links.values()) {
+      if (child.parent === from) changes.set(child.id, { ...child, parent:to });
+    }
+  }
   if (alternate) {
     // Update the first registration, or use the free spelling if this ID
     // already belongs to an independent project or another app.
@@ -103,6 +108,9 @@ export function track(links: Map<string, Link>, link: Link) {
     }
     const other = next.id === id ? alternate : id;
     if (links.has(other) || links.get(next.id)?.exactOnly) next.exactOnly = true;
+    // A waiting child can name this parent before either spelling is known.
+    // Bind it once so a later arrival cannot take the child by using that ID.
+    if (!next.exactOnly && !links.has(next.id)) moveChildren(other, next.id);
   } else {
     // An exact registration can arrive after Orca has used both spellings.
     // Move the Orca link to the other key without losing its worker details.
@@ -110,9 +118,7 @@ export function track(links: Map<string, Link>, link: Link) {
     if (old && free) {
       if (old.exactOnly || links.has(free)) throw new Error("Use a separate worker ID.");
       changes.set(free, { ...old, id:free, exactOnly:true });
-      for (const child of links.values()) {
-        if (child.parent === id) changes.set(child.id, { ...child, parent:free });
-      }
+      moveChildren(id, free);
     } else {
       const peer = orcaPeer(links, id);
       if (peer) changes.set(peer.id, { ...peer, exactOnly:true });
