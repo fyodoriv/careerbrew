@@ -202,6 +202,29 @@ it("855-4 a failed refresh labels the last answer, names the refresh error, and 
   expect(region).toHaveTextContent("need a fresh pull");
 });
 
+it("keeps both Slack failures after removing a workspace and shares one pull per warning", () => {
+  const pull = "Run `careerbrew work feed pull`";
+  const sources = ["slack connector", "slack connector 2"].map((name, index) => ({
+    ...current.sources[0], name, health: "error" as const,
+    note: `Read only in part since 0${index + 8}:00 UTC. Threads stopped (token_expired). ${pull}.`,
+  }));
+  const data: FeedHealth = { ...current, status: "error", reason: "connector-gap", sources };
+  const { rerender } = render(<FeedHealthNotice data={data} />);
+  const warning = screen.getByRole("region", { name: "Work source health" });
+  function check(expected: string) {
+    expect(warning).toHaveTextContent("08:00 UTC");
+    expect(warning).toHaveTextContent("09:00 UTC");
+    expect(warning.textContent?.match(/careerbrew work feed pull/g)).toHaveLength(1);
+    expect(warning).toHaveTextContent(expected);
+  }
+  check(pull + ".");
+  const limited = { ...sources[1], note: "Read only in part since 09:00 UTC. Threads stopped (ratelimited). " + pull + " again later." };
+  for (const rows of [[sources[0], limited], [limited, sources[0]]]) {
+    rerender(<FeedHealthNotice data={{ ...data, sources: rows }} />);
+    check(pull + " again later.");
+  }
+});
+
 it("keeps both failed Outlook feeds and shows one repair across the view", () => {
   const sources = ["outlook connector", "outlook connector 2"].map((name, index) => ({
     ...current.sources[0], name, health: "error" as const,

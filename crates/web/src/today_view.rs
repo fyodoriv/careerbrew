@@ -417,7 +417,7 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
         next.extend(added.into_iter().filter(|(key, _)| *key != "project"));
     }
 
-    let outlook = crate::setup_views::today_outlook(ctx, planner.inputs.calendar.errors_on(day));
+    let setup = crate::setup_views::today_setup(ctx, planner.inputs.calendar.errors_on(day));
     let budget = crate::setup_views::budget_warning(ctx);
     let health = views::feed_health_get(ctx)?;
     let Some(J::List(sources)) = field(&health, "sources") else {
@@ -482,7 +482,7 @@ pub(crate) fn today(ctx: &Context, request: crate::plan_views::Request<'_, '_>) 
         ("summary", summary),
         ("feed_health", health),
     ];
-    if let Some(step) = outlook {
+    if let Some(step) = setup {
         out.push(step);
     }
     if let Some(warning) = budget {

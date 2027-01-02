@@ -13,7 +13,7 @@ use careerbrew_sources::connectors;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -88,22 +88,68 @@ pub(crate) const FEED_SIGN_IN: &str =
 #[derive(Default)]
 struct Sources {
     rows: Vec<Value>,
+    // Only this range belongs to work/connectors.yaml. The earlier
+    // work/sources.yaml rows also have origin "user".
+    managed: std::ops::Range<usize>,
     feed_settings: bool,
 }
 
 impl Sources {
     fn append(&mut self, items: Vec<Value>, origin: &str, managed: bool) {
+        if managed {
+            self.managed = self.rows.len()..self.rows.len() + items.len();
+        }
         for mut row in items {
-            if !managed
-                && row["kind"] == "outlook"
-                && row["auth"] == "device"
-                && row["token"] != DEFAULT_OUTLOOK
-            {
+            if !managed && row["kind"] == "outlook" {
                 self.feed_settings = true;
             }
             row["origin"] = json!(origin);
             self.rows.push(row);
         }
+    }
+
+    // The connect command replaces all entries of this kind in one file.
+    // It cannot fix an independent source or select one of several accounts.
+    fn separate_step(&self, index: usize, state: &Value) -> Option<String> {
+        let source = &self.rows[index];
+        let field = match connectors::setup_gap(source).map(|(_, name)| name) {
+            Some("base_url") => "site address",
+            Some("email") => "email address",
+            Some("user") => "username",
+            Some("token") => "token reference",
+            _ => "connection settings",
+        };
+        if index < self.managed.start {
+            return Some(format!(
+                "Check the {field} for this entry in work/sources.yaml."
+            ));
+        }
+        if index >= self.managed.end {
+            if let Some(name) =
+                state["missing"]
+                    .as_array()?
+                    .iter()
+                    .find_map(|key| match key.as_str()? {
+                        "email" => Some("email address"),
+                        "user" => Some("username"),
+                        _ => None,
+                    })
+            {
+                return Some(format!("Keep your {name} in a private entry in work/connectors.yaml. Ask the maintainer to remove this per-person entry from the shared plugin, then refresh it."));
+            }
+            if state["secret_ok"] == false || connectors::setup_gap(source).is_none() {
+                return Some(
+                    "Check the local credential for this plugin connection and retry the pull."
+                        .into(),
+                );
+            }
+            return Some(format!("Ask the plugin maintainer to check the {field} for this entry, then refresh the plugin."));
+        }
+        self.rows[self.managed.clone()]
+            .iter()
+            .filter(|other| other["kind"] == source["kind"])
+            .nth(1)
+            .map(|_| format!("Check the {field} for this entry in work/connectors.yaml. Keep the other accounts."))
     }
 }
 
@@ -248,7 +294,12 @@ impl OutlookStep {
     }
 }
 
-fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> {
+fn outlook_reminder(
+    ctx: &Context,
+    configured: &Sources,
+    unread: &[careerbrew_feed::unread::Unread],
+    calendar_failed: bool,
+) -> Option<OutlookStep> {
     let feed = configured
         .rows
         .iter()
@@ -257,6 +308,31 @@ fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> 
         rows: devices,
         complete,
     } = GraphDevices::read(ctx);
+    // A shared flag cannot identify an account after the group changes.
+    // Keep independent mailbox and calendar repairs visible.
+    if unread
+        .iter()
+        .any(|row| row.kind == "outlook" && group_size_changed(&configured.rows, row))
+    {
+        if !complete {
+            return Some(OutlookStep::Account("connections"));
+        }
+        if calendar_failed && feed {
+            return Some(if devices.iter().any(|(kind, _)| *kind == "calendar") {
+                OutlookStep::Account("connections")
+            } else {
+                OutlookStep::Feed
+            });
+        }
+        let (kind, _) = devices.first()?;
+        return Some(OutlookStep::Account(
+            if devices.iter().all(|(other, _)| other == kind) {
+                kind
+            } else {
+                "connections"
+            },
+        ));
+    }
     if feed && configured.feed_settings {
         return Some(if devices.is_empty() {
             OutlookStep::Feed
@@ -280,53 +356,96 @@ fn outlook_reminder(ctx: &Context, configured: &Sources) -> Option<OutlookStep> 
     (feed || !devices.is_empty()).then_some(OutlookStep::Default)
 }
 
-pub(crate) fn today_outlook(ctx: &Context, errors: &[String]) -> Option<(&'static str, J)> {
+pub(crate) fn today_setup(ctx: &Context, errors: &[String]) -> Option<(&'static str, J)> {
     // A later successful refresh can clear the flag in the same plan.
     let failed = errors
         .iter()
         .any(|e| e == careerbrew_day::meetings::RECONNECT);
-    if !failed && outlook_status(ctx) != Some(true) {
-        return None;
-    }
+    let reconnect = failed || outlook_status(ctx) == Some(true);
     let configured = sources(ctx, &careerbrew_vault::checkout::root()).unwrap_or_default();
-    outlook_reminder(ctx, &configured).map(OutlookStep::field)
+    if reconnect {
+        let step = outlook_reminder(ctx, &configured, &crate::views::unread_sources(ctx), failed);
+        // The calendar error itself can already supply a sign-in instruction.
+        if failed || step.is_some() {
+            return step.map(OutlookStep::field);
+        }
+    }
+    // Full Setup may request a credential. Today reads configuration only.
+    let (kind, missing) = configured.rows.iter().find_map(connectors::setup_gap)?;
+    Some((
+        "connection_setup",
+        json::obj(vec![
+            ("tool", json::s(crate::labels::label(kind))),
+            ("missing", json::s(missing)),
+        ]),
+    ))
 }
 
+/// Return tools whose saved connect command could replace a different
+/// account. Inspect the current files as well as the failed pull's count.
 pub(crate) fn reconcile_feed(
     ctx: &Context,
     unread: &mut [careerbrew_feed::unread::Unread],
-) -> bool {
-    if !unread
+) -> BTreeSet<String> {
+    let mut separate: BTreeSet<_> = unread
         .iter()
-        .any(|row| row.kind == "outlook" && row.repair() == Some("careerbrew connect outlook"))
-    {
-        return false;
+        .filter(|row| row.connect_command().is_some())
+        .map(|row| row.kind.clone())
+        .collect();
+    if separate.is_empty() && !unread.iter().any(|row| row.repair().is_some()) {
+        return separate;
     }
     let Some(configured) = sources(ctx, &careerbrew_vault::checkout::root()) else {
-        return true;
+        return separate;
     };
-    reconcile_outlook(ctx, outlook_status(ctx), &configured.rows, unread);
-    configured.feed_settings
+    reconcile_repairs(ctx, outlook_status(ctx), &configured.rows, unread);
+    separate.retain(|kind| {
+        if kind == "outlook" {
+            return configured.feed_settings;
+        }
+        let mut entries = configured
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row["kind"] == kind.as_str());
+        !entries
+            .next()
+            .is_some_and(|(i, _)| configured.managed.contains(&i))
+            || entries.next().is_some()
+            || unread
+                .iter()
+                .any(|row| row.kind == *kind && (row.of != 1 || row.origin != "user"))
+    });
+    separate
 }
 
-fn reconcile_outlook(
+// Setup can match a saved position only while the group has the same size.
+fn group_size_changed(configured: &[Value], row: &careerbrew_feed::unread::Unread) -> bool {
+    (row.repair().is_some() || row.connect_command().is_some())
+        && configured
+            .iter()
+            .filter(|source| source["kind"] == row.kind && source["origin"] == row.origin)
+            .count()
+            != row.of
+}
+
+fn reconcile_repairs(
     ctx: &Context,
     status: Option<bool>,
     configured: &[Value],
     unread: &mut [careerbrew_feed::unread::Unread],
 ) {
-    if !unread.iter().any(|row| row.outlook_sign_in()) {
-        return;
-    }
-    let removed = !configured
-        .iter()
-        .any(|source| source["kind"] == "outlook" && source["origin"] == "user");
-    if !removed && (status != Some(false) || !single_outlook(ctx, configured)) {
-        return;
-    }
-    // A removed connector also needs a new pull to retire the old failure.
-    for row in unread.iter_mut().filter(|row| removed || row.of == 1) {
-        row.after_outlook_sign_in();
+    let refreshed = status == Some(false)
+        && unread
+            .iter()
+            .any(careerbrew_feed::unread::Unread::outlook_sign_in)
+        && single_outlook(ctx, configured);
+    for row in unread {
+        if group_size_changed(configured, row)
+            || (refreshed && row.of == 1 && row.outlook_sign_in())
+        {
+            row.request_fresh_pull();
+        }
     }
 }
 
@@ -419,16 +538,16 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     };
     let mut unread = crate::views::unread_sources(ctx);
     let configured = sources(ctx, &repo)?;
-    reconcile_outlook(ctx, outlook, &configured.rows, &mut unread);
+    let reminder = reconnect
+        .then(|| outlook_reminder(ctx, &configured, &unread, false))
+        .flatten();
+    reconcile_repairs(ctx, outlook, &configured.rows, &mut unread);
     let slot = |source: &Value| format!("{}/{}", source["origin"], source["kind"]);
     let mut counts = BTreeMap::<String, usize>::new();
     for source in &configured.rows {
         *counts.entry(slot(source)).or_default() += 1;
     }
     let mut places = BTreeMap::<String, usize>::new();
-    let reminder = reconnect
-        .then(|| outlook_reminder(ctx, &configured))
-        .flatten();
     let feed_step = matches!(reminder, Some(OutlookStep::Default | OutlookStep::Feed));
     // A shared flag cannot mark an unrelated connector unready. Its own
     // saved pull or missing credential can still identify the failed row.
@@ -436,20 +555,26 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     let mut instructed = false;
     let mut first_device = None;
     let mut states = Vec::new();
-    for source in configured.rows {
+    for (index, source) in configured.rows.iter().enumerate() {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
-            let mut state = connectors::status_with(&source, &secrets, specific).ok()?;
+            let mut state = connectors::status_with(source, &secrets, specific).ok()?;
             // The last pull could not read it, or not all of it (#3332).
             // After a change of the set, a place can name another one.
-            let place = places.entry(slot(&source)).or_default();
+            let place = places.entry(slot(source)).or_default();
             *place += 1;
-            let of = counts.get(&slot(&source)).copied();
+            let of = counts.get(&slot(source)).copied();
             let row = unread.iter().find(|row| {
                 source["kind"] == row.kind
                     && source["origin"] == row.origin
                     && row.place == *place
                     && Some(row.of) == of
             });
+            let separate =
+                if state["ready"] == false || row.and_then(|r| r.connect_command()).is_some() {
+                    configured.separate_step(index, &state)
+                } else {
+                    None
+                };
             if source["kind"] == "outlook"
                 && source["auth"] == "device"
                 && (specific || state["secret_ok"] == false)
@@ -460,6 +585,10 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                     state["steps"][0] = json!(FEED_SIGN_IN);
                 }
                 instructed = true;
+            } else if state["ready"] == false {
+                if let Some(instruction) = &separate {
+                    state["steps"] = json!([instruction]);
+                }
             }
             if let Some((row, mut step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
                 // Keep the explanation and date even when the command already appears.
@@ -474,6 +603,14 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                         }
                     }
                     instructed = true;
+                } else if let (Some(instruction), Some(fix)) = (&separate, row.connect_command()) {
+                    step = step
+                        .trim_end_matches(&format!(" Run: {fix}"))
+                        .replace(&format!(" Run `{fix}`."), "");
+                    if state["ready"] == true {
+                        step.push(' ');
+                        step.push_str(instruction);
+                    }
                 }
                 // A part that is missing is no setup fault.
                 if row.repair().is_some() {

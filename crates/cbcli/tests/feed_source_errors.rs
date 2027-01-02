@@ -404,7 +404,14 @@ fn a_second_slack_workspace_is_named_on_its_own() {
     let health = today(&home, NINE);
     assert_eq!(health["sources"].as_array().unwrap().len(), 1, "{health}");
     assert_eq!(health["sources"][0]["name"], "slack connector 2");
+    for message in [&health, &answer(&home, NINE, "/api/feed/health")] {
+        assert!(!message.to_string().contains("careerbrew connect slack"));
+        let note = message["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("2026-10-20 09:00 UTC"));
+        assert!(note.contains("Setup"));
+    }
     let rows = answer(&home, NINE, "/api/setup")["connectors"].clone();
+    assert!(!rows.to_string().contains("careerbrew connect slack"));
     assert_eq!(
         (&rows[0]["ready"], &rows[0]["steps"]),
         (&json!(true), &json!([])),
@@ -442,6 +449,195 @@ fn an_expired_token_stops_the_thread_replies() {
     let note = "  note: slack: thread replies stopped after 4 threads (token_expired). \
         Run `careerbrew connect slack`.\n";
     assert!(out.contains(note), "{out}");
+}
+
+#[test]
+fn partial_thread_reads_keep_the_date_without_replacing_other_accounts() {
+    let home = home(
+        "{kind: slack, token: 'env:CB_TEST_TOKEN'}\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}",
+    );
+    let slack = Slack::new();
+    slack.put("api_search.messages", &found(&["C1"]));
+    slack.put(
+        "api_conversations.replies@channel=C1",
+        &json!({"ok": false, "error": "token_expired"}),
+    );
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    for path in ["/api/today", "/api/feed/health", "/api/setup"] {
+        let text = answer(&home, NINE, path).to_string();
+        assert!(
+            text.contains("token_expired") && text.contains("2026-10-20 09:00 UTC"),
+            "{path}"
+        );
+        assert!(!text.contains("careerbrew connect slack"), "{path}");
+        assert!(
+            text.contains(if path == "/api/setup" {
+                "work/connectors.yaml"
+            } else {
+                "Setup"
+            }),
+            "{path}"
+        );
+    }
+    home.write(
+        "work/connectors.yaml",
+        "connectors: [{kind: slack, token: 'env:CB_TEST_TOKEN'}]\n",
+    );
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let note = health["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("token_expired") && note.contains("2026-10-20 09:00 UTC"));
+        assert!(note.contains("careerbrew work feed pull"));
+        assert!(!note.contains("Setup") && !note.contains("careerbrew connect slack"));
+    }
+}
+
+// Today can read the remaining calendar. Give it a successful answer
+// so a separate token error cannot masquerade as the saved failure.
+fn outlook_home(connection: &str) -> Home {
+    let home = home(connection);
+    let http = home.base.join("http");
+    for (host, name, text) in [
+        (
+            "graph.microsoft.com",
+            "v1.0_me_calendarView.json",
+            r#"{"value":[]}"#,
+        ),
+        (
+            "login.microsoftonline.com",
+            "organizations_oauth2_v2.0_token.json",
+            r#"{"access_token":"synthetic","expires_in":3600}"#,
+        ),
+    ] {
+        let dir = http.join(host);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), text).unwrap();
+    }
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", http);
+    home
+}
+
+const SURVIVOR: &str =
+    "{kind: outlook, auth: device, client_id: synthetic, token: 'env:CB_TEST_TOKEN'}";
+
+#[test]
+fn a_removed_outlook_account_needs_a_pull_before_another_sign_in() {
+    let home = outlook_home(SURVIVOR);
+    let mut row = saved_entry("outlook");
+    row["place"] = json!(2);
+    row["of"] = json!(2);
+    row["error"] = json!("ReconnectNeeded");
+    home.write(STATE, &json!({"removed": row}).to_string());
+    // Opening Today may independently refresh a device token. Check
+    // the saved account before that request can create a new failure.
+    assert_eq!(setup(&home, NINE)["steps"], json!([]));
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let text = health.to_string();
+        assert!(text.contains("2026-10-20 09:00 UTC"));
+        assert!(!text.contains("careerbrew connect outlook"));
+        assert!(health["sources"][0]["note"]
+            .as_str()
+            .unwrap()
+            .contains("careerbrew work feed pull"));
+    }
+}
+
+#[test]
+fn an_old_shared_flag_does_not_reconnect_the_surviving_outlook_account() {
+    let home = outlook_home(SURVIVOR);
+    let mut row = saved_entry("outlook");
+    row["place"] = json!(2);
+    row["of"] = json!(2);
+    row["error"] = json!("ReconnectNeeded");
+    home.write(STATE, &json!({"removed": row}).to_string());
+    home.write("work/outlook-auth.json", r#"{"reconnect":true}"#);
+    for path in ["/api/setup", "/api/today"] {
+        let data = answer(&home, NINE, path);
+        assert!(
+            !data.to_string().contains("careerbrew connect outlook"),
+            "{path}"
+        );
+        assert!(
+            data.get("outlook_setup").is_none() && data.get("outlook_reconnect").is_none(),
+            "{path}"
+        );
+        if path == "/api/setup" {
+            assert_eq!(data["connectors"][0]["ready"], true);
+        } else {
+            assert!(data["feed_health"]
+                .to_string()
+                .contains("careerbrew work feed pull"));
+        }
+    }
+    // Simulate an independent mailbox failure after the calendar refresh.
+    home.write("work/outlook-auth.json", r#"{"reconnect":true}"#);
+    home.write(
+        "mail.yaml",
+        "accounts: [{kind: graph, auth: device, token: 'env:CB_OTHER_MAIL'}]\n",
+    );
+    let setup = answer(&home, NINE, "/api/setup");
+    assert_eq!(setup["outlook_setup"], "mail");
+    assert_eq!(setup["connectors"][0]["ready"], true);
+}
+
+#[test]
+fn removing_a_plugin_outlook_device_retires_its_credential_command() {
+    let home = outlook_home(SURVIVOR);
+    let mut row = saved_entry("outlook");
+    row["origin"] = json!("plugin:sample");
+    row["error"] = json!("ReconnectNeeded");
+    row["fix"] = json!("careerbrew secret set sample.outlook");
+    let saved = json!({"removed": row}).to_string();
+    home.write(STATE, &saved);
+    for reconnect in [false, true] {
+        home.write(
+            "work/outlook-auth.json",
+            &json!({"reconnect": reconnect}).to_string(),
+        );
+        for path in ["/api/setup", "/api/feed/health", "/api/today"] {
+            let data = answer(&home, NINE, path);
+            let text = data.to_string();
+            assert!(
+                !text.contains("careerbrew connect outlook"),
+                "{path} {reconnect}"
+            );
+            assert!(
+                !text.contains("careerbrew secret set"),
+                "{path} {reconnect}"
+            );
+            assert!(data.get("outlook_reconnect").is_none() && data.get("outlook_setup").is_none());
+            if path == "/api/setup" {
+                assert_eq!(data["connectors"][0]["ready"], true);
+            } else {
+                let health = data.get("feed_health").unwrap_or(&data);
+                let note = health["sources"][0]["note"].as_str().unwrap();
+                assert!(note.contains("2026-10-20 09:00 UTC"));
+                assert_eq!(note.matches("careerbrew work feed pull").count(), 1);
+            }
+        }
+        assert_eq!(home.read(STATE), saved);
+    }
+}
+
+#[test]
+fn a_manual_outlook_source_is_renewed_in_its_own_file() {
+    let home = outlook_home("{kind: jira}");
+    home.write(
+        "work/sources.yaml",
+        "sources: [{kind: outlook, token: 'env:CB_TEST_TOKEN'}]\n",
+    );
+    let mut row = saved_entry("outlook");
+    row["error"] = json!("HTTPError");
+    home.write(STATE, &json!({"manual": row}).to_string());
+    for path in ["/api/setup", "/api/feed/health", "/api/today"] {
+        let text = answer(&home, NINE, path).to_string();
+        assert!(!text.contains("careerbrew connect outlook"), "{path}");
+        assert_eq!(text.matches("work feed settings").count(), 1, "{path}");
+        assert!(text.contains("2026-10-20 09:00 UTC"));
+    }
+    home.write(STATE, "{}");
+    let recovered = answer(&home, NINE, "/api/today");
+    assert_eq!(recovered["connection_setup"]["tool"], "Jira");
+    assert!(!recovered.to_string().contains("work feed settings"));
 }
 
 /// A complete entry of the saved list, as a pull writes it.
@@ -512,6 +708,34 @@ fn a_list_that_is_not_text_is_written_again() {
 }
 
 #[test]
+fn a_new_workspace_does_not_inherit_a_saved_sign_in_failure() {
+    let home = slack_home();
+    let slack = Slack::new();
+    slack.signed_out();
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    let saved = home.read(STATE);
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n",
+    );
+    let setup = answer(&home, NINE, "/api/setup");
+    let rows = setup["connectors"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r["ready"] == true));
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let note = health["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("2026-10-20 09:00 UTC"));
+        assert_eq!(
+            note.matches("careerbrew work feed pull").count(),
+            1,
+            "{note}"
+        );
+        assert!(!note.contains("Setup") && !note.contains("careerbrew connect slack"));
+    }
+    assert_eq!(home.read(STATE), saved);
+}
+
+#[test]
 fn a_removed_workspace_leaves_no_fault_on_the_next_one() {
     const FIRST: &str = "- {kind: slack, token: 'env:CB_SECOND_TOKEN'}\n";
     const OTHER: &str = "- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n";
@@ -527,6 +751,13 @@ fn a_removed_workspace_leaves_no_fault_on_the_next_one() {
     home.write("work/connectors.yaml", &format!("connectors:\n{OTHER}"));
     let row = setup(&home, NINE);
     assert_eq!((&row["ready"], &row["steps"]), (&json!(true), &json!([])));
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let note = health["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("2026-10-20 09:00 UTC"));
+        assert_eq!(note.matches("careerbrew work feed pull").count(), 1);
+        assert!(!note.contains("Setup"));
+        assert!(!health.to_string().contains("careerbrew connect slack"));
+    }
 
     slack.signed_out();
     slack.run(&home, TEN, &["work", "feed", "pull"]);

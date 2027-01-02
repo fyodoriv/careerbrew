@@ -247,6 +247,115 @@ The [panel check](../web/e2e/work-panel.spec.ts) kept the worker visible and the
 
 **Anchor.** The [change poll](../crates/web/src/server.rs) and the existing [watcher update story](../tests/e2e/us-30-hot-reload.sh).
 
+### Incomplete work connections on Today (US-42)
+
+Today checks the saved configuration in the same order as **Menu → Setup**.
+An Outlook sign-in request comes first. Otherwise Today shows one missing field
+or asks you to connect an account. Follow the link to see all steps in Setup.
+Saving a change to a work connection refreshes the open panel.
+While the link is visible, the getting started list keeps its progress count
+and the work feed keeps its health warning. Both omit the generic setup request.
+The checklist counts a saved connection even if it still needs a field.
+Open asks omits its example Slack command while there is a specific repair.
+An Outlook sign-in step in the visible feed warnings also takes priority.
+
+In Setup, follow the instructions for the source that needs attention.
+For a separate user source, check its entry in `work/sources.yaml`.
+Keep personal fields such as an email address or username in a private
+connector entry. Restore missing local credentials on this machine.
+For a shared configuration error, request a correction from the maintainer
+and refresh the plugin. The open panel watches the plugin lock and installed files.
+When several accounts share a tool in `work/connectors.yaml`, check that
+entry directly. The connect command would replace every account for that tool.
+Feed warnings keep the failure and date and point to Setup when the saved
+command could replace another account. This includes a partial read of
+Slack thread replies. If an Outlook account was removed, pull again before
+using an old sign-in reminder. Setup leaves the remaining account alone.
+The same rule retires a plugin’s saved credential command when its
+Outlook source disappears. A fresh pull replaces the saved record.
+After adding or removing a workspace, pull again before using an old instruction,
+even for a partial Slack read. Open asks and the checklist hide the
+generic connection tip while a specific repair is visible, including a
+request to retry later.
+A separate mailbox or calendar keeps its own reminder. Renew manual
+Outlook sources in their feed settings. The terminal command writes
+to the managed connector file. The first four warnings include Outlook
+sign-in or, if none is due, the connection that needs Setup. A plugin
+credential command waits until the first repair clears.
+
+The reminder uses the connector guide without testing credentials. Only the tool
+label and the required field name enter the Today response and its server and
+browser caches. Open Setup to check a credential that has already been saved.
+
+**Hypothesis.** A saved connection with a missing field can look complete after the
+getting started step goes away. One link to Setup should make the next repair visible.
+
+**Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-42-connect us-35-web-app"`
+and the hosted native checks. In a narrow panel start with two incomplete connections.
+Complete one, then the other, with Today open. Inspect the response for private values.
+Check the worker list, the existing Outlook reminder and the full list in Setup.
+The US-35 browser story runs the [US-42 panel case](../web/e2e/work-panel.spec.ts)
+with a missing Jira email and an incomplete Slack configuration.
+Repeat with the same tool in a plugin and the personal connector file.
+Verify that the repair targets the right file and a plugin update clears the notice.
+Expand Open asks and check an Outlook sign-in error from the feed alone.
+Put four other warnings above it. Check a second Slack account whose local
+credential is missing. Expect zero commands that replace multiple accounts
+in both Setup and feed health. A private username or credential must never
+be sent to a plugin maintainer.
+Repeat the four-warning case with Slack. In `feed_source_errors`, let
+thread replies fail after a successful search and remove a failed Outlook
+account before the next pull. A partial read can carry a command in its
+note. An old position can point at a different account after removal.
+Keep the failure date, offer a fresh pull for a stale position and check
+for zero replacement commands. Defer a plugin credential command while
+Today shows a field repair. Stop on one lost date or competing repair.
+Repeat after removing the second device while the shared Outlook flag
+still requests a sign-in. Expect zero reconnect prompts for the remaining
+device in Today and Setup. A separate mailbox must keep its own prompt.
+Repeat with only a manual token in `work/sources.yaml` and a Jira gap.
+Expect a single Outlook feed instruction until a successful pull, then
+the Jira step. A default connect would write the wrong file. Stop on one
+incorrect destination.
+Repeat the removal with a plugin device whose expired Keychain sign-in
+saved a credential command. The command differs from a managed sign-in
+but the failed group still shrank. In the hosted `feed_source_errors`
+suite check both values of the shared flag. Require a ready survivor,
+one dated pull instruction in each health view, zero retired credential
+or reconnect commands and an unchanged saved record. Stop on one
+mismatch. See the [feed repair writer](../crates/feed/src/unread.rs).
+In the same two suites, remove a failed Slack workspace before a
+new pull and clear the last missing field while a plugin token is
+expired. A smaller group makes Setup lose the old row. An empty feed
+can suggest connecting again while another repair is in view.
+Require one dated pull instruction and zero empty Setup links after
+removal. With no events, show one plugin repair and zero generic Slack
+commands. Restore the generic help once the warning clears. Stop on
+one missing or competing instruction.
+Repeat with a second Slack workspace added after a failed pull. Setup
+cannot match a saved position when the group grows either. In the same
+hosted suites require one dated pull and zero stale Setup links in each
+health response. Stop at one failure. When a rate limit delays the next
+pull, expect one retry and zero generic connection tips until recovery.
+The [thread reader](../crates/feed/src/sources.rs) adds “again later”
+after the command.
+Two failed workspaces can need the same pull after one is removed.
+Both dated explanations should stay visible. In the hosted web unit
+suite, count pull instructions across the whole warning and after
+reversing the order. Check the same change on a disposable panel.
+Require two dates and one shared command. Keep “again later” when
+either row asks for a delay. Stop at one duplicate or lost explanation.
+See [the list of visible failures](../web/src/feedHealth.tsx).
+
+**Success.** One repair link while a required field or token reference is missing,
+zero once both configurations are complete and zero extra credential lookups by the reminder.
+
+**Pivot.** Stop after one duplicate instruction, lost worker, exposed value or false alert
+on a complete configuration. Never guess that a saved credential has expired.
+
+**Anchor.** [US-42](user-stories.md#us-42-connect-a-work-tool-by-following-only-what-careerbrew-prints)
+and [the Setup checklist](../crates/sources/src/connectors.rs).
+
 ### Today refresh regression (#1032)
 
 Hypothesis: Sharing one day log prevents the second block from treating a first load as a return visit.

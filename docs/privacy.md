@@ -120,6 +120,11 @@ The team selection lives in the encrypted user settings file. Selecting a team p
 
 ## Data exits and their guards
 
+The incomplete connection reminder (US-42) checks the local fields used by Setup.
+It never fetches a credential or contacts a connector. Only the tool label and the
+name of the missing field enter the Today response, server cache and browser view cache.
+Opening Setup still runs its usual checks.
+
 Only a YAML boolean `true` enables `metrics_share`, `notify_events`, `backup_icloud`, `live_open_links`, `jobs_scan_daily` or `live_review_queue`.
 Missing switches and boolean `false` stay off silently.
 If you saved text such as `"false"` or another non-boolean value, the command keeps the switch off and prints one repair per affected key on stderr.

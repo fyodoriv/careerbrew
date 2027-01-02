@@ -95,7 +95,7 @@ The native PM grade uses the selected team's target level on the generic ladder 
 
 - **Panel** — Menu (settings)
 - **Actions** — `plugin.add`, `plugin.remove`, `plugin.list`, `plugin.refresh`, `plugin.new`, `plugin.verify`, `connect`, `secret.set`, `connectors.list`, `machine.ready`, `machine.split-plugin-evidence`
-- Today shows one Outlook reconnect command above the plan. Setup keeps the connector steps.
+- Today shows one Outlook sign-in repair or the first incomplete connection. Setup keeps the full list of steps.
 - **Native connector inputs** — Explicit secret references for verification, and existing Outlook device sign-ins for collection.
 - **Stories** — `US-12`, `US-14`, `US-22`, `US-40`, `US-42`, `US-55`, `US-81`
 - `plugin list --json` reports Python use and scan coverage. Checkup also flags user LaunchAgents that need the launcher.

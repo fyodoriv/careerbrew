@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isolatedServer } from "./pm-slack-fixture";
+import { finishVisit } from "./controls-route-owner";
 import { expect, test } from "@playwright/test";
 import { NOW, TOKEN } from "../playwright.config";
 
@@ -299,6 +300,230 @@ test("US-31: prep confirmation removes only the reviewed interview from Today", 
     expect(page.context().pages()).toHaveLength(1);
   } finally {
     await server.stop();
+  }
+});
+
+test("US-42: Today points to one missing connection step and Setup keeps the list", async ({ page }) => {
+  let file = "";
+  const configure = (jira: boolean, slack: boolean) => writeFileSync(file, JSON.stringify({
+    connectors: [
+      { kind: "jira", base_url: "https://demo.example.com", token: "env:SYNTHETIC_JIRA", ...(jira && { email: "demo@example.com" }) },
+      { kind: "slack", ...(slack && { token: "env:SYNTHETIC_SLACK" }) },
+    ],
+  }));
+  const server = await isolatedServer(NOW, env => {
+    mkdirSync(join(env.CAREERBREW_HOME, "work"), { recursive: true });
+    writeFileSync(join(env.CAREERBREW_HOME, ".plaintext"), "");
+    writeFileSync(join(env.CAREERBREW_HOME, "settings.yaml"), "timezone: Etc/UTC\n");
+    file = join(env.CAREERBREW_HOME, "work/connectors.yaml");
+    configure(false, false);
+  });
+  try {
+    const setup: string[] = [];
+    page.on("request", req => {
+      if (new URL(req.url()).pathname === "/api/setup") setup.push(req.method());
+    });
+    await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [
+      { key: worker, label: "Check release", attention: "now", host: "orca" },
+    ] } }));
+    const first = page.waitForResponse("**/api/today");
+    const poll = page.waitForResponse("**/api/changes");
+    await page.goto(`${server.origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+    expect((await poll).status()).toBe(200);
+    const response = await first;
+    expect(response.status()).toBe(200);
+    expect(await response.text()).not.toMatch(/demo\.example\.com|SYNTHETIC_JIRA|SYNTHETIC_SLACK/);
+    const repair = page.getByRole("link", { name: /Finish .+ in Setup/ });
+    await expect(repair).toHaveCount(1);
+    await expect(repair).toHaveText("Finish Jira in Setup");
+    await expect(page.getByText("Add the missing email address.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Connect a work tool" })).toHaveCount(0);
+    await expect(page.getByText(/Set up my Careerbrew work feed/)).toHaveCount(0);
+    const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
+    await asks.locator(":scope > summary").click();
+    await expect(asks.getByText(/No work feed yet/)).toBeVisible();
+    await expect(asks).not.toContainText("careerbrew connect slack");
+    configure(true, false);
+    await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
+    configure(true, true);
+    await expect(repair).toHaveCount(0, { timeout: 12000 });
+    await expect(page.getByRole("button", { name: "Check release" })).toBeVisible();
+    expect(setup).toEqual([]);
+    configure(false, false);
+    await expect(repair).toHaveText("Finish Jira in Setup", { timeout: 12000 });
+    await repair.click();
+    const list = page.getByRole("region", { name: "Connectors" });
+    await expect(list.getByText("needs setup", { exact: true })).toHaveCount(2);
+    await expect(list).toContainText("careerbrew connect jira");
+    await expect(list).toContainText("careerbrew connect slack");
+  } finally {
+    await server.stop();
+  }
+});
+
+test("US-42: a separate source and a plugin never replace a working connector", async ({ page }) => {
+  let sources = "";
+  let plugin = "";
+  const server = await isolatedServer(NOW, env => {
+    const root = env.CAREERBREW_HOME;
+    env.SYNTHETIC_SLACK = "fixture-only";
+    mkdirSync(join(root, "work"), { recursive: true });
+    mkdirSync(join(root, "plugins/sample"), { recursive: true });
+    writeFileSync(join(root, ".plaintext"), "");
+    writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
+    writeFileSync(join(root, "work/connectors.yaml"), "connectors: [{kind: slack, token: 'env:SYNTHETIC_SLACK'}]\n");
+    sources = join(root, "work/sources.yaml");
+    writeFileSync(sources, "sources: [{kind: jira}]\n");
+    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample", exec_allowed: false } } }));
+    writeFileSync(join(root, "plugins/sample/careerbrew-plugin.yaml"), "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n");
+    plugin = join(root, "plugins/sample/sources.yaml");
+    writeFileSync(plugin, "connectors: [{kind: slack}]\n");
+  });
+  try {
+    await page.goto(`${server.origin}/#/setup&token=${TOKEN}`);
+    const list = page.getByRole("region", { name: "Connectors" });
+    await expect(list).toContainText("work/sources.yaml");
+    await expect(list).toContainText("plugin");
+    await expect(list).not.toContainText("careerbrew connect");
+    await expect(list.getByText("ready", { exact: true })).toHaveCount(1);
+    await page.goto(`${server.origin}/#/today`);
+    const repair = page.getByRole("link", { name: /Finish .+ in Setup/ });
+    await expect(repair).toHaveText("Finish Jira in Setup");
+    writeFileSync(sources, "sources: []\n");
+    await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
+    writeFileSync(plugin, "connectors: [{kind: slack, token: 'env:SYNTHETIC_SLACK'}]\n");
+    await expect(repair).toHaveCount(0, { timeout: 12000 });
+    writeFileSync(plugin, "connectors: [{kind: github, token: 'env:SYNTHETIC_SLACK'}, {kind: slack, token: 'env:SYNTHETIC_DISABLED'}]\n");
+    await page.goto(`${server.origin}/#/setup`);
+    await expect(list).toContainText("private");
+    await expect(list).toContainText("username");
+    await expect(list).toContainText("local credential");
+    await expect(list).not.toContainText("plugin maintainer");
+    await expect(list).not.toContainText("careerbrew connect");
+  } finally {
+    await server.stop();
+  }
+});
+
+test("US-42: a failed second account keeps its date and one safe repair", async ({ page }) => {
+  await page.route("**/api/feed/health", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.sources.unshift(...Array.from({ length: 4 }, (_, i) => ({ name: `Source ${i}`, health: "error" })));
+    await route.fulfill({ response, json: data });
+  });
+  let config = "";
+  const accounts = [
+    { kind: "slack", token: "env:SYNTHETIC_FIRST" },
+    { kind: "slack", token: "env:SYNTHETIC_DISABLED" },
+  ];
+  const server = await isolatedServer(NOW, env => {
+    const root = env.CAREERBREW_HOME;
+    env.SYNTHETIC_FIRST = "fixture-only";
+    mkdirSync(join(root, "work/feed"), { recursive: true });
+    writeFileSync(join(root, ".plaintext"), "");
+    writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
+    config = join(root, "work/connectors.yaml");
+    writeFileSync(config, JSON.stringify({ connectors: [{ kind: "jira" }, ...accounts] }));
+    writeFileSync(join(root, "work/feed/source-errors.json"), JSON.stringify({ second: {
+      kind: "slack", origin: "user", place: 2, of: 2, since: NOW.slice(0, 10) + "T09:00:00Z",
+      error: "MissingSecretError", fix: "careerbrew connect slack",
+    } }));
+  });
+  try {
+    await page.goto(`${server.origin}/#/today&token=${TOKEN}`);
+    const list = page.getByRole("region", { name: "Work source health" });
+    await expect(list).toContainText("slack connector 2");
+    await expect(list).toContainText("09:00 UTC");
+    await expect(page.getByRole("link", { name: "Finish Jira in Setup" })).toBeVisible();
+    await expect(list.getByRole("link")).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("careerbrew connect slack");
+    writeFileSync(config, JSON.stringify({ connectors: accounts }));
+    const safe = list.getByRole("link", { name: "Check the failed connection in Setup" });
+    await expect(safe).toBeVisible();
+    const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
+    // In the full page this section is already open.
+    await expect(asks.getByText(/No work feed yet/)).toBeVisible();
+    await expect(asks).not.toContainText("careerbrew connect slack");
+    await safe.click();
+    const setup = page.getByRole("region", { name: "Connectors" });
+    await expect(setup).toContainText("work/connectors.yaml");
+    await expect(setup).not.toContainText("careerbrew connect slack");
+    expect(JSON.parse(readFileSync(config, "utf8")).connectors).toEqual(accounts);
+  } finally {
+    try {
+      await finishVisit(page);
+    } finally {
+      await server.stop();
+    }
+  }
+});
+
+test("US-42: Outlook feed sign-in takes priority over a missing field", async ({ page }) => {
+  let expired = true;
+  let missing = true;
+  let credential = true;
+  let delayed = true;
+  await page.route(/\/api\/feed\/asks(\?|$)/, route => route.fulfill({ json: {
+    asks: [], total: 0, limit: 200, events: 0, overdue_hours: 24,
+  } }));
+  await page.route("**/api/feed/health", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (expired) {
+      data.status = "error";
+      data.sources = [
+        ...Array.from({ length: 4 }, (_, i) => ({ name: `Source ${i}`, health: "error" })),
+        { name: "outlook connector", health: "error", note: "Sign in. Run `careerbrew connect outlook`." },
+      ];
+    } else if (credential) {
+      data.status = "error";
+      data.sources = [{ name: "slack connector (plugin:sample)", health: "error", note: "Failed since 09:00 UTC. Run `careerbrew secret set synthetic.slack`." }];
+    } else if (delayed) {
+      data.status = "error";
+      data.sources = [{ name: "slack connector", health: "error", note: "slack: thread replies stopped after 2 threads (ratelimited). Run `careerbrew work feed pull` again later." }];
+    } else {
+      data.status = "healthy";
+      data.reason = null;
+      data.sources = [];
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/api/today", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (missing) data.connection_setup = { tool: "Jira", missing: "email" };
+    else delete data.connection_setup;
+    await route.fulfill({ response, json: data });
+  });
+  try {
+    await page.goto(`/#/today&token=${TOKEN}`);
+    const repair = page.getByRole("link", { name: "Finish Jira in Setup" });
+    await expect(page.getByText(/careerbrew connect outlook/)).toBeVisible();
+    await expect(repair).toHaveCount(0);
+    expired = false;
+    await page.reload();
+    await expect(repair).toBeVisible();
+    await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(0);
+    const warning = page.getByRole("region", { name: "Work source health" });
+    await expect(warning).toContainText("09:00 UTC");
+    await expect(warning).not.toContainText("careerbrew secret set");
+    missing = false;
+    await page.reload();
+    await expect(warning).toContainText("careerbrew secret set synthetic.slack");
+    const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
+    await expect(asks).toContainText("No work feed yet");
+    await expect(asks).not.toContainText("careerbrew connect slack");
+    credential = false;
+    await page.reload();
+    await expect(warning).toContainText("again later");
+    await expect(asks).toContainText("No work feed yet");
+    await expect(asks).not.toContainText("careerbrew connect slack");
+    delayed = false;
+    await page.reload();
+    await expect(asks).toContainText("careerbrew connect slack");
+  } finally {
+    await finishVisit(page);
   }
 });
 

@@ -1,7 +1,7 @@
 //! The `/api/changes` version: `server.files_version(CHANGE_DIRS)`.
 //!
 //! A hash of file names, inodes, sizes and mtimes (never content) under the
-//! watched folders and the root goals, settings, mail and review files.
+//! watched folders and root goals, settings, mail, plugin lock and review files.
 
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
@@ -12,6 +12,8 @@ pub const CHANGE_DIRS: &[&str] = &[
     "work",
     "day",
     "drafts",
+    "plugins",
+    "plugins.lock.json",
     "goals.yaml",
     "settings.yaml",
     "mail.yaml",
@@ -131,11 +133,15 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
     let mut rows = Vec::new();
     for dir in dirs {
         let base = root.join(dir);
-        if matches!(*dir, "mail.yaml" | "review.jsonl") && base.is_symlink() {
+        if matches!(
+            *dir,
+            "mail.yaml" | "review.jsonl" | "plugins.lock.json" | "plugins"
+        ) && base.is_symlink()
+        {
             rows.push(format!("linked:{dir}\n"));
         } else if matches!(
             *dir,
-            "goals.yaml" | "settings.yaml" | "mail.yaml" | "review.jsonl"
+            "goals.yaml" | "settings.yaml" | "mail.yaml" | "review.jsonl" | "plugins.lock.json"
         ) {
             row(&base, dir, "", &mut rows);
         } else if base.is_dir() {
@@ -217,6 +223,24 @@ mod tests {
         )
         .unwrap();
         assert_ne!(files_version(root, CHANGE_DIRS), before);
+    }
+
+    #[test]
+    fn plugin_refresh_moves_both_versions() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        std::fs::create_dir_all(root.join("plugins/sample")).unwrap();
+        let versions = || (files_version(root, CHANGE_DIRS), cache_version(root));
+        for file in ["plugins.lock.json", "plugins/sample/sources.yaml"] {
+            let path = root.join(file);
+            std::fs::write(&path, "{}").unwrap();
+            let before = versions();
+            std::fs::write(&path, "{}\n").unwrap();
+            let after = versions();
+            assert_ne!(before.0, after.0, "poll ignored {file}");
+            assert_ne!(before.1, after.1, "cache ignored {file}");
+            assert_eq!(after, versions());
+        }
     }
 
     #[test]
