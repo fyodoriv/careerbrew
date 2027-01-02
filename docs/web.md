@@ -148,6 +148,11 @@ Try a later review without a pivot and an unreadable last record.
 With Today already open, replace the history with a link to the same file or a broken link.
 Check that a missing measurement with a recorded value also shows a warning and zero links.
 The [US-11 browser case](../web/e2e/work-panel.spec.ts) runs in the US-35 browser story.
+Run the hosted `us-64-fast-views` and `us-75-visual-stories` cases too.
+Review saves a result even on a GET. Expect the change version to move during
+Review and stay fixed across all other reads. Give Review pictures their own
+seed so they cannot add a recommendation to another picture. Stop on one
+unexpected version change or one different pixel.
 
 **Success.** Exactly one link for one or more pivot results and none for a clean review.
 Zero calls to Review before the person follows the link, zero changed history lines,
