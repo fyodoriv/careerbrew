@@ -24,8 +24,7 @@ export function startLiveRefresh(intervalMs = 5000): () => void {
   let watchReloadFailed = false;
   let lastOk: number | null = null;
   let day = new Date().toDateString();
-  // Keep the last watcher result during a server restart. Only a successful
-  // poll or the end of this signed-in page can clear it.
+  // Keep the last readable result through restarts and damaged watcher files.
   const report = (next: boolean, failed = watchReloadFailed) => {
     if (next === stale && failed === watchReloadFailed) return;
     stale = next;
@@ -43,7 +42,7 @@ export function startLiveRefresh(intervalMs = 5000): () => void {
       if (stopped) return;
       failures = 0;
       lastOk = Date.now();
-      report(false, watch_reload_failed === true);
+      report(false, watch_reload_failed ?? watchReloadFailed);
       // A new local day is a change too: Today and Dashboard must not keep yesterday.
       const today = new Date().toDateString();
       const changed = last === null || version !== last || today !== day;

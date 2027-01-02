@@ -161,7 +161,7 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     let poll = || serde_json::from_str::<serde_json::Value>(&version()).unwrap();
     fs::write(&watch, r#"{"state":"on","reloads":1}"#).unwrap();
     let healthy = poll();
-    assert!(healthy.get("watch_reload_failed").is_none());
+    assert_eq!(healthy["watch_reload_failed"], false);
     fs::write(&watch, r#"{"reload_error":"synthetic private reason"}"#).unwrap();
     let mut failed = healthy.clone();
     failed["watch_reload_failed"] = true.into();
