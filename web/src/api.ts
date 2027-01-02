@@ -227,7 +227,7 @@ export interface Handovers { incomplete?: boolean; calls: number; handed: number
 export interface RunItem { id: string; label: string; evidence?: string; why?: string; command: string }
 export interface RunSummary { status_label?: string; id: string; run: string; title: string; at: string; status: "ok" | "blocked"; personal: boolean; counts: Record<string, number>; commands: string[]; done: RunItem[]; blockers: RunItem[]; next: RunItem[] }
 export interface ConnectorStatus { kind_label?: string; origin_label?: string; kind: string; origin: string; secret: string | null; secret_ok: boolean | null; missing: string[]; ready: boolean; steps: string[] }
-export interface Setup { budget_warning?: BudgetWarning; role_label?: string; role: string; plugins: { name: string; version: string; extends: string | null; exec: boolean; provides: string[] }[]; policy: Record<string, unknown>; connectors: ConnectorStatus[] }
+export interface Setup { outlook_reconnect?: boolean; budget_warning?: BudgetWarning; role_label?: string; role: string; plugins: { name: string; version: string; extends: string | null; exec: boolean; provides: string[] }[]; policy: Record<string, unknown>; connectors: ConnectorStatus[] }
 export interface Overview { role: string; plugins: { name: string }[]; watcher: { state: string; state_label?: string; running: boolean; reloads: number; today: Record<string, number> } }
 
 export interface Exercise { id: string; order: number; pattern: string; difficulty: string; title: string; statement: string; signature: string; lesson: string; starter: string; hints: string[]; tests: { args: unknown; expected: unknown; note: string }[]; worked_example?: { title: string; statement: string; solution: string }; watch_out?: string[] }

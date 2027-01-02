@@ -658,12 +658,16 @@ function usageNotice(warning?: BudgetWarning | null) {
   }
 }
 
+function OutlookStep() {
+  return <p>Reconnect Outlook. Run <code>careerbrew connect outlook</code> in your terminal.</p>;
+}
+
 function WorkReminders({ today, outlook, budgetWarning = today.budget_warning }: { today: Today; outlook: boolean } & BudgetStatus) {
   const budget = usageNotice(budgetWarning);
   if (!outlook && !budget) return null;
   return (
     <aside aria-label="Work reminders" className="callout callout-warn wrap-anywhere">
-      {outlook && <p>Reconnect Outlook. Run <code>careerbrew connect outlook</code> in your terminal.</p>}
+      {outlook && <OutlookStep />}
       {budget && <p>{budget} <a href="#/setup">Check usage in Setup</a></p>}
     </aside>
   );
@@ -1358,6 +1362,7 @@ export function SetupView({ budgetWarning }: BudgetStatus = {}) {
       <State q={q} label="this machine's setup">
         {(d) => (
             <Section title="Connectors" block="connectors">
+              {d.outlook_reconnect && <OutlookStep />}
               {d.connectors.length ? (
                 <ul className="rows">{d.connectors.map((c, i) => (
                   <li key={i}>

@@ -141,8 +141,55 @@ pub(crate) fn outlook_status(ctx: &Context) -> Option<bool> {
     work_record(ctx, "work/outlook-auth.json")?["reconnect"].as_bool()
 }
 
-/// A successful refresh clears one flag for the whole data root. With
-/// several Outlook sources we cannot tell which one just recovered.
+/// Calendar, mail and feed refreshes share one boolean in this data root.
+/// Compare reference names for this response only. Never resolve them here.
+fn single_outlook(ctx: &Context, configured: &[Value]) -> bool {
+    use careerbrew_vault::atomic::StoreError;
+    let mut outlook = configured.iter().filter(|cfg| cfg["kind"] == "outlook");
+    let token = match outlook.next() {
+        Some(source) => {
+            if outlook.next().is_some() || source["origin"] != "user" || source["auth"] != "device"
+            {
+                return false;
+            }
+            let Some(reference) = source["token"].as_str().filter(|s| !s.is_empty()) else {
+                return false;
+            };
+            Some(reference)
+        }
+        None => None,
+    };
+    for (file, key) in [
+        (careerbrew_day::meetings::FILE, "calendars"),
+        ("mail.yaml", "accounts"),
+    ] {
+        let text = match ctx.store().read_text_beneath(Path::new(file)) {
+            Ok(text) => text,
+            Err(StoreError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return false,
+        };
+        let Ok(doc) = careerbrew_vault::json_yaml::yaml_read(&text) else {
+            return false;
+        };
+        let doc = careerbrew_setup::value::from_canon(&doc);
+        if doc.is_null() || (doc.is_object() && doc.get(key).is_none()) {
+            continue;
+        }
+        let Some(rows) = doc[key].as_array() else {
+            return false;
+        };
+        if rows.iter().any(|row| {
+            !row.is_object()
+                || (row["kind"] == "graph"
+                    && row["auth"] == "device"
+                    && (token.is_none() || row["token"].as_str() != token))
+        }) {
+            return false;
+        }
+    }
+    true
+}
+
 pub(crate) fn reconcile_outlook(
     ctx: &Context,
     status: Option<bool>,
@@ -163,11 +210,8 @@ pub(crate) fn reconcile_outlook(
             &loaded
         }
     };
-    let mut outlook = configured.iter().filter(|cfg| cfg["kind"] == "outlook");
-    if let Some(source) = outlook.next() {
-        if outlook.next().is_some() || source["origin"] != "user" || source["auth"] != "device" {
-            return;
-        }
+    if !single_outlook(ctx, configured) {
+        return;
     }
     // A removed connector also needs a new pull to retire the old failure.
     for row in unread.iter_mut().filter(|row| row.of == 1) {
@@ -271,10 +315,17 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         *counts.entry(slot(source)).or_default() += 1;
     }
     let mut places = BTreeMap::<String, usize>::new();
+    let has_device = configured
+        .iter()
+        .any(|s| s["kind"] == "outlook" && s["auth"] == "device");
+    // A shared flag cannot mark an unrelated connector unready. Its own
+    // saved pull or missing credential can still identify the failed row.
+    let specific = reconnect && has_device && single_outlook(ctx, &configured);
+    let mut instructed = false;
     let mut states = Vec::new();
     for source in configured {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
-            let mut state = connectors::status_with(&source, &secrets, reconnect).ok()?;
+            let mut state = connectors::status_with(&source, &secrets, specific).ok()?;
             // The last pull could not read it, or not all of it (#3332).
             // After a change of the set, a place can name another one.
             let place = places.entry(slot(&source)).or_default();
@@ -286,15 +337,24 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                     && row.place == *place
                     && Some(row.of) == of
             });
+            if source["kind"] == "outlook"
+                && source["auth"] == "device"
+                && (specific || state["secret_ok"] == false)
+            {
+                if instructed {
+                    state["steps"][0] = json!("Use the Outlook sign-in step above.");
+                }
+                instructed = true;
+            }
             if let Some((row, mut step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
-                // Keep the failure and its date. Device status already supplies the command.
-                if row.outlook_sign_in()
-                    && source["auth"] == "device"
-                    && (reconnect || state["secret_ok"] == false)
-                {
-                    step = step
-                        .trim_end_matches(" Run: careerbrew connect outlook")
-                        .to_owned();
+                // Keep the explanation and date even when the command already appears.
+                if row.kind == "outlook" && row.repair() == Some("careerbrew connect outlook") {
+                    if instructed {
+                        step = step
+                            .trim_end_matches(" Run: careerbrew connect outlook")
+                            .to_owned();
+                    }
+                    instructed = true;
                 }
                 // A part that is missing is no setup fault.
                 if row.repair().is_some() {
@@ -322,6 +382,9 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
         ("policy", json::keys_first(to_j(&policy)?, POLICY_KEYS)),
         ("connectors", J::List(states)),
     ];
+    if reconnect && has_device && !instructed {
+        fields.push(("outlook_reconnect", J::Bool(true)));
+    }
     if let Some(warning) = budget_warning(ctx) {
         fields.push(("budget_warning", json::s(warning)));
     }
