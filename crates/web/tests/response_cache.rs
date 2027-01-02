@@ -167,12 +167,18 @@ fn a_view_is_reused_until_one_of_its_inputs_changes() {
     failed["watch_reload_failed"] = true.into();
     assert_eq!(poll(), failed);
     assert_eq!(poll(), failed);
-    for state in [r#"{"reload_error":null}"#, r#"{"reloads":2}"#, "{"] {
+    let mut unknown = healthy.clone();
+    unknown["watch_reload_failed"] = serde_json::Value::Null;
+    for state in ["{", "[]", r#"{"version":"bad"}"#, r#"{"reload_error":[]}"#] {
+        fs::write(&watch, state).unwrap();
+        assert_eq!(poll(), unknown);
+    }
+    for state in [r#"{"reload_error":null}"#, r#"{"reloads":2}"#] {
         fs::write(&watch, state).unwrap();
         assert_eq!(poll(), healthy);
     }
     fs::remove_file(watch).unwrap();
-    assert_eq!(poll(), healthy);
+    assert_eq!(poll(), unknown);
 
     // The events name the route and the cache use.
     let log = fs::read_to_string(data.join("logs/events.jsonl")).unwrap();
