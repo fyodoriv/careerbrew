@@ -360,9 +360,12 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         let mut row: Value = serde_json::from_str(&saved).unwrap();
         row["one"]["of"] = json!(count);
         fs::write(root.join("work/feed/source-errors.json"), row.to_string()).unwrap();
-        assert!(note().contains("careerbrew connect outlook"));
+        assert!(note().contains("work feed settings"));
+        assert!(!get(&state, "/api/feed/health")
+            .to_string()
+            .contains("careerbrew connect outlook"));
         if count == 2 {
-            assert_eq!(steps().matches("careerbrew connect outlook").count(), 1);
+            assert_eq!(steps().matches("work feed settings").count(), 1);
             assert_eq!(get(&state, "/api/setup")["connectors"][1]["ready"], true);
         }
     }
@@ -378,10 +381,11 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         assert_eq!(
             setup["connectors"]
                 .to_string()
-                .matches("careerbrew connect outlook")
+                .matches("work feed settings")
                 .count(),
             1
         );
+        assert!(!setup.to_string().contains("careerbrew connect outlook"));
         assert_eq!(setup["connectors"][failed - 1]["ready"], false);
         assert_eq!(setup["connectors"][2 - failed]["ready"], true);
         assert_eq!(
@@ -401,7 +405,7 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     assert_eq!(
         setup["connectors"]
             .to_string()
-            .matches("careerbrew connect outlook")
+            .matches("work feed settings")
             .count(),
         1
     );
@@ -410,6 +414,20 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
     let connection = root.join("work/connectors.yaml");
     fs::write(&connection, "connectors: []\n").unwrap();
     fs::write(root.join("work/feed/source-errors.json"), &saved).unwrap();
+    // The terminal writer only updates the connector file. A source in
+    // the other file would keep using its original reference.
+    let sources = root.join("work/sources.yaml");
+    fs::write(
+        &sources,
+        "sources:\n- {kind: outlook, auth: device, token: 'env:CB_SYNTH_OUTLOOK_STATUS'}\n",
+    )
+    .unwrap();
+    for path in ["/api/setup", "/api/feed/health"] {
+        let answer = get(&state, path).to_string();
+        assert!(answer.contains("work feed settings"), "{path}");
+        assert!(!answer.contains("careerbrew connect outlook"));
+    }
+    fs::write(sources, "sources: []\n").unwrap();
     assert!(note().contains("careerbrew work feed pull"));
     assert!(!note().contains("careerbrew connect outlook"));
     fs::write(root.join("work/feed/source-errors.json"), "{}").unwrap();
@@ -452,6 +470,16 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         assert_eq!(mixed["outlook_setup"], "connections");
         assert!(!mixed.to_string().contains("careerbrew connect outlook"));
         assert_eq!(mixed["connectors"][0]["ready"], true);
+        fs::write(root.join("work/feed/source-errors.json"), &saved).unwrap();
+        let both = get(&state, "/api/setup");
+        assert_eq!(both["outlook_setup"], "connections");
+        assert_eq!(
+            both.to_string()
+                .matches("careerbrew connect outlook")
+                .count(),
+            1
+        );
+        fs::write(root.join("work/feed/source-errors.json"), "{}").unwrap();
         fs::write(&connection, "connectors: []\n").unwrap();
         fs::write(&marker, r#"{"reconnect":false}"#).unwrap();
         let renewed = get(&state, "/api/setup");
@@ -461,4 +489,35 @@ fn the_week_keeps_no_plan_and_today_offers_the_oldest_ask() {
         fs::write(root.join(file), format!("{key}: []\n")).unwrap();
         quiet();
     }
+
+    // The planner can have a failed calendar and a later successful
+    // refresh in the same response. Use a fixture for both token requests.
+    fs::write(&marker, r#"{"reconnect":true}"#).unwrap();
+    let http = home.path().join("http");
+    let login = http.join("login.microsoftonline.com");
+    let graph = http.join("graph.microsoft.com");
+    fs::create_dir_all(&login).unwrap();
+    fs::create_dir_all(&graph).unwrap();
+    fs::write(
+        login.join("organizations_oauth2_v2.0_token.json"),
+        r#"{"error":"invalid_grant"}"#,
+    )
+    .unwrap();
+    fs::write(
+        login.join("success_oauth2_v2.0_token.json"),
+        r#"{"access_token":"fixture","expires_in":3600}"#,
+    )
+    .unwrap();
+    fs::write(graph.join("v1.0_me_calendarView.json"), r#"{"value":[]}"#).unwrap();
+    std::env::set_var("CAREERBREW_HTTP_FIXTURES", &http);
+    fs::write(root.join("day/calendars.yaml"),
+        "calendars:\n- {kind: graph, auth: device, client_id: example, token: 'env:CB_SYNTH_SECOND_STATUS'}\n- {kind: graph, auth: device, client_id: example, tenant: success, token: 'env:CB_SYNTH_OUTLOOK_STATUS'}\n").unwrap();
+    let today = get(&state, "/api/today");
+    let last: Value = serde_json::from_str(&fs::read_to_string(&marker).unwrap()).unwrap();
+    assert_eq!(last["reconnect"], false);
+    assert!(today["plan"]["calendar_errors"]
+        .to_string()
+        .contains("Reconnect Outlook"));
+    assert_eq!(today["outlook_setup"], "calendar");
+    assert!(today.get("outlook_reconnect").is_none());
 }
