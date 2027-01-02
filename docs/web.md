@@ -207,6 +207,15 @@ Saving a change to a work connection refreshes the open panel.
 While the link is visible, the getting started list keeps its progress count
 and the work feed keeps its health warning. Both omit the generic setup request.
 The checklist counts a saved connection even if it still needs a field.
+Open asks omits its example Slack command while there is a specific repair.
+An Outlook sign-in step in the visible feed warnings also takes priority.
+
+In Setup, follow the instructions for the source that needs attention.
+For a separate user source, check its entry in `work/sources.yaml`.
+For a plugin source, request a correction from the maintainer and refresh
+the plugin. The open panel watches the plugin lock and installed files.
+When several accounts share a tool in `work/connectors.yaml`, check that
+entry directly. The connect command would replace every account for that tool.
 
 The reminder uses the connector guide without testing credentials. Only the tool
 label and the required field name enter the Today response and its server and

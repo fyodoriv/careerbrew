@@ -88,11 +88,17 @@ pub(crate) const FEED_SIGN_IN: &str =
 #[derive(Default)]
 struct Sources {
     rows: Vec<Value>,
+    // Only this range belongs to work/connectors.yaml. The earlier
+    // work/sources.yaml rows also have origin "user".
+    managed: std::ops::Range<usize>,
     feed_settings: bool,
 }
 
 impl Sources {
     fn append(&mut self, items: Vec<Value>, origin: &str, managed: bool) {
+        if managed {
+            self.managed = self.rows.len()..self.rows.len() + items.len();
+        }
         for mut row in items {
             if !managed
                 && row["kind"] == "outlook"
@@ -104,6 +110,32 @@ impl Sources {
             row["origin"] = json!(origin);
             self.rows.push(row);
         }
+    }
+
+    // The connect command replaces all entries of this kind in one file.
+    // It cannot fix an independent source or select one of several accounts.
+    fn separate_step(&self, index: usize) -> Option<String> {
+        let source = &self.rows[index];
+        let field = match connectors::setup_gap(source).map(|(_, name)| name) {
+            Some("base_url") => "site address",
+            Some("email") => "email address",
+            Some("user") => "username",
+            Some("token") => "token reference",
+            _ => "connection settings",
+        };
+        if index < self.managed.start {
+            return Some(format!(
+                "Check the {field} for this entry in work/sources.yaml."
+            ));
+        }
+        if index >= self.managed.end {
+            return Some(format!("Ask the plugin maintainer to check the {field} for this entry, then refresh the plugin."));
+        }
+        self.rows[self.managed.clone()]
+            .iter()
+            .filter(|other| other["kind"] == source["kind"])
+            .nth(1)
+            .map(|_| format!("Check the {field} for this entry in work/connectors.yaml. Keep the other accounts."))
     }
 }
 
@@ -449,20 +481,25 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     let mut instructed = false;
     let mut first_device = None;
     let mut states = Vec::new();
-    for source in configured.rows {
+    for (index, source) in configured.rows.iter().enumerate() {
         if source["kind"].as_str().is_some_and(connectors::is_kind) {
-            let mut state = connectors::status_with(&source, &secrets, specific).ok()?;
+            let mut state = connectors::status_with(source, &secrets, specific).ok()?;
             // The last pull could not read it, or not all of it (#3332).
             // After a change of the set, a place can name another one.
-            let place = places.entry(slot(&source)).or_default();
+            let place = places.entry(slot(source)).or_default();
             *place += 1;
-            let of = counts.get(&slot(&source)).copied();
+            let of = counts.get(&slot(source)).copied();
             let row = unread.iter().find(|row| {
                 source["kind"] == row.kind
                     && source["origin"] == row.origin
                     && row.place == *place
                     && Some(row.of) == of
             });
+            let separate = if state["ready"] == false || row.and_then(|r| r.repair()).is_some() {
+                configured.separate_step(index)
+            } else {
+                None
+            };
             if source["kind"] == "outlook"
                 && source["auth"] == "device"
                 && (specific || state["secret_ok"] == false)
@@ -473,6 +510,10 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                     state["steps"][0] = json!(FEED_SIGN_IN);
                 }
                 instructed = true;
+            } else if state["ready"] == false {
+                if let Some(instruction) = &separate {
+                    state["steps"] = json!([instruction]);
+                }
             }
             if let Some((row, mut step)) = row.and_then(|row| Some((row, row.setup_step()?))) {
                 // Keep the explanation and date even when the command already appears.
@@ -487,6 +528,14 @@ fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
                         }
                     }
                     instructed = true;
+                } else if let (Some(instruction), Some(fix)) = (&separate, row.repair()) {
+                    if fix.starts_with("careerbrew connect ") {
+                        step = step.trim_end_matches(&format!(" Run: {fix}")).to_owned();
+                        if state["ready"] == true {
+                            step.push(' ');
+                            step.push_str(instruction);
+                        }
+                    }
                 }
                 // A part that is missing is no setup fault.
                 if row.repair().is_some() {

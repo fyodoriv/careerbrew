@@ -1,7 +1,7 @@
 //! The `/api/changes` version: `server.files_version(CHANGE_DIRS)`.
 //!
 //! A hash of file names, inodes, sizes and mtimes (never content) under the
-//! watched folders and the root goals, settings and mail files, with the same skip rules.
+//! watched folders and the root goals, settings, plugin lock and mail files.
 
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::MetadataExt;
@@ -12,6 +12,8 @@ pub const CHANGE_DIRS: &[&str] = &[
     "work",
     "day",
     "drafts",
+    "plugins",
+    "plugins.lock.json",
     "goals.yaml",
     "settings.yaml",
     "mail.yaml",
@@ -124,9 +126,12 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
     let mut rows = Vec::new();
     for dir in dirs {
         let base = root.join(dir);
-        if *dir == "mail.yaml" && base.is_symlink() {
-            rows.push("linked:mail.yaml\n".into());
-        } else if matches!(*dir, "goals.yaml" | "settings.yaml" | "mail.yaml") {
+        if matches!(*dir, "mail.yaml" | "plugins.lock.json" | "plugins") && base.is_symlink() {
+            rows.push(format!("linked:{dir}\n"));
+        } else if matches!(
+            *dir,
+            "goals.yaml" | "settings.yaml" | "mail.yaml" | "plugins.lock.json"
+        ) {
             row(&base, dir, "", &mut rows);
         } else if base.is_dir() {
             if matches!(*dir, "work" | "day") && base.is_symlink() {

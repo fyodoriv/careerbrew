@@ -1,5 +1,6 @@
 // Health belongs to this mounted browser view. The server owns acquisition age.
 import type { FeedHealth, ResultRow, SourceHealth, SourceHealthStatus } from "./api";
+import { outlookCommand as command, outlookSettings as settings, visibleSources, warningShown } from "./useFeedHealth";
 import { BlockError } from "./views";
 
 const messages: Record<SourceHealthStatus, string> = {
@@ -41,11 +42,9 @@ function RepairRequest({ status, missingFile }: { status: SourceHealthStatus; mi
 // Keep each failure on screen. Share the command with the first visible
 // Outlook failure unless Today already shows the step above this notice.
 function sourceNotes(sources: SourceHealth[], outlookStepShown: boolean | "feed") {
-  const command = " Run `careerbrew connect outlook`.";
-  const settings = " Renew the failed Outlook sign-in in your work feed settings.";
   let shown = outlookStepShown === true;
   let feedShown = outlookStepShown === "feed";
-  return sources.slice(0, 4).map(source => {
+  return visibleSources(sources).map(source => {
     let text = source.note ?? sourceDescription(source);
     if (source.name.startsWith("outlook connector") && text.endsWith(command)) {
       if (shown) text = text.slice(0, -command.length);
@@ -70,7 +69,7 @@ export function FeedHealthNotice({ data, loading = false, error = null, onRetry,
   }
   // A missing/invalid response must not look like a successful source check.
   if (!valid) return <section className="callout callout-warn feed-health" aria-label="Work source health"><p><strong>Work source freshness is unknown.</strong></p><RepairRequest status="unknown" /></section>;
-  const warning = valid.status !== "healthy" || valid.reason === "optional-gap";
+  const warning = warningShown(valid);
   const missingFile = valid.status === "missing" && valid.reason === "required-gap";
   const status = missingFile ? `A required work source file ${error ? "was" : "is"} missing.` : (error ? lastCheck : messages)[valid.status];
   return <section className={`${warning ? "callout callout-warn" : "callout"} feed-health`} aria-label="Work source health">

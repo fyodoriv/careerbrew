@@ -1,7 +1,18 @@
 // Each mounted browser view owns its health refresh and cleanup.
 import { useEffect } from "react";
-import { api } from "./api";
+import { api, type FeedHealth, type SourceHealth } from "./api";
 import { useData } from "./useData";
+
+export const outlookCommand = " Run `careerbrew connect outlook`.";
+export const outlookSettings = " Renew the failed Outlook sign-in in your work feed settings.";
+export const warningShown = (data: FeedHealth) => data.status !== "healthy" || data.reason === "optional-gap";
+export const visibleSources = (sources: SourceHealth[]) => sources.slice(0, 4);
+
+// Only an instruction that the person can see should defer another repair.
+export function hasOutlookSignIn(data: FeedHealth | null): boolean {
+  return data?.version === 1 && warningShown(data) && visibleSources(data.sources).some(source =>
+    source.name.startsWith("outlook connector") && (source.note?.endsWith(outlookCommand) || source.note?.endsWith(outlookSettings)));
+}
 
 export function useFeedHealth() {
   const q = useData(api.feedHealth, [], { live: true, key: null });
