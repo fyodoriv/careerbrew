@@ -91,7 +91,8 @@ Keep the CLI status and the existing updater intact.
 **Anchor.** [US-30](user-stories.md#us-30-update-careerbrews-code-while-it-runs), the idle watcher check in
 [US-64](../tests/e2e/us-64-fast-views.sh) and the crowded panel check in [US-124](../web/e2e/work-panel.spec.ts).
 
-The signed-in browser page checks for a watcher failure on the usual `/api/changes` poll.
+The signed-in browser page sends `X-Careerbrew-Watcher: 1` on the usual `/api/changes` poll.
+Older clients still get only the version. Their requests skip the watcher read.
 The field `watch_reload_failed` is true after a failed reload, false after a healthy read and null for an absent or unreadable file.
 The panel and `careerbrew day watch status` check the same state, process ID, reload count and last cycle.
 A damaged field such as a list in the reload count makes the result unknown. Optional fields from older watchers can be absent.

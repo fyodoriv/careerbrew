@@ -55,7 +55,7 @@ cp "$NATIVE" "$watcher.restore" || fail "stage a working update"
   trap 'kill "$served" 2>/dev/null || true; wait "$served" 2>/dev/null || true' EXIT
   # Wait for the page. The browser checks the authenticated poll and its response.
   curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 "http://127.0.0.1:$port/" >/dev/null
-  out="$(env -u CAREERBREW_HOME -u CAREERBREW_CODE_DIR CAREERBREW_US30_PORT="$port" CAREERBREW_US30_BIN="$watcher" npx playwright test --reporter=line -g work_page_needs_you_first)" || { echo "$out"; exit 1; }
+  out="$(env -u CAREERBREW_HOME -u CAREERBREW_CODE_DIR CAREERBREW_US30_PORT="$port" CAREERBREW_US30_BIN="$watcher" npx playwright test --reporter=line -g "work_page_needs_you_first")" || { echo "$out"; exit 1; }
   expect "$out" "1 passed" "the signed-in watcher warning kept the open draft"
 )
 wait_for_watcher 100 "code reloads: 4"
