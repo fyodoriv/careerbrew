@@ -463,6 +463,7 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
   let expired = true;
   let missing = true;
   let credential = true;
+  let delayed = true;
   await page.route(/\/api\/feed\/asks(\?|$)/, route => route.fulfill({ json: {
     asks: [], total: 0, limit: 200, events: 0, overdue_hours: 24,
   } }));
@@ -478,6 +479,9 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
     } else if (credential) {
       data.status = "error";
       data.sources = [{ name: "slack connector (plugin:sample)", health: "error", note: "Failed since 09:00 UTC. Run `careerbrew secret set synthetic.slack`." }];
+    } else if (delayed) {
+      data.status = "error";
+      data.sources = [{ name: "slack connector", health: "error", note: "slack: thread replies stopped after 2 threads (ratelimited). Run `careerbrew work feed pull` again later." }];
     } else {
       data.status = "healthy";
       data.reason = null;
@@ -511,6 +515,11 @@ test("US-42: Outlook feed sign-in takes priority over a missing field", async ({
     await expect(asks).toContainText("No work feed yet");
     await expect(asks).not.toContainText("careerbrew connect slack");
     credential = false;
+    await page.reload();
+    await expect(warning).toContainText("again later");
+    await expect(asks).toContainText("No work feed yet");
+    await expect(asks).not.toContainText("careerbrew connect slack");
+    delayed = false;
     await page.reload();
     await expect(asks).toContainText("careerbrew connect slack");
   } finally {

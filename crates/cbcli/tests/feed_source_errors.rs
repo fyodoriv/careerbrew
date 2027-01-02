@@ -708,6 +708,34 @@ fn a_list_that_is_not_text_is_written_again() {
 }
 
 #[test]
+fn a_new_workspace_does_not_inherit_a_saved_sign_in_failure() {
+    let home = slack_home();
+    let slack = Slack::new();
+    slack.signed_out();
+    slack.run(&home, NINE, &["work", "feed", "pull"]);
+    let saved = home.read(STATE);
+    home.write(
+        "work/connectors.yaml",
+        "connectors:\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n",
+    );
+    let setup = answer(&home, NINE, "/api/setup");
+    let rows = setup["connectors"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r["ready"] == true));
+    for health in [today(&home, NINE), answer(&home, NINE, "/api/feed/health")] {
+        let note = health["sources"][0]["note"].as_str().unwrap();
+        assert!(note.contains("2026-10-20 09:00 UTC"));
+        assert_eq!(
+            note.matches("careerbrew work feed pull").count(),
+            1,
+            "{note}"
+        );
+        assert!(!note.contains("Setup") && !note.contains("careerbrew connect slack"));
+    }
+    assert_eq!(home.read(STATE), saved);
+}
+
+#[test]
 fn a_removed_workspace_leaves_no_fault_on_the_next_one() {
     const FIRST: &str = "- {kind: slack, token: 'env:CB_SECOND_TOKEN'}\n";
     const OTHER: &str = "- {kind: slack, token: 'env:CB_TEST_TOKEN'}\n";
