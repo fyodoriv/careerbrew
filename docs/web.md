@@ -207,6 +207,8 @@ getting started step goes away. One link to Setup should make the next repair vi
 and the hosted native checks. In a narrow panel start with two incomplete connections.
 Complete one, then the other, with Today open. Inspect the response for private values.
 Check the worker list, the existing Outlook reminder and the full list in Setup.
+The US-35 browser story runs the [US-42 panel case](../web/e2e/work-panel.spec.ts)
+with a missing Jira email and an incomplete Slack configuration.
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.

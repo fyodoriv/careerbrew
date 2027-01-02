@@ -246,6 +246,58 @@ test("US-31: prep confirmation removes only the reviewed interview from Today", 
   }
 });
 
+test("US-42: Today points to one missing connection step and Setup keeps the list", async ({ page }) => {
+  let file = "";
+  const configure = (jira: boolean, slack: boolean) => writeFileSync(file, JSON.stringify({
+    connectors: [
+      { kind: "jira", base_url: "https://demo.example.com", token: "env:SYNTHETIC_JIRA", ...(jira && { email: "demo@example.com" }) },
+      { kind: "slack", ...(slack && { token: "env:SYNTHETIC_SLACK" }) },
+    ],
+  }));
+  const server = await isolatedServer(NOW, env => {
+    mkdirSync(join(env.CAREERBREW_HOME, "work"), { recursive: true });
+    writeFileSync(join(env.CAREERBREW_HOME, ".plaintext"), "");
+    writeFileSync(join(env.CAREERBREW_HOME, "settings.yaml"), "timezone: Etc/UTC\n");
+    file = join(env.CAREERBREW_HOME, "work/connectors.yaml");
+    configure(false, false);
+  });
+  try {
+    const setup: string[] = [];
+    page.on("request", req => {
+      if (new URL(req.url()).pathname === "/api/setup") setup.push(req.method());
+    });
+    await page.route("**/api/desktop/sessions", route => route.fulfill({ json: { rows: [
+      { key: worker, label: "Check release", attention: "now", host: "orca" },
+    ] } }));
+    const first = page.waitForResponse("**/api/today");
+    const poll = page.waitForResponse("**/api/changes");
+    await page.goto(`${server.origin}/?panel=${windowKey}#/today&token=${TOKEN}`);
+    expect((await poll).status()).toBe(200);
+    const response = await first;
+    expect(response.status()).toBe(200);
+    expect(await response.text()).not.toMatch(/demo\.example\.com|SYNTHETIC_JIRA|SYNTHETIC_SLACK/);
+    const repair = page.getByRole("link", { name: /Finish .+ in Setup/ });
+    await expect(repair).toHaveCount(1);
+    await expect(repair).toHaveText("Finish Jira in Setup");
+    await expect(page.getByText("Add the missing email address.")).toBeVisible();
+    configure(true, false);
+    await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
+    configure(true, true);
+    await expect(repair).toHaveCount(0, { timeout: 12000 });
+    await expect(page.getByRole("button", { name: "Check release" })).toBeVisible();
+    expect(setup).toEqual([]);
+    configure(false, false);
+    await expect(repair).toHaveText("Finish Jira in Setup", { timeout: 12000 });
+    await repair.click();
+    const list = page.getByRole("region", { name: "Connectors" });
+    await expect(list.getByText("needs setup", { exact: true })).toHaveCount(2);
+    await expect(list).toContainText("careerbrew connect jira");
+    await expect(list).toContainText("careerbrew connect slack");
+  } finally {
+    await server.stop();
+  }
+});
+
 test("US-31: an ambiguous mark leaves the other interview link usable", async ({ page }) => {
   await page.route(/\/api\/interviews\?changed=1$/, route => route.fulfill({ json: {
     changed: [{ name: "Synthetic", target: "other" }], incomplete: true,
