@@ -51,7 +51,7 @@ export default function App() {
     dashboard: <DashboardView />,
     teach: <TeachView />,
     goals: <GoalsView />,
-    today: <TodayView liveStale={live.stale} watchReloadFailed={live.watchReloadFailed} budgetWarning={live.budgetWarning} />,
+    today: <TodayView personal={role === "personal"} liveStale={live.stale} watchReloadFailed={live.watchReloadFailed} budgetWarning={live.budgetWarning} />,
     workday: <WorkDayView />,
     standup: <StandupView />,
     notifications: <NotificationsView focus={route.param} />,

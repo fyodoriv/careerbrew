@@ -670,8 +670,33 @@ function WorkReminders({ today, budgetWarning = today.budget_warning }: { today:
   );
 }
 
+// This component mounts only on a personal Today page. Re-read the marks
+// on each visit so confirming a change in prep removes the reminder.
+function InterviewChanges() {
+  const { data, error } = useData(api.changedInterviews);
+  if (error) return <p className="callout" role="status">Could not check interview changes. Reopen Today to try again.</p>;
+  if (!data || (!data.links.length && !data.incomplete)) return null;
+  const { links, incomplete } = data;
+  const link = (target: string) => `#/interviews/${encodeURIComponent(target)}`;
+  return (
+    <aside aria-label="Interview changes" className="callout callout-warn wrap-anywhere">
+      {links.length === 1 ? (
+        <a href={link(links[0].target)}>Review the updated interview process for {links[0].name}</a>
+      ) : links.length > 1 ? (
+        <details>
+          <summary>Review interview changes at {links.length} companies</summary>
+          <ul className="list">
+            {links.map(({ name, target }) => <li key={target}><a href={link(target)}>{name}</a></li>)}
+          </ul>
+        </details>
+      ) : null}
+      {incomplete && <p role="status">Check the remaining interview changes in Jobs. Some companies could not be matched.</p>}
+    </aside>
+  );
+}
+
 // Issue #146: decisions, the next step and workers, the plan, then the log (VIEW_BLOCKS in order.ts).
-export function TodayView({ liveStale = false, watchReloadFailed = false, budgetWarning }: { liveStale?: boolean; watchReloadFailed?: boolean } & BudgetStatus = {}) {
+export function TodayView({ personal = false, liveStale = false, watchReloadFailed = false, budgetWarning }: { personal?: boolean; liveStale?: boolean; watchReloadFailed?: boolean } & BudgetStatus = {}) {
   const [state] = useHashState();
   const focusUpdate = state.update === "draft";
   const health = useFeedHealth();
@@ -681,6 +706,7 @@ export function TodayView({ liveStale = false, watchReloadFailed = false, budget
   const panel = !!capturePanel();
   const sourceStatus = (
     <>
+      {personal && <InterviewChanges />}
       {q.data && <WorkReminders today={q.data} budgetWarning={budgetWarning} />}
       {watchReloadFailed && (
         <p className="callout callout-warn" role="status">
@@ -977,7 +1003,7 @@ export function InterviewsView({ company }: { company?: string }) {
               <Section title={`Interview loop: ${info.company}`}>
                 {!info.known && <p className="callout">No sourced loop yet; this is the shared default. Add one with the careerbrew-company-research skill.</p>}
                 {info.known && (info.uncovered ?? []).length > 0 && <p className="callout">Partial loop: the sources do not cover every round. Your study plan keeps the shared default's coding, system design or behavioral practice for the rounds they leave out.</p>}
-                {info.stale && <p className="callout callout-error">Process changed on {keepDates(info.stale.at)} ({info.stale.reason}). Re-read this loop before your interview.</p>}
+                {info.stale && <p className="callout callout-error">Process changed on {keepDates(info.stale.at)} ({info.stale.reason}). Re-read this loop before your interview.{info.known && company !== info.company && <> For the prep check, use <code>{company}</code>.</>}</p>}
                 <ol className="stepper">
                   {info.loop.map((s, index) => (
                     <li key={`${s.id}-${index}`}>

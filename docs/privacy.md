@@ -6,6 +6,8 @@ Anything an agent reads with its own tools (work chat, tickets, mail, links, int
 
 ## Desktop sessions
 
+On personal machines, Today reads the company names marked in `prep/stale.json` and their local link targets after sign-in. The view keeps only those two fields until you leave Today. It discards a full catalog from an older server. The server can follow a linked prep directory inside the data root. It refuses a linked mark file and a directory outside the root. If a match is unclear, the server omits it and flags the list as incomplete. The reminder response omits reasons and dates. Those stay in the company detail. Today skips the request until it knows the machine is personal. The server checks the token and role again.
+
 The [desktop panel](work-desktop.md) is the careerbrew web app. A small daemon reads the existing CLI listing and local Orca locations. It keeps labels, parent links and opaque window ids in its process only. Never send transcripts or answer code to the panel. The daemon has no network port: each data folder has its own daemon on a Unix socket that only the owner can open (`~/.local/state/careerbrew/desktop`, or `/tmp/careerbrew-desktop-<user id>` when that path is too long), and it exits after 12 idle hours. An approval signs the browser in to careerbrew until the sign-in expires or is rotated. The web server relays list, focus and Interview Vim requests to it for a signed-in tab. A signed-out panel, at first or after rotation or expiry, shows a one-time code. The whole browser gets the normal web sign-in only after the owner types that code in a terminal. A click can request focus on a known local session only.
 
 The panel adds these browser storage keys to the [web app ones](#data-exits-and-their-guards):

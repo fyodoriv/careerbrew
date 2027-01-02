@@ -95,6 +95,22 @@ The monthly budget reminder uses your saved readings and the same calendar and p
 
 **Measurement and thresholds.** Use the same hosted commands. Leave Setup open after a simulated device sign-in with an unread Outlook source. Replace the budget record or its parent with a link to the same object. Require one reconnect instruction per view before recovery, zero after recovery and no budget warning at the next poll for either link. Stop on one duplicate, one missed current sign-in failure or one stale warning. Keep the last pull visible until a new pull succeeds. See [unread sources](../crates/feed/src/unread.rs) and the [refresh version](../crates/web/src/version.rs).
 
+### Review changed interviews from Today (US-31)
+
+On a personal machine, Today links to the changed interview in **Jobs → Interviews**. For several changes, expand the count and choose a company. The desktop panel keeps the workers above this reminder. Opening a link leaves the mark in place. After checking the new process, answer yes to `company:changed` in the prep check. Reopen Today to see the remaining changes.
+
+A signed-in Today page requests `/api/interviews?changed=1` once per visit after the role resolves to personal. It keeps company names and link targets in the mounted view only. Links use the saved company ID, even if the display name matches another company’s ID. A company without a saved loop uses its name. If the link uses an ID different from the company name, the interview detail shows the ID to use with `careerbrew prep check "<id>"`. Use that same ID to answer `company:changed`. If you open the loop by an alternate name, the hint shows that name instead. The prep check accepts both. If two saved companies share a display name, Today flags the gap and keeps every other verified link. Older servers return the regular catalog without the `changed` field, so the panel shows no reminder. If the check fails, Today says it could not check and offers a retry by reopening the view.
+
+**Hypothesis.** A changed interview process is easy to miss because the warning is inside the company detail. A single reminder on a personal Today panel should take the owner to that detail without a second copy of the interview plan.
+
+**Measurement.** Run the hosted native checks and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-31-changes us-35-web-app"`. In an isolated panel, open Today with zero, one and two changed companies. Check the company link, clear the marks and reopen Today. Trace personal requests with a corporate or unknown role.
+
+**Success.** One reminder for one or more changes. One link per affected company. Zero reminders for current prep, zero lost drafts and zero interview requests until the machine is known to be personal.
+
+**Pivot.** Stop on one corporate request, one wrong company or one duplicate reminder. Recheck the role guard and the saved prep record before changing any display threshold.
+
+**Anchor.** [US-31](user-stories.md#us-31-pivot-when-the-company-or-its-promotion-process-changes) and the [interview detail](../crates/web/src/jobs_views.rs).
+
 ### A watcher update on Today (US-30)
 
 **Hypothesis.** A failed watcher update can leave the old code running without a warning on Today.

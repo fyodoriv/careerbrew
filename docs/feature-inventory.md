@@ -424,6 +424,8 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (1/5)** — Company or role. Fresh research needs source access.
 
+Today on a personal machine links to changed companies in Interviews ([US-31](user-stories.md#us-31-pivot-when-the-company-or-its-promotion-process-changes)). Each company keeps one interview plan under Jobs.
+
 - **Panel** — Jobs; personal machine only
 - **Actions** — `interview`, `interview-patterns`, `research.page`, `research.stale`
 - **Web views** — `interviews`

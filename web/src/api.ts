@@ -616,6 +616,23 @@ export interface ProfessionSwitch {
 // The goals form posts the lists it read, so the labels the server added stay out of what it sends.
 const dropLabels = (key: string, value: unknown) => (key.endsWith("_label") ? undefined : value);
 
+// A legacy server returns the full catalog for this query. Keep only
+// the two link fields before the result reaches the mounted Today view.
+async function changedInterviews() {
+  const data = await call<{ changed?: unknown; companies?: unknown; incomplete?: unknown }>("/api/interviews?changed=1");
+  if (data.changed === undefined && Array.isArray(data.companies)) return { links: [], incomplete: false };
+  if (!Array.isArray(data.changed)) throw new Error("Invalid interview changes");
+  const links = data.changed.map((row: unknown) => {
+    if (!row || typeof row !== "object"
+      || !("name" in row) || typeof row.name !== "string" || !row.name.trim()
+      || !("target" in row) || typeof row.target !== "string" || !row.target.trim() || row.target === "." || row.target === "..") {
+      throw new Error("Invalid interview link");
+    }
+    return { name: row.name, target: row.target };
+  });
+  return { links, incomplete: data.incomplete === true };
+}
+
 export const api = {
   overview: () => call<Overview>("/api/overview"),
   changes: (signal?: AbortSignal) => call<{ version: string; watch_reload_failed?: boolean | null; budget_warning?: BudgetWarning | null }>("/api/changes", { signal, headers: { "X-Careerbrew-Watcher": "1", "X-Careerbrew-Budget": "1" } }),
@@ -630,6 +647,7 @@ export const api = {
   jobSearch: view<JobSearch>("/api/jobs/search"),
   professionSwitch: view<ProfessionSwitch>("/api/jobs/profession"),
   askProfession: (body: Record<string, unknown>) => call<ProfessionSwitch>("/api/jobs/profession", { method: "POST", body: JSON.stringify(body) }),
+  changedInterviews,
   interviews: view<Interviews>("/api/interviews"),
   interview: (company: string) => call<InterviewDetail>(`/api/interviews/${encodeURIComponent(company)}`),
   work: view<Work>("/api/work"),

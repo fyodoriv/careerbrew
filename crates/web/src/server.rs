@@ -306,12 +306,14 @@ fn as_bad_input(error: ApiError) -> ApiError {
 /// What the saved `machine.yaml` says about the job-hunt guard.
 enum Role {
     Corporate,
-    Other,
+    Personal,
+    Unrecognized,
     /// Python fails on this file; the class is for the event log.
     Broken(&'static str),
     InvalidYaml(usize),
 }
 
+const INTERVIEW_CHANGES: &str = "/api/interviews?changed=1";
 const ROLE_UNREADABLE: &str = "server error: machine.yaml cannot be read, so check it with careerbrew data edit machine.yaml.";
 
 /// Server-instance state. Lifecycle: one per `Server`; it goes away with it.
@@ -683,7 +685,7 @@ impl State {
             .read_text(&self.root().join("machine.yaml"), None, false)
         {
             Ok(Some(text)) => text,
-            Ok(None) => return Role::Other,
+            Ok(None) => return Role::Personal,
             Err(StoreError::Utf8) => return Role::Broken("UnicodeDecodeError"),
             Err(_) => return Role::Broken("OSError"),
         };
@@ -695,10 +697,12 @@ impl State {
                     .find(|(key, _)| matches!(key, Canon::Str(key) if key == "role"));
                 match role {
                     Some((_, Canon::Str(role))) if role == "corporate" => Role::Corporate,
-                    _ => Role::Other,
+                    Some((_, Canon::Str(role))) if role == "personal" => Role::Personal,
+                    None => Role::Personal,
+                    _ => Role::Unrecognized,
                 }
             }
-            Ok(other) if !careerbrew_day::inbox::truthy(&other) => Role::Other,
+            Ok(other) if !careerbrew_day::inbox::truthy(&other) => Role::Personal,
             Ok(_) => Role::Broken("AttributeError"),
             Err(_) => {
                 let line = text
@@ -743,7 +747,11 @@ impl State {
         .map_err(answer)?;
         let corporate = match self.machine_role() {
             Role::Corporate => true,
-            Role::Other => false,
+            // An automatic job-search read must agree with the role on Today.
+            Role::Unrecognized if req.target == INTERVIEW_CHANGES => {
+                return Err(answer(api_error(403, "Personal machine role required.")));
+            }
+            Role::Personal | Role::Unrecognized => false,
             Role::InvalidYaml(line) => {
                 let message = careerbrew_vault::damaged::message(
                     "machine.yaml",
@@ -1359,7 +1367,7 @@ impl State {
 
     /// The signed-in desktop routes. The token guard ran first.
     fn desktop(&self, path: &str, body: &[u8]) -> Response {
-        let corporate = !matches!(self.machine_role(), Role::Other);
+        let corporate = !matches!(self.machine_role(), Role::Personal | Role::Unrecognized);
         let refuse = |status, message: &str| send_json(status, &json::error(message), &[]);
         let Some(request) = crate::desktop::request(path, body, corporate) else {
             return refuse(400, "bad desktop request");
@@ -1450,6 +1458,19 @@ pre{white-space:pre-wrap}input,button{font:inherit;padding:.4rem}button:hover,bu
                     }
                     Some(Native) => {
                         Some(self.native_get(&path, Some(req)).expect("native GET route"))
+                    }
+                    Some(Ported(_)) if req.target == INTERVIEW_CHANGES => {
+                        let Some(links) =
+                            crate::jobs_views::changed_interviews(&self.ctx, &self.dist)
+                        else {
+                            self.api_error(t0, "interviews", "ValueError");
+                            return Outcome::Answer(send_json(
+                                500,
+                                &json::error("Cannot read interview changes."),
+                                &[],
+                            ));
+                        };
+                        Some(links)
                     }
                     Some(Ported(step)) => {
                         if let Some(view) = crate::response_cache::View::from_path(&path) {
