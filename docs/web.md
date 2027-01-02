@@ -71,6 +71,18 @@ On Today, Copy update and the PM box share one day log. A first visit shows no r
 
 The Goals date picker starts at today in the configured time zone for new or changed dates. Keep a saved date to edit an expired goal's daily minutes. The server checks new dates against the configured local day before saving any part of the request. An expired goal can stay in the queue when you add another goal.
 
+### Outlook and monthly usage on Today (US-81, US-139)
+
+**Hypothesis.** A reconnect request in a folded plan can go unseen. The budget projection is easy to miss between work sessions. Showing a single step for each on Today should let the owner see both without opening a second page or exposing usage amounts.
+
+**Measurement.** Run `gh workflow run ci.yml --ref <branch> -f part=batch -f parts="checks native"` and `gh workflow run ci.yml --ref <branch> -f part=e2e -f suites="us-35-web-app us-81-outlook-sign-in us-139-ai-budget"`. Check an isolated signed-in panel with a saved reconnect flag, the same calendar note, a fresh reading at 90% of the monthly limit, a projection over the limit, recovery and a stale reading. Compare the saved files before and after.
+
+**Success.** One terminal instruction for an expired Outlook sign-in, one budget warning when usage reaches 90% or the current projection exceeds the limit, zero warnings after recovery or for stale usage. No new requests on opening Today, zero usage amounts or sign-in codes in the responses, and zero changes to either record.
+
+**Pivot.** Stop on one duplicate step, one changed record, one missing or false warning, or one leaked value. Trace the source record and the freshness check before changing the threshold.
+
+**Anchor.** [Outlook](user-stories.md#us-81-sign-in-to-outlook-once-and-stay-connected-for-weeks), [monthly budget](user-stories.md#us-139-know-before-the-monthly-ai-budget-is-gone) and the [existing projection](../crates/workday/src/budget.rs).
+
 ### A watcher update on Today (US-30)
 
 **Hypothesis.** A failed watcher update can leave the old code running without a warning on Today.
