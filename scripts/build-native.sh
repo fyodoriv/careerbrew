@@ -132,7 +132,11 @@ if current "$program"; then stamp; libraries; exit 0; fi
 # Keep the installed program until every staged executable is ready.
 aside=""
 if [ -e "$program" ]; then
-  aside="; the program you have stays"
+  if [ -x "$program" ] && "$program" --version >/dev/null 2>&1 </dev/null; then
+    aside="; the program you have stays"
+  else
+    aside=". The installed program cannot start"
+  fi
 fi
 
 log="target/native-readiness.$$"
@@ -140,8 +144,9 @@ source scripts/rust-readiness.sh
 if ! rust_readiness >"$log"; then
   pin="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
   found="$( (cd / && RUSTUP_AUTO_INSTALL=0 rustc --version) 2>/dev/null | awk '{print $2}')" || found=""
-  build="$(printf '%s' "$PWD/scripts/build-native.sh" | sed "s/'/'\\\\''/g")"
-  echo "native program not built: this repo pins Rust $pin, found ${found:-none} ($(sed -n 's/^FAIL  //p' "$log"); then run '$build')$aside"
+  # The updater shortens each line and replaces the home folder with a tilde.
+  fix="$(sed -n 's/^FAIL  .* -> fix: //p' "$log")"
+  echo "Repo pins Rust $pin, found ${found:-none}$aside. Once you ${fix%, then rerun}, run scripts/build-native.sh from the checkout."
   exit 3
 fi
 host="$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/rustc" -vV | sed -n 's/^host: //p')"
@@ -167,7 +172,7 @@ done < scripts/rust-shipped-crates.txt
 
 # Another session, or a pull, can change the source while cargo runs: an older build is not published.
 [ "$(key)" = "$before" ] || {
-  echo "native program not published: the source changed during the build; run scripts/build-native.sh again"
+  echo "native program not published: the source changed during the build$aside. Run scripts/build-native.sh again."
   exit 1
 }
 publish_native

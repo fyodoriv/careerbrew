@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkout, command, dataRoot, orca } from "./host.ts";
+import { checkout, command, dataRoot, launch, orca, withPreviousLock } from "./host.ts";
 
 // The calling desktop window. Only Orca can open a terminal from here.
 export type Window = { host?: "claude" | "codex" | "orca"; tree?: string };
@@ -86,25 +86,36 @@ export async function exercise(practice: string | undefined, window: Window, exp
   const { id, starter } = lesson ?? { id: "practice", starter: "" };
   if (!interviewProfile(homedir())) throw new Error("Install the dotfiles Interview Vim profile first.");
   const scope = draftScope(process.env, checkout);
-  exerciseFile(homedir(), id, starter, scope);
+  if (!validExercise(id)) throw new Error("Expected a coding exercise.");
   // No prompt, starter, answer, home path or user-provided shell expression.
   const line = 'node "$(careerbrew where)/web/src/desktop/work.ts" ' + (scope ? "edit-in " + scope : "edit") + " " + id;
   const tree = window.host === "orca" ? window.tree : undefined;
-  if (tree) {
-    try {
-      const title = "Interview Vim · " + id.replaceAll("-", " ") + (scope && " · " + scope);
-      const list = await orca("terminal", "list", "--worktree", tree);
-      const previous = list.terminals.find((t: {title: string}) => t.title === title);
-      if (previous) {
-        const reply = await orca("terminal", "switch", "--terminal", previous.handle);
-        if (reply.focus?.navigated) {
-          return { message: "Selected the existing practice terminal. If Vim has closed, run " + line, command: line };
-        }
-      } else if (!list.truncated) {
-        const reply = await orca("terminal", "create", "--worktree", tree, "--title", title, "--command", "exec " + line, "--focus");
-        if (reply.terminal?.handle) return { message: "Requested Interview Vim in Orca." };
-      }
-    } catch { /* Stay in the same app if the terminal cannot be confirmed. */ }
+  const manual = { message: "In this app’s terminal, run " + line, command: line };
+  if (!tree) {
+    exerciseFile(homedir(), id, starter, scope);
+    return manual;
   }
-  return { message: "In this app’s terminal, run " + line, command: line };
+  // Match exactly the workspace and title used to find an existing terminal.
+  const title = "Interview Vim · " + id.replace(/-/g, " ") + (scope && " · " + scope);
+  const key = createHash("sha256").update(JSON.stringify([tree, title])).digest("hex");
+  return launch("practice-" + key, async () => {
+    exerciseFile(homedir(), id, starter, scope);
+    try {
+      const opened = await withPreviousLock(async () => {
+        const list = await orca("terminal", "list", "--worktree", tree);
+        const previous = list.terminals.find((t: {title: string}) => t.title === title);
+        if (previous) {
+          const reply = await orca("terminal", "switch", "--terminal", previous.handle);
+          if (reply.focus?.navigated) {
+            return { message: "Selected the existing practice terminal. If Vim has closed, run " + line, command: line };
+          }
+        } else if (!list.truncated) {
+          const reply = await orca("terminal", "create", "--worktree", tree, "--title", title, "--command", "exec " + line, "--focus");
+          if (reply.terminal?.handle) return { message: "Requested Interview Vim in Orca." };
+        }
+      });
+      if (opened) return opened;
+    } catch { /* Stay in the same app if the terminal cannot be confirmed. */ }
+    return manual;
+  });
 }

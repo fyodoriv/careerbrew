@@ -2,22 +2,20 @@
 // career data. Host-specific commands stay outside the browser.
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { homedir } from "node:os";
-import { join, resolve as absolute } from "node:path";
+import { basename, join, resolve as absolute } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
-import { checkout, claudeTarget, dataRoot, orca, workspace } from "./host.ts";
+import { alive, checkout, claudeTarget, dataRoot, desktopDir, launch, orca, privateDir, workspace } from "./host.ts";
 import { draftFile, draftScope, edit, exercise } from "./interview.ts";
 import { BUILD, serve } from "./server.ts";
 
-const state = join(homedir(), ".local/state/careerbrew/desktop");
-
-export { dataRoot };
+export { dataRoot, privateDir };
 
 // One socket per data root. `location` in crates/web/src/desktop.rs agrees.
 export function target(root: string, home = homedir()) {
@@ -30,14 +28,6 @@ export function target(root: string, home = homedir()) {
 }
 type Target = ReturnType<typeof target>;
 
-export function privateDir(dir: string) {
-  mkdirSync(dir, { mode: 0o700, recursive: true });
-  const stat = lstatSync(dir);
-  if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) {
-    throw new Error("The desktop folder is not private.");
-  }
-}
-
 function current() {
   const found = target(dataRoot(process.env, checkout));
   privateDir(found.dir);
@@ -46,7 +36,7 @@ function current() {
 
 // What a daemon hands to the next one: daemon-process state, held here in memory.
 type Handover = { links?: unknown; windows?: unknown };
-type Reply = Handover & { port?: number; build?: string };
+type Reply = Handover & { port?: number; build?: string; vimLock?: boolean };
 type Host = "claude" | "codex" | "orca";
 
 class ControlTimeout extends Error {}
@@ -117,6 +107,49 @@ async function startupPing(to: Target) {
   }
 }
 
+// The previous panel can still finish accepted work after closing its socket.
+// Remember its process before retirement, including across a failed restart.
+async function markPrevious(to: Target) {
+  const { stdout } = await promisify(execFile)("lsof", ["-nP", "-t", to.path], { timeout: 2000 });
+  const pid = stdout.trim();
+  if (!/^[1-9]\d{0,9}$/.test(pid)) throw new Error("Cannot identify one panel process.");
+  mkdirSync(to.path + ".retiring-" + pid, { mode: 0o700, recursive: true });
+}
+
+// Only automatic terminal creation waits. Other panel actions can proceed.
+async function drained(to: Target) {
+  const prefix = basename(to.path) + ".retiring-";
+  for (const name of readdirSync(to.dir)) {
+    if (!name.startsWith(prefix)) continue;
+    const pid = name.slice(prefix.length);
+    if (!/^[1-9]\d{0,9}$/.test(pid)) return false;
+    const deadline = Date.now() + 2000;
+    for (;;) {
+      if (!alive(Number(pid))) break;
+      if (Date.now() >= deadline) return false;
+      await sleep(50);
+    }
+    try { rmdirSync(join(to.dir, name)); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  }
+  return true;
+}
+
+// During an update a chat can run new code before the next /work start.
+// Upgrade a pre-lock daemon once. Do not start a service for a standalone drill.
+async function practiceTree() {
+  try {
+    const tree = await workspace();
+    const to = current();
+    if (existsSync(to.path) && !(await startupPing(to)).vimLock) {
+      const ready = await launch("roster-" + to.id, async () => daemon(to));
+      if (ready === false) return undefined;
+    }
+    if (await drained(to)) return tree;
+  } catch { /* Keep the same-app manual command if the panel cannot be verified. */ }
+  return undefined;
+}
+
 // Connect to this root's daemon, or start one. Replace a daemon that runs other
 // code. The caller holds the launch lock, so only one start does this at a time.
 export async function daemon(to: Target, launchDaemon: (to: Target) => void = spawnDaemon) {
@@ -131,10 +164,12 @@ export async function daemon(to: Target, launchDaemon: (to: Target) => void = sp
   let handover: Reply | undefined;
   if (running) {
     // The old daemon exits by itself. No signal, and only it removes its socket.
-    try { handover = await control(to, { op: "retire" }); }
-    catch {
+    try {
+      if (!running.vimLock) await markPrevious(to);
+      handover = await control(to, { op: "retire" });
+    } catch {
       console.error("The existing panel is still available. Close its tab and run /work again after the 12-hour idle timeout to update the bridge.");
-      return;
+      return false;
     }
   }
   launchDaemon(to);
@@ -171,7 +206,7 @@ type Tab = { url: string; browserPageId: string; title?: string };
 
 // The released socket belongs to the home directory, with no data-root id.
 // It returns the panel address and takes changes, but cannot export worker links.
-const releasedSocket = join(state, "panel.sock");
+const releasedSocket = join(desktopDir, "panel.sock");
 
 // One socket file is one released bridge process.
 function bridge() {
@@ -215,7 +250,7 @@ async function released(input: object = { op: "start" }, only?: string) {
 }
 
 // The owner's answer that one released bridge belongs to one data folder.
-const answerFile = join(state, "released-root.json");
+const answerFile = join(desktopDir, "released-root.json");
 const answerFor = (to: Target, seen: string) => to.id + " " + seen;
 
 // The bridge the owner confirmed for this data folder, while it still listens.
@@ -279,27 +314,6 @@ async function show(origin: string, key: string, tree?: string) {
   // A second link sent as a prompt can open a second pane, so say when not to.
   return "If the panel is already open in this app’s browser pane, reuse it and do not repeat the link. "
     + "Otherwise open it there once: " + url;
-}
-
-// Serialize panel and terminal creation separately. Worker changes share
-// the data root's replacement lock only while its daemon is moving.
-// Drop an interrupted launch lock after 90 s.
-async function launch(name: string, run: () => Promise<void>) {
-  privateDir(state);
-  const lock = join(state, name + ".opening");
-  for (let n = 0; n < 60; n++) {
-    try {
-      mkdirSync(lock);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const file = lstatSync(lock, { throwIfNoEntry: false });
-      if (file && Date.now() - file.mtimeMs > 90000) rmdirSync(lock);
-      await sleep(150);
-      continue;
-    }
-    try { return await run(); } finally { rmdirSync(lock); }
-  }
-  throw new Error("Another launch is still in progress.");
 }
 
 // An agent running inside Orca can also have a Codex or Claude id.
@@ -380,7 +394,7 @@ async function claimReleased() {
     process.exitCode = 1;
     return;
   }
-  privateDir(state);
+  privateDir(desktopDir);
   writeFileSync(answerFile, answerFor(to, seen), { mode: 0o600 });
   console.log("Worker changes from this data folder now go to the released panel.");
 }
@@ -405,14 +419,16 @@ async function main([op, ...args]: string[]) {
   process.umask(0o077);
   if (op === "serve") {
     const to = current();
-    return serve(to.path, to.id);
+    return serve(to.path, to.id, async (practice, window, expected, scratch) => {
+      const canOpen = window.host !== "orca" || !window.tree || await drained(to);
+      return exercise(practice, canOpen ? window : {}, expected, scratch);
+    });
   }
   if (op === "exercise" || (op === "practice" && args.length === 1)) {
-    return launch("practice", async () => {
-      const window = caller().host === "orca"
-        ? { host: "orca" as const, tree: await workspace().catch(() => undefined) } : {};
-      console.log((await exercise(op === "practice" ? args[0] : undefined, window)).message);
-    });
+    const window = caller().host === "orca"
+      ? { host: "orca" as const, tree: await practiceTree() } : {};
+    console.log((await exercise(op === "practice" ? args[0] : undefined, window)).message);
+    return;
   }
   if (op === "start") return launch("panel", start);
   if (op === "approve" && !args.length) return approve();

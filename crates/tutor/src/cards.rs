@@ -967,6 +967,9 @@ pub fn review_in(
     fsrs::rating_of(rating)?;
     let _review = careerbrew_vault::lock::acquire_parent(&root.join(files.state))?;
     let (next, row, _) = prepare::<false>(root, files, topic, id, rating, at, seconds)?;
+    if row["leech"] == true && root.join(files.meta).is_symlink() {
+        return Err(TutorError::value("check the link at card-meta.json"));
+    }
     publish(root, files, &next, &row, None)?;
     Ok(row)
 }
@@ -981,7 +984,7 @@ pub(crate) fn deck() -> ReviewFiles<'static> {
 
 /// Caller holds the deck directory lock through publication. Study records
 /// this exact result before writing either file, including the fuzz draw.
-pub(crate) fn prepare<const STUDY: bool>(
+pub fn prepare<const STUDY: bool>(
     root: &Path,
     files: &ReviewFiles,
     topic: &str,
@@ -1050,7 +1053,7 @@ pub(crate) fn prepare<const STUDY: bool>(
     ))
 }
 
-pub(crate) fn publish(
+pub fn publish(
     root: &Path,
     files: &ReviewFiles,
     next: &CardState,

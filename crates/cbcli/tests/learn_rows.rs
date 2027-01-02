@@ -935,3 +935,126 @@ fn guesses_and_misses_never_reach_mastery() {
         }
     }
 }
+
+#[test]
+fn damaged_replay_history_stops_before_running_the_task() {
+    let toy = Toy::staged("bad-replay-log");
+    let history = toy.home.data.join("learn/toy/replay.jsonl");
+    std::fs::write(&history, "{").unwrap();
+    let (code, said) = toy.run(T0, &["learn", "replay", "check", "Toy", "7"]);
+    assert_ne!(code, 0);
+    assert!(said.contains("replay.jsonl"), "{said}");
+    assert_eq!(std::fs::read_to_string(history).unwrap(), "{");
+}
+
+#[test]
+fn linked_schedule_folder_accepts_reviews_but_state_link_survives() {
+    let toy = Toy::staged("linked-schedule");
+    let schedule = toy.home.data.join("learn/toy/srs");
+    let outside = toy.home.home.join("outside");
+    std::fs::rename(&schedule, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &schedule).unwrap();
+    let answer = || {
+        toy.run(
+            T0,
+            &[
+                "learn",
+                "answer",
+                "Toy",
+                "queue",
+                "--mode",
+                "recall",
+                "--result",
+                "wrong",
+                "--confidence",
+                "low",
+                "--level",
+                "understand",
+            ],
+        )
+    };
+    let (code, said) = answer();
+    assert_eq!(code, 0, "{said}");
+    let state = outside.join("card-state.json");
+    let meta = outside.join("card-meta.json");
+    let suspended = outside.join("suspended");
+    std::fs::write(&suspended, r#"{"suspended":["queue"]}"#).unwrap();
+    std::os::unix::fs::symlink(&suspended, &meta).unwrap();
+    let (code, said) = answer();
+    assert_ne!(code, 0);
+    assert!(said.contains("card-meta.json"), "{said}");
+    assert!(meta.is_symlink());
+    std::fs::remove_file(meta).unwrap();
+    let target = outside.join("original");
+    std::fs::rename(&state, &target).unwrap();
+    std::os::unix::fs::symlink(&target, &state).unwrap();
+    let (code, said) = answer();
+    assert_ne!(code, 0);
+    assert!(said.contains("card-state.json"), "{said}");
+    assert!(state.is_symlink());
+}
+
+#[test]
+fn interrupted_recall_keeps_the_original_grade_across_midnight() {
+    let toy = Toy::bare("retry-recall");
+    std::fs::create_dir_all(&toy.home.data).unwrap();
+    std::fs::write(toy.home.data.join(".plaintext"), "").unwrap();
+    toy.start_repo();
+    toy.import(&[QUEUE]);
+    let project = toy.home.data.join("learn/toy");
+    let state = project.join("srs/card-state.json");
+    let args = [
+        "learn",
+        "answer",
+        "Toy",
+        "queue",
+        "--mode",
+        "recall",
+        "--result",
+        "wrong",
+        "--confidence",
+        "low",
+        "--level",
+        "understand",
+    ];
+    let lock = project.join("srs/.card-reviews.jsonl.lock");
+    std::fs::create_dir(&lock).unwrap();
+    assert_eq!(toy.run(T0, &args).0, 2);
+    let first = std::fs::read(&state).unwrap();
+    let mut pretest = args;
+    pretest[5] = "pretest";
+    toy.ok(T0, &pretest);
+    std::fs::remove_dir(lock).unwrap();
+    toy.ok(DAY_1, &args);
+    assert_eq!(std::fs::read(&state).unwrap(), first);
+    for log in ["srs/card-reviews.jsonl", "log.jsonl"] {
+        let text = std::fs::read_to_string(project.join(log)).unwrap();
+        assert_eq!(text.lines().count(), if log == "log.jsonl" { 2 } else { 1 });
+        let row: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+        assert_eq!(row["at"], T0);
+    }
+    let log_lock = project.join(".log.jsonl.lock");
+    if log_lock.is_file() {
+        std::fs::remove_file(&log_lock).unwrap();
+    }
+    std::fs::create_dir(&log_lock).unwrap();
+    assert_eq!(toy.run(DAY_1, &args).0, 2);
+    std::fs::remove_dir(log_lock).unwrap();
+    let second = std::fs::read(&state).unwrap();
+    assert_ne!(second, first);
+    std::fs::write(&state, "{").unwrap();
+    let (code, message) = toy.run(DAY_1, &args);
+    assert_eq!(code, 2);
+    assert!(message.contains("card-state.json"));
+    std::fs::write(&state, second).unwrap();
+    toy.ok(DAY_1, &args);
+    for log in ["srs/card-reviews.jsonl", "log.jsonl"] {
+        assert_eq!(
+            std::fs::read_to_string(project.join(log))
+                .unwrap()
+                .lines()
+                .count(),
+            if log == "log.jsonl" { 3 } else { 2 }
+        );
+    }
+}

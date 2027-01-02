@@ -130,6 +130,38 @@ The native build controls in `map_native_build` cover concurrent builders,
 abandoned staging folders, failed renames and a failed startup after publication.
 They also check the scanner with only GNU SHA-256 available (#3233).
 
+#### Keep /work available during a rebuild (#3166)
+
+- **Hypothesis** — Moving the installed executable aside sends a concurrent
+  `work brief` to Python, which rejects it. Keep the last working executable
+  at its normal path until the replacement passes its staging check.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=map_native_build`.
+  Call the installed launcher for `day start --update-only` and `work brief`
+  from inside the build, then check a failed build and a successful retry.
+- **Success** — Both commands reach the previous executable during compilation.
+  Zero fallbacks. One failed build keeps it available and marked out of date.
+  One successful retry switches to the new executable.
+- **Pivot** — At one missed call, premature switch or false freshness result,
+  inspect the launcher and publication lock before shipping.
+- **Anchor** — [POSIX rename](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html)
+  and the existing rollback checks in `map_native_build`.
+
+#### Rebuild failures in the daily update (#3166)
+
+- **Hypothesis** — A long, quoted checkout path can hide the retry command
+  after the updater shortens the line. Give the command from the checkout
+  root and distinguish an unusable installation from a working one.
+- **Measurement** — Run `gh workflow run ci.yml --ref <branch> -f part=native-cli -f suites=map_native_build`.
+  Check the daily update text and the program and key after an interruption
+  and a source change.
+- **Success** — One complete retry command after a Rust mismatch. Zero false
+  claims that a broken program works. Both interrupted and superseded builds
+  leave the prior program and key intact.
+- **Pivot** — At one missing command, false claim or changed installation,
+  trace the rendered detail and publication step before release.
+- **Anchor** — `failure_output` and `RepairDetail::render_with_paths` in
+  `crates/setup/src/preflight.rs` hide the home path and limit each line.
+
 Run `shellcheck -ax --severity=warning scripts/build-native.sh` from the repository root (#3286).
 The builder assigns variables that `scripts/publish-native.sh` reads.
 Checking the helper alone loses those assignments.

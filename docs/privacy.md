@@ -16,6 +16,12 @@ The panel adds these browser storage keys to the [web app ones](#data-exits-and-
 | `careerbrew-panel` | `sessionStorage`, until the tab session ends | the opaque window key from the link; it grants nothing |
 | `careerbrew-open` | `localStorage`, until the site data is cleared | ids of the open page sections, in the panel and any browser |
 
+The desktop adapter coordinates panel, roster and Interview Vim launches in the owner-only `~/.local/state/careerbrew/desktop/` folder. A practice lock name contains a hash of the workspace and terminal title. Each launch uses a temporary directory with a process ID and a random marker. It contains no answer text. The adapter removes the lock when the request ends. After a crash, a later request can reclaim it after 90 seconds if the owner process has exited.
+
+While requesting terminals, current callers reserve the previous practice lock path with a relative link from `practice.opening` to `practice.members` in that private folder. Each adds a process ID and random marker to the folder, then removes its marker on return. The last caller removes the link and the empty folder. A later request can recover a link and clear a marker from a dead process. The adapter leaves an older directory or an unrelated link untouched.
+
+When upgrading a panel that predates the terminal lock, the adapter asks `lsof` for only the process ID on its data folder’s private socket. An empty `.retiring-<pid>` directory beside that socket identifies the outgoing process across a restart. A later Orca exercise removes the marker after that process exits. Its contents never include a lesson or a terminal transcript.
+
 Interview Vim writes owner-only plaintext Python practice files under `~/interview-practice/` using the existing dotfiles workflow. A data folder other than the checkout's `private` uses its own subfolder, named by a hash of its path, so two data folders under one account never share a draft. Use general exercises only. Never put business data there. Grading remains a separate owner decision.
 
 ## Where data lives

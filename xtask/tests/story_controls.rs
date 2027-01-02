@@ -237,6 +237,52 @@ fn library(dir: &Path, body: &str) -> Command {
 }
 
 #[test]
+fn expect_tests_accepts_a_result_after_the_server_prefix() {
+    let tmp = tempfile::tempdir().unwrap();
+    let output = "test first ... ok\ncareerbrew serve: test some_suite::some_case ... ok\nremaining diagnostic";
+    let (out, _) = run(
+        library(
+            tmp.path(),
+            r#"expect_tests "$results" first some_case; echo OK"#,
+        )
+        .env("results", output),
+        10,
+        0,
+    );
+    assert_eq!(out.trim(), "OK");
+}
+
+#[test]
+fn expect_tests_rejects_nonpasses_and_prints_the_whole_output() {
+    for line in [
+        "test result: ok. 0 passed; 0 failed",
+        "test some_suite::some_case ... FAILED",
+        "careerbrew serve: test some_suite::some_case ... FAILED",
+        "test some_suite::some_case_extra ... ok",
+        "test some_suite::extra_some_case ... ok",
+        "test some_suite::some_case ... ignored",
+        "test some_suite::some_case ... ok later",
+        "contest some_suite::some_case ... ok",
+        "expected test some_suite::some_case ... ok",
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let output = format!("test first ... ok\n{line}\nlast diagnostic");
+        let (out, err) = run(
+            library(
+                tmp.path(),
+                r#"expect_tests "$results" first some_case; echo MISSED"#,
+            )
+            .env("results", &output),
+            10,
+            1,
+        );
+        assert!(!out.contains("MISSED"), "{line}");
+        assert!(err.contains(&output), "{err}");
+        assert!(err.contains("FAIL: test some_case did not pass"), "{err}");
+    }
+}
+
+#[test]
 fn early_matches_in_large_output_survive_pipefail() {
     let tmp = tempfile::tempdir().unwrap();
     let big = r#"big="needle"$'\n'"$(seq 400000)""#;
