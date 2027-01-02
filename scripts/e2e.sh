@@ -134,25 +134,36 @@ if [ "$no_python" = 1 ]; then
   printf '%s\n' "${tests[@]}" > "$E2E_LOGS/stories"
   stand_in="$E2E_LOGS/no-python/python3"
   {
-    printf '#!/bin/bash\nlogs=%q\n' "$(cd "$E2E_LOGS" && pwd -P)"
+    # Privileged mode skips caller startup files and imported shell functions.
+    printf '#!/bin/bash -p\nlogs=%q\n' "$(cd "$E2E_LOGS" && pwd -P)"
     cat <<'BLOCK'
 # The grader clears the environment. Browser launchers can also close
-# descriptors, so find the live run_file worker up the Linux process tree.
+# descriptors, so find the live run_file worker up the process tree.
 pid=$PPID
 for ((depth=0; depth<32 && pid>1; depth++)); do
   owner="$logs/owner-$pid"
-  if [[ /proc/$pid/fd/198 -ef $owner ]]; then
-    marker=$(/usr/bin/readlink "/proc/$pid/fd/198" 2>/dev/null) || break
-    story=${marker##*/}
-    story=${story%.python}
-    [[ $story =~ ^us-[a-z0-9-]+$ && $marker == "$logs/$story.python" ]] || break
-    /usr/bin/grep -Fxq "tests/e2e/$story.sh" "$logs/stories" || break
-    [[ ! ${E2E_STORY+x} || $E2E_STORY == "$story" ]] || break
-    [[ ! -L /proc/$$/fd/198 || /proc/$$/fd/198 -ef $owner ]] || break
-    printf '1\n' >> "$owner" && exit 127
+  if [[ -f $owner ]]; then
+    if [[ -d /proc/$$/fd ]]; then
+      [[ /proc/$pid/fd/198 -ef $owner ]] || break
+      [[ ! -L /proc/$$/fd/198 || /proc/$$/fd/198 -ef $owner ]] || break
+    else
+      # Without procfs the caller must still hold the worker's descriptor.
+      [[ /dev/fd/198 -ef $owner ]] || break
+    fi
+    while IFS= read -r file; do
+      story=${file##*/}
+      story=${story%.sh}
+      [[ $story =~ ^us-[a-z0-9-]+$ && $file == "tests/e2e/$story.sh" ]] || continue
+      [[ "$logs/$story.python" -ef $owner ]] || continue
+      [[ ! ${E2E_STORY+x} || $E2E_STORY == "$story" ]] || break
+      printf '1\n' >> "$owner" && exit 127
+      break
+    done < "$logs/stories"
     break
   fi
-  pid=$(/usr/bin/awk '$1 == "PPid:" {print $2}' "/proc/$pid/status" 2>/dev/null) || break
+  pid=$(/bin/ps -o ppid= -p "$pid" 2>/dev/null) || break
+  pid=${pid//[[:space:]]/}
+  [[ $pid =~ ^[0-9]+$ ]] || break
 done
 printf '1\n' >> "$logs/no-story.python"
 exit 127
@@ -203,7 +214,7 @@ run_file() { # run_file <file>: run one story file; write <name>.log and <name>.
   # Only the report has stand-ins. Bind this worker's open descriptor to
   # its story by inode. A supplied story name never selects a file.
   if [[ -d $E2E_LOGS/no-python ]]; then
-    if ! exec 198>>"$log.python" || ! ln -f "$log.python" "$E2E_LOGS/owner-$BASHPID"; then
+    if ! exec 198>>"$log.python" || ! ln -f "$log.python" "$E2E_LOGS/owner-$$"; then
       printf '1\n' >> "$E2E_LOGS/no-story.python"
     fi
   fi

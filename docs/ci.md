@@ -185,9 +185,11 @@ gh workflow run ci.yml --ref <branch> -f part=e2e -f no_python=true
 
 #### Attribute blocked starts after the environment is cleared (#2246)
 
-For the Linux report, each worker holds its story's file open on descriptor 198 while the story runs.
-The stand-in checks the worker's file against a hard link for its process ID in this run.
-It follows up to 32 parent processes so a launcher can close inherited descriptors.
+Each report worker holds its story's file open on descriptor 198 while the story runs.
+The stand-in starts Bash with `-p` so caller startup files cannot run before it records the attempt.
+It follows up to 32 parents and checks the descriptor against a hard link for the worker's process ID in this run.
+Linux procfs can prove ownership even if a launcher closes its copy of the descriptor.
+Without procfs, including on macOS, the stand-in must inherit the matching descriptor.
 The story must belong to this share. Any inherited descriptor or story name must agree.
 The stand-in records only a count mark and returns 127. If it cannot verify the caller, the whole share counts as zero.
 
