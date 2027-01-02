@@ -283,7 +283,7 @@ function FirstRun({ connectionShown = false }: { connectionShown?: boolean }) {
             {d.steps.map((s) => (
               <li key={s.id} data-step={s.id} data-done={s.done ? "yes" : "no"}>
                 <span className={`tag ${s.done ? "tag-yes" : ""}`}>{s.done ? "done" : "to do"}</span>{" "}
-                {connectionShown && s.id === "connect" && !s.done ? "Work connection" : <>
+                {connectionShown && s.id === "connect" ? "Work connection" : <>
                   <a href={s.view}>{s.title}</a>
                   {!s.done && <div className="muted small">{s.why}. Or run <code>{s.command}</code></div>}
                 </>}

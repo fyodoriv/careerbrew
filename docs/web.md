@@ -206,6 +206,7 @@ or asks you to connect an account. Follow the link to see all steps in Setup.
 Saving a change to a work connection refreshes the open panel.
 While the link is visible, the getting started list keeps its progress count
 and the work feed keeps its health warning. Both omit the generic setup request.
+The checklist counts a saved connection even if it still needs a field.
 
 The reminder uses the connector guide without testing credentials. Only the tool
 label and the required field name enter the Today response and its server and
