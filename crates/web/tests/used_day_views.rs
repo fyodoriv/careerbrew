@@ -334,6 +334,27 @@ fn saved_day_links_and_plugin_dashboard_stay_native() {
     assert_eq!(detail["stale"]["reason"], "New round");
     assert_eq!(detail["stale"]["at"], "2026-11-19");
 
+    // Two other IDs share a display name. They must not take the working link with them.
+    write(
+        "plugins/sample/careerbrew-plugin.yaml",
+        "name: sample\nversion: 1.0.0\nprovides: {knowledge: [company-synthetic.yaml, company-other.yaml, company-a.yaml, company-b.yaml]}\n",
+    );
+    for id in ["a", "b"] {
+        write(
+            &format!("plugins/sample/company-{id}.yaml"),
+            &format!(
+                "id: {id}\nname: Same Name\ncomplete: true\nloop: [{{step: recruiter-screen}}]\n"
+            ),
+        );
+    }
+    write(
+        "prep/stale.json",
+        r#"{"synthetic":{"reason":"New round"},"same name":{"company":"Same Name"}}"#,
+    );
+    let (status, partial) = get(&state, "/api/interviews?changed=1");
+    assert_eq!(status, 200);
+    assert_eq!(partial, json!({"changed":[link], "incomplete":true}));
+
     let (status, _) = request(&state, "POST", "/api/promises/%73ynthetic/done");
     assert_eq!(status, 400);
     write(

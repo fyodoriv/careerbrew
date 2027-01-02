@@ -44,7 +44,8 @@ test("restoring a PM line clears its cut flag without a save", async ({ page, co
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    const read = request.method() === "GET" && (reads.has(url.pathname) || url.pathname === "/" || url.pathname === "/favicon.ico" || url.pathname.startsWith("/assets/"));
+    const reminder = url.pathname === "/api/interviews" && url.search === "?changed=1";
+    const read = request.method() === "GET" && (reminder || reads.has(url.pathname) || url.pathname === "/" || url.pathname === "/favicon.ico" || url.pathname.startsWith("/assets/"));
     const setup = !settled && request.method() === "POST" && (
       (url.pathname === "/api/session" && request.postData() === "{}")
       || (url.pathname === "/api/timing" && request.postDataJSON()?.saves === "pm_update" && request.postDataJSON()?.step === "open")

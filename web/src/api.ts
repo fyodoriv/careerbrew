@@ -618,10 +618,10 @@ const dropLabels = (key: string, value: unknown) => (key.endsWith("_label") ? un
 // A legacy server returns the full catalog for this query. Keep only
 // the two link fields before the result reaches the mounted Today view.
 async function changedInterviews() {
-  const data = await call<{ changed?: unknown; companies?: unknown }>("/api/interviews?changed=1");
-  if (data.changed === undefined && Array.isArray(data.companies)) return [];
+  const data = await call<{ changed?: unknown; companies?: unknown; incomplete?: unknown }>("/api/interviews?changed=1");
+  if (data.changed === undefined && Array.isArray(data.companies)) return { links: [], incomplete: false };
   if (!Array.isArray(data.changed)) throw new Error("Invalid interview changes");
-  return data.changed.map((row: unknown) => {
+  const links = data.changed.map((row: unknown) => {
     if (!row || typeof row !== "object"
       || !("name" in row) || typeof row.name !== "string" || !row.name.trim()
       || !("target" in row) || typeof row.target !== "string" || !row.target.trim() || row.target === "." || row.target === "..") {
@@ -629,6 +629,7 @@ async function changedInterviews() {
     }
     return { name: row.name, target: row.target };
   });
+  return { links, incomplete: data.incomplete === true };
 }
 
 export const api = {

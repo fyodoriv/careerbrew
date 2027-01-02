@@ -26,13 +26,13 @@ describe("sign-in across restarts (issue #141)", () => {
 
   it("discards the legacy catalog before Today can retain it", async () => {
     vi.stubGlobal("fetch", reply(200, { companies: [{ name: "Synthetic", prep_score: 73 }], patterns: {} }));
-    await expect(api.changedInterviews()).resolves.toEqual([]);
+    await expect(api.changedInterviews()).resolves.toEqual({ links: [], incomplete: false });
   });
 
   it("keeps only the company and link target", async () => {
     const link = { name: "Meadow Labs", target: "meadow" };
     vi.stubGlobal("fetch", reply(200, { changed: [{ ...link, reason: "Private" }], companies: [] }));
-    await expect(api.changedInterviews()).resolves.toEqual([link]);
+    await expect(api.changedInterviews()).resolves.toEqual({ links: [link], incomplete: false });
   });
 
   it("rejects malformed reminder data", async () => {

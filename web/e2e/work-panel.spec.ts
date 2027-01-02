@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isolatedServer } from "./pm-slack-fixture";
 import { expect, test } from "@playwright/test";
@@ -174,15 +174,24 @@ test("US-124 work_page_needs_you_first: many decisions fold to previews and a wa
 });
 
 test("US-31: prep confirmation removes only the reviewed interview from Today", async ({ page }) => {
-  const cli = fileURLToPath(new URL("../../target/release/careerbrew-native", import.meta.url));
+  const seed = process.env.CAREERBREW_WEB_SEED_BIN;
+  const cli = join(seed ? dirname(seed) : fileURLToPath(new URL("../../target/debug", import.meta.url)), "careerbrew-native");
   let confirm: (company: string) => void;
   const server = await isolatedServer(NOW, env => {
     const root = env.CAREERBREW_HOME;
     mkdirSync(join(root, "prep"), { recursive: true });
     writeFileSync(join(root, ".plaintext"), "");
     writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
+    // The first display name is the second company's ID. Confirmation must use the ID in the detail.
+    const plugin = join(root, "plugins/sample");
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample" } } }));
+    writeFileSync(join(plugin, "careerbrew-plugin.yaml"), "name: sample\nversion: 1.0.0\nprovides: {knowledge: [company-meadow.yaml, company-other.yaml]}\n");
+    for (const [id, name] of [["meadow", "Summit & Field"], ["other", "Meadow"]]) {
+      writeFileSync(join(plugin, `company-${id}.yaml`), `id: ${id}\nname: ${name}\ncomplete: true\nloop: [{step: recruiter-screen}]\n`);
+    }
     writeFileSync(join(root, "prep/stale.json"), JSON.stringify({
-      "meadow labs": { company: "Meadow Labs", reason: "New technical round", at: NOW.slice(0, 10) },
+      "meadow": { company: "Meadow", reason: "New technical round", at: NOW.slice(0, 10) },
       "summit & field": { company: "Summit & Field", reason: "New first round", at: NOW.slice(0, 10) },
     }));
     confirm = company => {
@@ -203,20 +212,23 @@ test("US-31: prep confirmation removes only the reviewed interview from Today", 
     const draft = questions.getByRole("textbox", { name: /Answer: What next/ });
     await draft.fill("An unsent draft");
     await notice.locator("summary").click();
-    await expect(notice.getByRole("link")).toHaveText(["Meadow Labs", "Summit & Field"]);
-    await expect(notice.getByRole("link").last()).toHaveAttribute("href", "#/interviews/Summit%20%26%20Field");
+    await expect(notice.getByRole("link")).toHaveText(["Meadow", "Summit & Field"]);
+    await expect(notice.getByRole("link").last()).toHaveAttribute("href", "#/interviews/meadow");
     await expect(draft).toHaveValue("An unsent draft");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await notice.getByRole("link", { name: "Meadow Labs" }).click();
-    await expect(page.getByRole("heading", { name: "Interview loop: Meadow Labs" })).toBeVisible();
+    await notice.getByRole("link", { name: "Meadow" }).click();
+    await expect(page.getByRole("heading", { name: "Interview loop: Meadow" })).toBeVisible();
     await expect(page.getByText(/Process changed on .*New technical round/)).toBeVisible();
     const today = page.getByRole("navigation", { name: "Views", exact: true }).getByRole("link", { name: "Today" });
-    confirm!("Meadow Labs");
+    const prepId = page.locator("p.callout-error code");
+    await expect(prepId).toHaveText("other");
+    confirm!(await prepId.innerText());
     await today.click();
     await expect(notice.getByRole("link")).toHaveAccessibleName(/Summit & Field/);
     await notice.getByRole("link").click();
     await expect(page.getByText(/Process changed on .*New first round/)).toBeVisible();
-    confirm!("Summit & Field");
+    await expect(prepId).toHaveText("meadow");
+    confirm!(await prepId.innerText());
     const cleared = page.waitForResponse(query);
     await today.click();
     expect(await (await cleared).json()).toEqual({ changed: [] });
@@ -226,6 +238,16 @@ test("US-31: prep confirmation removes only the reviewed interview from Today", 
   } finally {
     await server.stop();
   }
+});
+
+test("US-31: an ambiguous mark leaves the other interview link usable", async ({ page }) => {
+  await page.route(/\/api\/interviews\?changed=1$/, route => route.fulfill({ json: {
+    changed: [{ name: "Synthetic", target: "other" }], incomplete: true,
+  } }));
+  await page.goto(`/#/today&token=${TOKEN}`);
+  const notice = page.getByRole("complementary", { name: "Interview changes" });
+  await expect(notice.getByRole("link")).toHaveAttribute("href", "#/interviews/other");
+  await expect(notice.getByRole("status")).toContainText("Check the remaining interview changes in Jobs");
 });
 
 test("US-31: an unknown machine role makes no interview request", async ({ page }) => {

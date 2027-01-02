@@ -103,33 +103,54 @@ pub(crate) fn changed_interviews(ctx: &Context, dist: &Path) -> Option<J> {
         knowledge: repo(dist)?.join("knowledge"),
     }
     .companies()?;
-    let mut changed = Vec::new();
-    for (key, mark) in marks {
-        // Older marks have only the folded key and the reason.
-        let fields = mark.as_object()?;
-        let name = match fields.get("company") {
-            Some(value) => value.as_str()?,
-            None => key.as_str(),
-        };
-        if name.is_empty()
-            || name.trim_matches(is_space) != name
-            || casefold(name) != key
-            || ["reason", "at"]
-                .iter()
-                .any(|k| fields.get(*k).is_some_and(|v| !v.is_string()))
-        {
-            return None;
-        }
-        let (label, target) = reminder_target(&companies, &key, name)?;
-        if matches!(target, "" | "." | "..") || target.trim_matches(is_space) != target {
-            return None;
-        }
-        changed.push(json::obj(vec![
-            ("name", json::s(label)),
-            ("target", json::s(target)),
-        ]));
+    let changed: Vec<_> = marks
+        .iter()
+        .filter_map(|(key, mark)| {
+            let name = marked_name(key, mark)?;
+            let (label, target) = reminder_target(&companies, key, name)?;
+            if matches!(target, "" | "." | "..") || target.trim_matches(is_space) != target {
+                return None;
+            }
+            Some(json::obj(vec![
+                ("name", json::s(label)),
+                ("target", json::s(target)),
+            ]))
+        })
+        .collect();
+    // Only a wholly damaged record set is a read failure. One ambiguous
+    // name cannot hide a second company's independently verified link.
+    if changed.is_empty()
+        && marks
+            .iter()
+            .all(|(key, mark)| marked_name(key, mark).is_none())
+    {
+        return None;
     }
-    Some(json::obj(vec![("changed", J::List(changed))]))
+    let incomplete = changed.len() != marks.len();
+    let mut response = vec![("changed", J::List(changed))];
+    if incomplete {
+        response.push(("incomplete", J::Bool(true)));
+    }
+    Some(json::obj(response))
+}
+
+fn marked_name<'a>(key: &'a str, mark: &'a Value) -> Option<&'a str> {
+    // Older marks have only the folded key and the reason.
+    let fields = mark.as_object()?;
+    let name = match fields.get("company") {
+        Some(value) => value.as_str()?,
+        None => key,
+    };
+    if name.is_empty()
+        || name.trim_matches(is_space) != name
+        || casefold(name) != key
+        || ["reason", "at"]
+            .iter()
+            .any(|k| fields.get(*k).is_some_and(|v| !v.is_string()))
+    {
+        return None;
+    }
+    Some(name)
 }
 
 fn reminder_target<'a>(
