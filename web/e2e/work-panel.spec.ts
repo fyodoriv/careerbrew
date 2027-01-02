@@ -282,6 +282,10 @@ test("US-42: Today points to one missing connection step and Setup keeps the lis
     await expect(page.getByText("Add the missing email address.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Connect a work tool" })).toHaveCount(0);
     await expect(page.getByText(/Set up my Careerbrew work feed/)).toHaveCount(0);
+    const asks = page.locator("details.decision").filter({ hasText: "Open asks" });
+    await asks.locator("summary").click();
+    await expect(asks).toContainText("No work feed yet");
+    await expect(asks).not.toContainText("careerbrew connect slack");
     configure(true, false);
     await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
     configure(true, true);
@@ -298,6 +302,70 @@ test("US-42: Today points to one missing connection step and Setup keeps the lis
   } finally {
     await server.stop();
   }
+});
+
+test("US-42: a separate source and a plugin never replace a working connector", async ({ page }) => {
+  let sources = "";
+  let plugin = "";
+  const server = await isolatedServer(NOW, env => {
+    const root = env.CAREERBREW_HOME;
+    env.SYNTHETIC_SLACK = "fixture-only";
+    mkdirSync(join(root, "work"), { recursive: true });
+    mkdirSync(join(root, "plugins/sample"), { recursive: true });
+    writeFileSync(join(root, ".plaintext"), "");
+    writeFileSync(join(root, "settings.yaml"), "timezone: Etc/UTC\n");
+    writeFileSync(join(root, "work/connectors.yaml"), "connectors: [{kind: slack, token: 'env:SYNTHETIC_SLACK'}]\n");
+    sources = join(root, "work/sources.yaml");
+    writeFileSync(sources, "sources: [{kind: jira}]\n");
+    writeFileSync(join(root, "plugins.lock.json"), JSON.stringify({ plugins: { sample: { name: "sample", version: "1.0.0", origin: "plugin:sample" } } }));
+    writeFileSync(join(root, "plugins/sample/careerbrew-plugin.yaml"), "name: sample\nversion: 1.0.0\nprovides: {evidence_sources: sources.yaml}\n");
+    plugin = join(root, "plugins/sample/sources.yaml");
+    writeFileSync(plugin, "connectors: [{kind: slack}]\n");
+  });
+  try {
+    await page.goto(`${server.origin}/#/setup&token=${TOKEN}`);
+    const list = page.getByRole("region", { name: "Connectors" });
+    await expect(list).toContainText("work/sources.yaml");
+    await expect(list).toContainText("plugin");
+    await expect(list).not.toContainText("careerbrew connect");
+    await expect(list.getByText("ready", { exact: true })).toHaveCount(1);
+    await page.goto(`${server.origin}/#/today`);
+    const repair = page.getByRole("link", { name: /Finish .+ in Setup/ });
+    await expect(repair).toHaveText("Finish Jira in Setup");
+    writeFileSync(sources, "sources: []\n");
+    await expect(repair).toHaveText("Finish Slack in Setup", { timeout: 12000 });
+    writeFileSync(plugin, "connectors: [{kind: slack, token: 'env:SYNTHETIC_SLACK'}]\n");
+    await expect(repair).toHaveCount(0, { timeout: 12000 });
+  } finally {
+    await server.stop();
+  }
+});
+
+test("US-42: Outlook feed sign-in takes priority over a missing field", async ({ page }) => {
+  let expired = true;
+  await page.route("**/api/feed/health", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    if (expired) {
+      data.status = "error";
+      data.sources = [{ name: "outlook connector", health: "error", note: "Sign in. Run `careerbrew connect outlook`." }];
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/api/today", async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.connection_setup = { tool: "Jira", missing: "email" };
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto(`/#/today&token=${TOKEN}`);
+  const repair = page.getByRole("link", { name: "Finish Jira in Setup" });
+  await expect(page.getByText(/careerbrew connect outlook/)).toBeVisible();
+  await expect(repair).toHaveCount(0);
+  expired = false;
+  await page.reload();
+  await expect(repair).toBeVisible();
+  await expect(page.getByText(/careerbrew connect outlook/)).toHaveCount(0);
 });
 
 test("US-31: an ambiguous mark leaves the other interview link usable", async ({ page }) => {

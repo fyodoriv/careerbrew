@@ -221,6 +221,9 @@ Complete one, then the other, with Today open. Inspect the response for private 
 Check the worker list, the existing Outlook reminder and the full list in Setup.
 The US-35 browser story runs the [US-42 panel case](../web/e2e/work-panel.spec.ts)
 with a missing Jira email and an incomplete Slack configuration.
+Repeat with the same tool in a plugin and the personal connector file.
+Verify that the repair targets the right file and a plugin update clears the notice.
+Expand Open asks and check an Outlook sign-in error from the feed alone.
 
 **Success.** One repair link while a required field or token reference is missing,
 zero once both configurations are complete and zero extra credential lookups by the reminder.
